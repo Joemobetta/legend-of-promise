@@ -225,7 +225,13 @@ export class WorldScene {
   }
 
   updateNpcs(dt) {
+    const agents = this.game.admin?.activeAgentsOnMap(this.state.map) || {};
     for (const npc of this.map.npcs) {
+      const agent = agents[npc.id];
+      if (agent) {
+        this.updateAgentNpc(npc, agent, dt);
+        continue;
+      }
       if (npc.fairy) continue;
       if (!hasWalkSheet(npc.sprite)) continue;
       let st = this.npcWalk[npc.id];
@@ -263,6 +269,76 @@ export class WorldScene {
       st.dist += step;
       this.npcFacing[npc.id] = st.dir;
     }
+  }
+
+  // Agent NPC embodiment: the dwelt NPC faces the player and, when its autonomy
+  // allows movement, walks up to the player with collision and walk animation.
+  updateAgentNpc(npc, agent, dt) {
+    const dx = this.state.x - npc.x;
+    const dy = this.state.y - npc.y;
+    const dist = Math.hypot(dx, dy);
+    let st = this.npcWalk[npc.id];
+    if (!st) {
+      st = this.npcWalk[npc.id] = {
+        home: { x: npc.homeX ?? npc.x, y: npc.homeY ?? npc.y },
+        dir: npc.facing || 'down',
+        pause: 0,
+        moving: false,
+        dist: 0,
+      };
+    }
+    st.moving = false;
+    const face = () => {
+      if (Math.abs(dx) > Math.abs(dy)) st.dir = dx < 0 ? 'left' : 'right';
+      else st.dir = dy < 0 ? 'up' : 'down';
+      this.npcFacing[npc.id] = st.dir;
+    };
+    face();
+    const wantsMove = agent.autonomy === 'move' || agent.autonomy === 'act' || agent.autonomy === 'develop';
+    if (npc.fairy || !wantsMove || dist > 280 || dist <= 62) return;
+    const stop = 56;
+    const tx = this.state.x - (dx / dist) * stop;
+    const ty = this.state.y - (dy / dist) * stop;
+    const mx = tx - npc.x;
+    const my = ty - npc.y;
+    const md = Math.hypot(mx, my) || 1;
+    const step = Math.min(68 * dt, md);
+    const nx = npc.x + (mx / md) * step;
+    const ny = npc.y + (my / md) * step;
+    if (step > 0.15 && this.npcWalkable(nx, ny, npc)) {
+      npc.x = nx;
+      npc.y = ny;
+      st.moving = true;
+      st.dist += step;
+      this.npcFacing[npc.id] = st.dir;
+    }
+  }
+
+  drawAgentTag(ctx, x, y, label, s) {
+    ctx.save();
+    const fs = Math.max(10, Math.round(10 * Math.min(1.4, Math.max(0.8, s))));
+    ctx.font = `600 ${fs}px "Source Sans 3", system-ui, sans-serif`;
+    const text = '\u2605 ' + String(label || 'Agent').slice(0, 18);
+    const w = ctx.measureText(text).width + 12;
+    const h = fs + 8;
+    const bx = Math.round(x - w / 2);
+    const by = Math.round(y - h - 4);
+    ctx.fillStyle = 'rgba(18, 14, 10, 0.8)';
+    if (ctx.roundRect) {
+      ctx.beginPath();
+      ctx.roundRect(bx, by, w, h, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(245, 210, 122, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      ctx.fillRect(bx, by, w, h);
+    }
+    ctx.fillStyle = '#F5D27A';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, by + h / 2 + 0.5);
+    ctx.restore();
   }
 
   nearestWalkable(x, y) {
@@ -566,6 +642,13 @@ export class WorldScene {
     sfx('talk');
     this.moveTarget = null;
     this.setPromptCached('');
+
+    // Admin-assigned agent NPC: persona dialogue + memory, or scripted fallback.
+    const agentReply = this.game.admin?.handleNpcTalk(this.map, npc, this.state);
+    if (agentReply && agentReply.lines) {
+      await this.say(agentReply.speaker, agentReply.lines);
+      return;
+    }
 
     if (npc.id === 'gran') {
       if (!f.opening_done) {
@@ -1175,9 +1258,17 @@ export class WorldScene {
 
     // Y-sorted characters.
     const things = [];
+    const agentMap = this.game.admin?.activeAgentsOnMap(this.state.map) || {};
     for (const npc of map.npcs) {
+      const agent = agentMap[npc.id];
       if (npc.fairy) {
-        things.push({ y: npc.y, draw: () => this.drawFairy(ctx, view, now, npc) });
+        things.push({
+          y: npc.y,
+          draw: () => {
+            this.drawFairy(ctx, view, now, npc);
+            if (agent) this.drawAgentTag(ctx, view.ox + npc.x * s, view.oy + npc.y * s - 46 * s * npcShadow, agent.agentName, s);
+          },
+        });
         continue;
       }
       things.push({
@@ -1193,6 +1284,7 @@ export class WorldScene {
           const walk = this.npcWalk[npc.id];
           const frame = walk && walk.moving ? Math.floor(walk.dist / NPC_STRIDE) % 6 : 0;
           drawNpc(ctx, npc.sprite, facing, x, y, npcSize * s, frame);
+          if (agent) this.drawAgentTag(ctx, x, y - npcSize * s * 0.98, agent.agentName, s);
         },
       });
     }

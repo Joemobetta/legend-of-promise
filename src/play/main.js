@@ -13,10 +13,11 @@ import {
   saveSettings,
 } from './data.js';
 import { loadArt } from './art.js';
-import { configureAudio, unlockAudio, stopAudio, sfx } from './audio.js';
+import { configureAudio, playMusic, unlockAudio, stopAudio, sfx, getMusicDebug } from './audio.js';
 import { GameUI } from './ui.js';
 import { WorldScene } from './scenes/world.js';
 import { BattleScene } from './scenes/battle.js';
+import { AdminSystem } from './admin.js';
 
 export class LegendOfPromiseGame {
   constructor(root) {
@@ -101,9 +102,12 @@ export class LegendOfPromiseGame {
     this.world = new WorldScene(this);
     this.mode = 'title';
     this.ui.showTitle(hasSavedGame());
+    this.admin = new AdminSystem(this);
 
     this.debug = {
       game: this,
+      admin: this.admin,
+      music: () => getMusicDebug(),
       state: () => this.state,
       warp: (map, x, y, facing = 'down') => {
         this.state.map = map;
@@ -164,6 +168,7 @@ export class LegendOfPromiseGame {
     if (this.canvas) this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     if (this.battle) this.battle.stop();
     this.battle = null;
+    if (this.admin) this.admin.destroy();
     if (this.input) this.input.dispose?.();
     if (this.ui) this.ui.destroy();
     if (window.lop === this.debug) delete window.lop;
@@ -452,6 +457,17 @@ export class LegendOfPromiseGame {
     } else {
       this.renderIdle();
     }
+    const track =
+      this.mode === 'battle'
+        ? 'battle'
+        : this.mode === 'title'
+          ? 'title'
+          : this.mode === 'field' && this.world && this.world.map
+            ? this.world.map.regionDark
+              ? 'dark'
+              : 'town'
+            : null;
+    if (track) playMusic(track);
     this.input.endFrame();
     this.raf = requestAnimationFrame(this.loop);
   }

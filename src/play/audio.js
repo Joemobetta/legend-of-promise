@@ -1,12 +1,25 @@
-// Tiny WebAudio layer for the playable slice. Music is a soft pentatonic loop.
+// Audio for the playable slice.
+// Music: Navi's four seamless loops (title, encampment town, battle, dark world),
+// crossfaded when the track changes. Small WebAudio tones play the sound effects.
 // Audio only starts after a user gesture so browsers allow it.
 let ctx = null;
 let master = null;
-let musicTimer = null;
-let musicStep = 0;
 let settings = { music: true, sound: true };
 
-const MUSIC_NOTES = [293.66, 349.23, 392.0, 440.0, 523.25, 440.0, 392.0, 349.23];
+const MUSIC_TRACKS = {
+  title: '/assets/play/music/title.wav',
+  town: '/assets/play/music/encampment.wav',
+  battle: '/assets/play/music/battle.wav',
+  dark: '/assets/play/music/dark.wav',
+};
+const MUSIC_VOLUME = 0.5;
+const FADE_MS = 900;
+
+let unlocked = false;
+let wantedTrack = null;
+let activeTrack = null;
+const players = new Map(); // track -> HTMLAudioElement (reused across fades)
+const fades = new Map(); // track -> { from, to, started, stopAfter, timer }
 
 function ensureContext() {
   if (ctx) {
@@ -36,42 +49,110 @@ function tone(freq, when, duration, type = 'triangle', gain = 0.04) {
   osc.stop(when + duration + 0.03);
 }
 
-function scheduleMusic() {
-  if (!ctx || !settings.music) return;
-  const now = ctx.currentTime + 0.05;
-  const freq = MUSIC_NOTES[musicStep % MUSIC_NOTES.length];
-  tone(freq, now, 0.42, 'sine', 0.025);
-  tone(freq / 2, now, 0.55, 'triangle', 0.018);
-  if (musicStep % 4 === 0) tone(freq * 0.75, now, 0.85, 'sine', 0.014);
-  musicStep += 1;
+function getPlayer(track) {
+  let el = players.get(track);
+  if (!el) {
+    el = new Audio(MUSIC_TRACKS[track]);
+    el.loop = true;
+    el.preload = 'auto';
+    el.volume = 0;
+    players.set(track, el);
+  }
+  return el;
 }
 
-export function configureAudio(next) {
-  settings = { ...settings, ...next };
-  if (!settings.music) stopMusic();
-  else if (ctx) startMusic();
+function fadePlayer(track, to, ms, stopAfter) {
+  const el = getPlayer(track);
+  const prev = fades.get(track);
+  const from = prev ? Number(el.volume) : 0;
+  if (prev) window.clearInterval(prev.timer);
+  const job = { from, to, stopAfter, timer: null };
+  const t0 = performance.now();
+  job.timer = window.setInterval(() => {
+    const k = ms <= 0 ? 1 : Math.min(1, (performance.now() - t0) / ms);
+    const eased = k * k * (3 - 2 * k);
+    el.volume = Math.max(0, Math.min(1, from + (to - from) * eased));
+    if (k >= 1) {
+      window.clearInterval(job.timer);
+      fades.delete(track);
+      if (stopAfter) {
+        el.pause();
+        try {
+          el.currentTime = 0;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, 33);
+  fades.set(track, job);
 }
 
-export function unlockAudio() {
-  ensureContext();
-  if (settings.music) startMusic();
+function stopTrack(track, ms = FADE_MS) {
+  if (!track || !players.has(track)) return;
+  fadePlayer(track, 0, ms, true);
 }
 
-export function startMusic() {
-  if (!ctx || musicTimer || !settings.music) return;
-  musicTimer = window.setInterval(scheduleMusic, 520);
-  scheduleMusic();
+function startTrack(track, ms = FADE_MS) {
+  if (!track || !unlocked || !settings.music) return;
+  const el = getPlayer(track);
+  const playPromise = el.play();
+  if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
+  fadePlayer(track, MUSIC_VOLUME, ms, false);
 }
 
-export function stopMusic() {
-  if (musicTimer) {
-    window.clearInterval(musicTimer);
-    musicTimer = null;
+function applyWanted() {
+  if (activeTrack && activeTrack !== wantedTrack) stopTrack(activeTrack);
+  if (wantedTrack && settings.music && unlocked) {
+    if (activeTrack !== wantedTrack) {
+      const el = getPlayer(wantedTrack);
+      try {
+        el.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
+    }
+    startTrack(wantedTrack);
+    activeTrack = wantedTrack;
+  } else if (!wantedTrack) {
+    activeTrack = null;
   }
 }
 
+/** Ask for a music track. Same track is a no-op; a new track crossfades. */
+export function playMusic(track) {
+  if (!MUSIC_TRACKS[track]) return;
+  if (track === wantedTrack) return;
+  wantedTrack = track;
+  if (unlocked) applyWanted();
+}
+
+/** Stop the current loop but remember the wanted track so music can resume. */
+export function stopMusic(ms = FADE_MS) {
+  if (activeTrack) stopTrack(activeTrack, ms);
+  activeTrack = null;
+}
+
+export function configureAudio(next) {
+  const wasMusic = settings.music;
+  settings = { ...settings, ...next };
+  if (!settings.music) {
+    stopMusic(300);
+  } else if (!wasMusic) {
+    applyWanted();
+  }
+}
+
+export function unlockAudio() {
+  unlocked = true;
+  ensureContext();
+  if (settings.music && wantedTrack) applyWanted();
+}
+
 export function stopAudio() {
-  stopMusic();
+  for (const track of players.keys()) stopTrack(track, 0);
+  activeTrack = null;
+  wantedTrack = null;
   if (ctx) {
     try {
       ctx.close();
@@ -81,6 +162,21 @@ export function stopAudio() {
   }
   ctx = null;
   master = null;
+}
+
+export function getMusicDebug() {
+  const list = {};
+  for (const [track, el] of players.entries())
+    list[track] = {
+      paused: el.paused,
+      time: +el.currentTime.toFixed(2),
+      duration: Number.isFinite(el.duration) ? +el.duration.toFixed(1) : null,
+      readyState: el.readyState,
+      error: el.error ? el.error.code : null,
+      volume: +el.volume.toFixed(2),
+      src: el.src,
+    };
+  return { unlocked, wantedTrack, activeTrack, settings: { ...settings }, players: list };
 }
 
 export function sfx(name) {
