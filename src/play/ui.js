@@ -578,7 +578,7 @@ export class GameUI {
         </div>
       `;
     } else if (this.panelKind === 'map') {
-      const map = MAPS[state.map] || MAPS.fallowmere;
+      const map = MAPS[state.map] || MAPS.encampment;
       title = 'Map';
       const left = `${Math.max(0, Math.min(100, (state.x / 1920) * 100)).toFixed(1)}%`;
       const top = `${Math.max(0, Math.min(100, (state.y / 1280) * 100)).toFixed(1)}%`;
@@ -588,8 +588,10 @@ export class GameUI {
           <span class="minimap__dot" style="left:${left};top:${top}" aria-hidden="true"></span>
         </div>
         <ul class="map-list">
+          <li class="${state.map === 'encampment' ? 'is-current' : ''}">Forest Encampment</li>
+          <li class="${state.map === 'elder-tent' ? 'is-current' : ''}">Elder Tent</li>
+          <li class="${state.map === 'outskirts' ? 'is-current' : ''}">Old Forest Road</li>
           <li class="${state.map === 'fallowmere' ? 'is-current' : ''}">Fallowmere</li>
-          <li class="${state.map === 'outskirts' ? 'is-current' : ''}">Fallowmere Outskirts</li>
           <li class="${state.map === 'blacksmith' ? 'is-current' : ''}">Blacksmith</li>
           <li class="${state.map === 'inn' ? 'is-current' : ''}">The Roadside Inn</li>
           <li class="${state.map === 'stable' ? 'is-current' : ''}">Roadside Stable</li>

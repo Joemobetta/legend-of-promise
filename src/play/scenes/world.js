@@ -56,6 +56,7 @@ export class WorldScene {
     this.promptKey = '';
     this.npcFacing = {};
     this.npcWalk = {};
+    this.path = [];
     this.doorAnim = null;
     this.bloom = null;
     this.clickMark = null;
@@ -68,11 +69,12 @@ export class WorldScene {
   }
 
   get map() {
-    return MAPS[this.state.map] || MAPS.fallowmere;
+    return MAPS[this.state.map] || MAPS.encampment;
   }
 
   enter() {
     this.moveTarget = null;
+    this.path = [];
     this.pendingInteract = null;
     this.busy = false;
     this.guard = 0.35;
@@ -81,7 +83,7 @@ export class WorldScene {
     this.walkDist = 0;
     this.scriptedWalk = false;
     this.stuck = 0;
-    this.npcFacing = {}
+    this.npcFacing = {};
     this.npcWalk = {};
     this.doorAnim = null;
     this.clickMark = null;
@@ -109,11 +111,14 @@ export class WorldScene {
     const b = map.bounds;
     const inBounds = x >= b.x1 + 10 && x <= b.x2 - 10 && y >= b.y1 + 10 && y <= b.y2 - 10;
     const inExtra = (map.extraWalk || []).some(
-      (r) => x >= r.x1 + 8 && x <= r.x2 - 8 && y >= r.y1 + 8 && y <= r.y2 - 8
+      (r) => x >= r.x1 + 5 && x <= r.x2 - 5 && y >= r.y1 + 5 && y <= r.y2 - 5
     );
     if (!inBounds && !inExtra) return false;
     for (const r of map.blocked) {
       if (x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) return false;
+    }
+    for (const c of map.blockedCircles || []) {
+      if (Math.hypot(x - c.x, y - c.y) < c.r + 4) return false;
     }
     for (const npc of map.npcs) {
       if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 26) return false;
@@ -148,11 +153,14 @@ export class WorldScene {
     const b = map.bounds;
     const inBounds = x >= b.x1 + 10 && x <= b.x2 - 10 && y >= b.y1 + 10 && y <= b.y2 - 10;
     const inExtra = (map.extraWalk || []).some(
-      (r) => x >= r.x1 + 8 && x <= r.x2 - 8 && y >= r.y1 + 8 && y <= r.y2 - 8
+      (r) => x >= r.x1 + 5 && x <= r.x2 - 5 && y >= r.y1 + 5 && y <= r.y2 - 5
     );
     if (!inBounds && !inExtra) return false;
     for (const r of map.blocked) {
       if (x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) return false;
+    }
+    for (const c of map.blockedCircles || []) {
+      if (Math.hypot(x - c.x, y - c.y) < c.r + 4) return false;
     }
     for (const other of map.npcs) {
       if (other !== npc && Math.hypot(x - other.x, y - (other.y + 2)) < 30) return false;
@@ -215,6 +223,117 @@ export class WorldScene {
       }
     }
     return null;
+  }
+
+  // A* over a 24px grid of walkable ground, so tap-to-move walks around walls.
+  findPath(sx, sy, tx, ty) {
+    const CELL = 24;
+    const cols = Math.ceil(WORLD_W / CELL);
+    const rows = Math.ceil(WORLD_H / CELL);
+    const center = (c) => c * CELL + CELL / 2;
+    const cellOk = (cx, cy) => {
+      const x = center(cx);
+      const y = center(cy);
+      return this.walkable(x, y) && this.walkable(x - 2, y) && this.walkable(x + 2, y) && this.walkable(x, y - 2) && this.walkable(x, y + 2);
+    };
+    const nearestCell = (px, py, maxR) => {
+      const gx = Math.max(0, Math.min(cols - 1, Math.floor(px / CELL)));
+      const gy = Math.max(0, Math.min(rows - 1, Math.floor(py / CELL)));
+      let best = null;
+      for (let r = 0; r <= maxR; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const cx = gx + dx;
+            const cy = gy + dy;
+            if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) continue;
+            if (!cellOk(cx, cy)) continue;
+            const d = Math.hypot(center(cx) - px, center(cy) - py);
+            if (!best || d < best.d) best = { cx, cy, d };
+          }
+        }
+        if (best) break;
+      }
+      return best;
+    };
+    const start = nearestCell(sx, sy, 3);
+    const goal = nearestCell(tx, ty, 8);
+    if (!start || !goal) return [];
+    const key = (cx, cy) => cy * cols + cx;
+    const startI = key(start.cx, start.cy);
+    const goalI = key(goal.cx, goal.cy);
+    if (startI === goalI) return this.walkable(tx, ty) ? [{ x: tx, y: ty }] : [];
+    const size = cols * rows;
+    const g = new Float32Array(size).fill(Infinity);
+    const f = new Float32Array(size).fill(Infinity);
+    const came = new Int32Array(size).fill(-1);
+    const closed = new Uint8Array(size);
+    const open = [startI];
+    g[startI] = 0;
+    const hFn = (i) => {
+      const cx = i % cols;
+      const cy = (i / cols) | 0;
+      const dx = Math.abs(cx - goal.cx);
+      const dy = Math.abs(cy - goal.cy);
+      return dx + dy + (Math.SQRT2 - 2) * Math.min(dx, dy);
+    };
+    f[startI] = hFn(startI);
+    const DIRS8 = [
+      [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+      [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
+    ];
+    let found = false;
+    while (open.length) {
+      let bi = 0;
+      for (let i = 1; i < open.length; i++) if (f[open[i]] < f[open[bi]]) bi = i;
+      const cur = open.splice(bi, 1)[0];
+      if (cur === goalI) {
+        found = true;
+        break;
+      }
+      if (closed[cur]) continue;
+      closed[cur] = 1;
+      const cx = cur % cols;
+      const cy = (cur / cols) | 0;
+      for (const [dx, dy, cost] of DIRS8) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const ni = key(nx, ny);
+        if (closed[ni]) continue;
+        if (!cellOk(nx, ny)) continue;
+        if (dx && dy) {
+          if (!cellOk(cx + dx, cy) || !cellOk(cx, cy + dy)) continue;
+        }
+        const tentative = g[cur] + cost;
+        if (tentative < g[ni]) {
+          came[ni] = cur;
+          g[ni] = tentative;
+          f[ni] = tentative + hFn(ni);
+          if (!open.includes(ni)) open.push(ni);
+        }
+      }
+    }
+    if (!found) return [];
+    const cells = [];
+    for (let c = goalI; c !== -1 && c !== startI; c = came[c]) cells.push(c);
+    cells.reverse();
+    const pts = cells.map((c) => ({ x: center(c % cols), y: center((c / cols) | 0) }));
+    if (this.walkable(tx, ty) && pts.length) pts[pts.length - 1] = { x: tx, y: ty };
+    return pts;
+  }
+
+  setPathTo(dest, pending = null) {
+    this.pendingInteract = pending;
+    this.stuck = 0;
+    const pts = this.findPath(this.state.x, this.state.y, dest.x, dest.y);
+    if (!pts.length) {
+      this.path = [];
+      this.moveTarget = dest;
+      return;
+    }
+    this.moveTarget = pts[0];
+    this.path = pts.slice(1);
   }
 
   // ---------- Interactables ----------
@@ -321,21 +440,17 @@ export class WorldScene {
           const uy = (this.state.y - target.y) / d;
           const goal = this.nearestWalkable(target.x + ux * stopAt, target.y + uy * stopAt);
           if (goal) {
-            this.moveTarget = goal;
-            this.pendingInteract = target;
-            this.stuck = 0;
+            this.setPathTo(goal, target);
           }
         }
         return;
       }
     }
 
-    // 2. Otherwise walk toward the clicked ground point.
+    // 2. Otherwise walk toward the clicked ground point along a path.
     const dest = this.nearestWalkable(wx, wy);
     if (dest) {
-      this.moveTarget = dest;
-      this.pendingInteract = null;
-      this.stuck = 0;
+      this.setPathTo(dest, null);
       this.clickMark = { x: dest.x, y: dest.y, t0: performance.now() };
     }
   }
@@ -656,6 +771,7 @@ export class WorldScene {
     this.moving = false;
     if (dirs.length) {
       this.moveTarget = null;
+      this.path = [];
       this.pendingInteract = null;
       this.clickMark = null;
       this.state.facing = dirs[dirs.length - 1];
@@ -675,7 +791,7 @@ export class WorldScene {
       const dy = this.moveTarget.y - this.state.y;
       const dist = Math.hypot(dx, dy);
       if (dist <= 7) {
-        this.moveTarget = null;
+        this.moveTarget = this.path.length ? this.path.shift() : null;
         this.stuck = 0;
       } else {
         const step = Math.min(dist, SPEED * dt);
@@ -692,8 +808,12 @@ export class WorldScene {
         else {
           this.stuck += dt;
           if (this.stuck > 0.14) {
-            this.moveTarget = null;
-            this.pendingInteract = null;
+            if (this.path.length) {
+              this.moveTarget = this.path.shift();
+            } else {
+              this.moveTarget = null;
+              this.pendingInteract = null;
+            }
             this.stuck = 0;
           }
         }
@@ -814,6 +934,18 @@ export class WorldScene {
     // Soft screen-space shade so DOM HUD stays readable on bright corners.
     ctx.imageSmoothingEnabled = false;
 
+    // Moving glints on the encampment stream.
+    if (map.streamGlints) {
+      for (const g of map.streamGlints) {
+        const t = (now / 1100 + g.o) % 1;
+        const a = Math.sin(t * Math.PI);
+        const gx = view.ox + (g.x + Math.sin(t * Math.PI * 2) * 12) * s;
+        const gy = view.oy + (g.y + Math.cos(t * Math.PI * 2) * 4) * s;
+        ctx.fillStyle = `rgba(225, 248, 255, ${0.45 * a})`;
+        ctx.fillRect(Math.round(gx), Math.round(gy), Math.max(2, Math.round(14 * s)), Math.max(1, Math.round(2 * s)));
+      }
+    }
+
     // Animated fires and lanterns from Navi's fx sheet.
     const fx = images.fx;
     if (fx) {
@@ -831,7 +963,7 @@ export class WorldScene {
 
     // Interiors are painted at a larger scale, so characters stand bigger there.
     const interior = map.kind === 'interior';
-    const npcSize = interior ? 70 : NPC_SIZE;
+    const npcSize = interior ? 70 : map.id === 'encampment' ? 54 : NPC_SIZE;
     const npcShadow = npcSize / NPC_SIZE;
 
     // Y-sorted characters.
@@ -895,7 +1027,7 @@ export class WorldScene {
     const sheet = state.hood === 'up' ? images.heroUp : images.heroDown;
     const row = FACE_ROW[state.facing] ?? 0;
     const col = this.moving ? Math.floor(this.walkDist / HERO_STRIDE) % 6 : 0;
-    const scaleUp = this.map.kind === 'interior' ? 1.56 : 1;
+    const scaleUp = (this.map.kind === 'interior' ? 1.56 : 1) * (this.map.id === 'encampment' ? 1.2 : 1);
     const size = HERO_SIZE * scaleUp * s;
     const bob = this.moving ? 0 : Math.sin(now / 520) * 0.6 * s;
 

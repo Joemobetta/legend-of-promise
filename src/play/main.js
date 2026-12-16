@@ -37,6 +37,9 @@ export class LegendOfPromiseGame {
     this.dpr = 1;
     this.vw = window.innerWidth;
     this.vh = window.innerHeight;
+    this.camX = 0;
+    this.camY = 0;
+    this.camReady = false;
     this.loop = this.loop.bind(this);
     this.resize = this.resize.bind(this);
   }
@@ -45,7 +48,7 @@ export class LegendOfPromiseGame {
     this.root.innerHTML = '';
     const loading = document.createElement('div');
     loading.className = 'lop-loading';
-    loading.textContent = 'Loading Fallowmere…';
+    loading.textContent = 'Loading the encampment…';
     this.root.appendChild(loading);
     try {
       await loadArt();
@@ -105,6 +108,7 @@ export class LegendOfPromiseGame {
         this.state.x = x;
         this.state.y = y;
         this.state.facing = facing;
+        this.camReady = false;
         if (this.mode === 'field') {
           this.world.enter();
           this.ui.updateHud(this.state);
@@ -197,6 +201,7 @@ export class LegendOfPromiseGame {
     this.ui.closePanel();
     await this.ui.fade(true, 200);
     this.state = createState();
+    this.camReady = false;
     this.ui.showField();
     this.world.enter();
     this.ui.updateHud(this.state);
@@ -220,6 +225,7 @@ export class LegendOfPromiseGame {
     this.ui.closePanel();
     await this.ui.fade(true, 200);
     this.state = normalizeState(raw);
+    this.camReady = false;
     this.ui.showField();
     this.world.enter();
     this.ui.updateHud(this.state);
@@ -254,6 +260,7 @@ export class LegendOfPromiseGame {
     this.state.x = x;
     this.state.y = y;
     this.state.facing = facing;
+    this.camReady = false;
     this.world.enter();
     this.ui.updateHud(this.state);
     this.mode = 'field';
@@ -334,10 +341,30 @@ export class LegendOfPromiseGame {
     this.canvas.height = Math.max(1, Math.round(this.vh * this.dpr));
   }
 
+  updateCamera(dt) {
+    if (!this.world) return;
+    if (!this.camReady) {
+      this.camX = this.state.x;
+      this.camY = this.state.y;
+      this.camReady = true;
+      return;
+    }
+    // Smooth follow with a small lookahead in the facing direction.
+    const look = 42;
+    const dir = this.state.facing;
+    const tx = this.state.x + (dir === 'left' ? -look : dir === 'right' ? look : 0);
+    const ty = this.state.y + (dir === 'up' ? -look : dir === 'down' ? look : 0);
+    const k = 1 - Math.exp(-dt * 5.5);
+    this.camX += (tx - this.camX) * k;
+    this.camY += (ty - this.camY) * k;
+  }
+
   computeView(camX, camY, w, h) {
-    const portrait = w < 640 && h > w;
-    const zoom = portrait ? 1.22 : 1;
-    const scale = Math.max(w / WORLD_W, h / WORLD_H) * zoom;
+    // Keep the hero readable: about 15 tiles wide on phones, 30 on wide screens.
+    // Small interiors zoom out so the whole room reads.
+    const viewW = this.state.map === 'elder-tent' ? (w >= 700 ? 1500 : 760) : (w >= 700 ? 960 : 480);
+    const minScale = Math.max(w / WORLD_W, h / WORLD_H) * 0.82;
+    const scale = Math.max(w / viewW, minScale);
     const worldW = WORLD_W * scale;
     const worldH = WORLD_H * scale;
     let ox;
@@ -352,7 +379,12 @@ export class LegendOfPromiseGame {
   renderField() {
     const ctx = this.ctx;
     if (!ctx) return;
-    const view = this.computeView(this.state.x, this.state.y, this.vw, this.vh);
+    if (!this.camReady) {
+      this.camX = this.state.x;
+      this.camY = this.state.y;
+      this.camReady = true;
+    }
+    const view = this.computeView(this.camX, this.camY, this.vw, this.vh);
     this.fieldView = view;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.vw, this.vh);
@@ -381,7 +413,10 @@ export class LegendOfPromiseGame {
     this.last = now;
     if (this.mode === 'field') {
       this.world.update(dt);
-      if (this.mode === 'field') this.renderField();
+      if (this.mode === 'field') {
+        this.updateCamera(dt);
+        this.renderField();
+      }
     } else if (this.mode === 'battle' && this.battle) {
       this.battle.update(dt);
       if (this.mode === 'battle' && this.battle) this.renderBattle();

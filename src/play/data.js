@@ -10,6 +10,8 @@ export const SETTINGS_KEY = 'legend-of-promise.settings.v1';
 
 export const ART = {
   title: '/assets/play/title.webp',
+  encampment: '/assets/play/encampment.webp',
+  elderTent: '/assets/play/elder-tent.png',
   fallowmere: '/assets/play/fallowmere.webp',
   outskirts: '/assets/play/outskirts.webp',
   blacksmith: '/assets/play/blacksmith.webp',
@@ -37,8 +39,8 @@ export const TEXT = {
   subtitle: 'A seed, a village, a promise kept.',
   loadEmpty: 'No saved journey yet.',
   opening: [
-    'Fallowmere keeps its promises the way gardens keep seeds — quietly, and together.',
-    'Lately, some have started to slip.',
+    'The forest camp wakes under the promise-tree — quietly, and together.',
+    'Beyond the stream, something in the woods has started to stir.',
   ],
   granOpening: [
     'There you are. Smell that? Seed-loaf, still warm.',
@@ -71,8 +73,8 @@ export const TEXT = {
   pip: ["I pinned every festival notice myself. Twice. One blew away. It's fine."],
   spring: ['Cold spring water, clear as glass. You fill a flask for Wren.'],
   promiseKept: ['Promise #001 kept.'],
-  objectiveLoaf: 'Take the warm seed-loaf to Wren.',
-  objectiveLoafHint: 'Find Wren by the promise-tree in Fallowmere.',
+  objectiveLoaf: 'Meet the Elder of the forest camp.',
+  objectiveLoafHint: 'The Elder waits by the big tent north of the promise-tree.',
   promiseTitle: "Promise #001 — Help Wren's garden bloom before the festival.",
   promiseSub: 'Spring water, oven ash, and an answer from Elder Maud.',
   promiseKeptTitle: 'Promise #001 — Kept.',
@@ -163,10 +165,10 @@ export function saveSettings(settings) {
 export function createState() {
   return {
     version: 1,
-    map: 'fallowmere',
-    x: 860,
-    y: 600,
-    facing: 'left',
+    map: 'encampment',
+    x: 950,
+    y: 1120,
+    facing: 'up',
     hood: 'down',
     level: HERO.level,
     exp: 0,
@@ -295,12 +297,181 @@ export function journalFor(state) {
   } else if (f.opening_done) {
     list.push({ id: 'p1', title: 'Current task', text: TEXT.objectiveLoaf, status: 'Active' });
   } else {
-    list.push({ id: 'p1', title: 'Fallowmere', text: 'A quiet morning in the village.', status: 'Starting' });
+    list.push({ id: 'p1', title: 'Forest Encampment', text: 'A quiet morning in the camp.', status: 'Starting' });
   }
   return list;
 }
 
 // ---------- Maps ----------
+
+// Forest encampment (Navi draft, 2026-12-16). Walkable ground is the union of
+// extraWalk rects (paths, clearings, bridge, garden); blocked rects/circles
+// carve out tents, huts, well, fire, furniture, stream and garden beds.
+const MAP_ENCAMPMENT = {
+  id: 'encampment',
+  name: 'Forest Encampment',
+  image: 'encampment',
+  spawn: { x: 950, y: 1120, facing: 'up' },
+  bounds: { x1: 0, y1: 0, x2: 1, y2: 1 },
+  extraWalk: [
+    { x1: 850, y1: 285, x2: 1085, y2: 440 }, // elder tent front path
+    { x1: 690, y1: 410, x2: 900, y2: 520 }, // path bend left of promise-tree
+    { x1: 675, y1: 470, x2: 800, y2: 730 }, // path left of promise-tree
+    { x1: 1040, y1: 405, x2: 1200, y2: 690 }, // path right of promise-tree
+    { x1: 760, y1: 650, x2: 1190, y2: 860 }, // central fire clearing
+    { x1: 860, y1: 800, x2: 1040, y2: 1280 }, // south path
+    { x1: 320, y1: 590, x2: 780, y2: 730 }, // west lane past the well
+    { x1: 550, y1: 435, x2: 760, y2: 640 }, // mid-left tent clearing
+    { x1: 225, y1: 355, x2: 600, y2: 510 }, // top-left hut yard
+    { x1: 120, y1: 575, x2: 410, y2: 690 }, // far-left tent yard
+    { x1: 235, y1: 790, x2: 440, y2: 885 }, // bottom-left hut yard
+    { x1: 350, y1: 790, x2: 850, y2: 1060 }, // herb garden
+    { x1: 750, y1: 830, x2: 900, y2: 930 }, // garden to south path link
+    { x1: 1130, y1: 665, x2: 1530, y2: 905 }, // training clearing
+    { x1: 1170, y1: 560, x2: 1500, y2: 705 }, // right-top hut yard
+    { x1: 1450, y1: 755, x2: 1660, y2: 885 }, // bridge approach west
+    { x1: 1555, y1: 785, x2: 1800, y2: 875 }, // bridge over stream
+    { x1: 1740, y1: 735, x2: 1905, y2: 855 }, // east forest path
+  ],
+  blocked: [
+    { x: 700, y: 15, w: 530, h: 288 }, // elder tent
+    { x: 240, y: 232, w: 245, h: 170 }, // top-left hut
+    { x: 500, y: 302, w: 245, h: 150 }, // mid-left tent
+    { x: 122, y: 458, w: 290, h: 150 }, // far-left tent
+    { x: 84, y: 648, w: 256, h: 180 }, // bottom-left hut
+    { x: 1152, y: 432, w: 185, h: 150 }, // right tent
+    { x: 1362, y: 392, w: 205, h: 170 }, // right-top hut
+    { x: 838, y: 722, w: 72, h: 48 }, // campfire bench (left)
+    { x: 1024, y: 718, w: 74, h: 48 }, // campfire bench (right)
+    { x: 1585, y: 0, w: 240, h: 782 }, // stream north of bridge
+    { x: 1290, y: 870, w: 530, h: 260 }, // stream south of bridge
+    { x: 1155, y: 660, w: 195, h: 34 }, // training clearing fence
+    { x: 1435, y: 680, w: 95, h: 75 }, // weapon rack
+    { x: 1350, y: 832, w: 95, h: 50 }, // logs
+    { x: 452, y: 842, w: 100, h: 78 }, // garden bed
+    { x: 582, y: 834, w: 122, h: 86 }, // garden bed
+    { x: 668, y: 818, w: 112, h: 62 }, // garden bed
+    { x: 518, y: 878, w: 110, h: 86 }, // garden bed
+    { x: 484, y: 912, w: 122, h: 96 }, // garden bed
+    { x: 614, y: 924, w: 116, h: 92 }, // garden bed
+    { x: 710, y: 900, w: 95, h: 50 }, // garden bench
+    { x: 578, y: 792, w: 58, h: 52 }, // beehive
+    { x: 378, y: 858, w: 78, h: 72 }, // garden tool rack
+  ],
+  blockedCircles: [
+    { x: 950, y: 610, r: 115 }, // promise-tree trunk and low canopy
+    { x: 960, y: 745, r: 58 }, // campfire ring
+    { x: 572, y: 655, r: 66 }, // well
+    { x: 1310, y: 705, r: 28 }, // training dummy
+    { x: 1348, y: 778, r: 30 }, // training dummy
+    { x: 1268, y: 812, r: 28 }, // stump
+    { x: 1478, y: 812, r: 26 }, // stump
+    { x: 470, y: 938, r: 20 }, // garden planter
+  ],
+  npcs: [
+    { id: 'elder', name: 'Elder', x: 1040, y: 395, facing: 'down', sprite: 'elder' },
+    { id: 'cook', name: 'Cook', x: 1125, y: 730, facing: 'left', sprite: 'cook' },
+    { id: 'hunter', name: 'Hunter', x: 1435, y: 635, facing: 'down', sprite: 'hunter' },
+    { id: 'herbalist', name: 'Herbalist', x: 430, y: 980, facing: 'right', sprite: 'herbalist' },
+    { id: 'scout', name: 'Scout', x: 1540, y: 845, facing: 'left', sprite: 'scout' },
+  ],
+  hotspots: [
+    {
+      id: 'elder-tent-door',
+      kind: 'door',
+      label: 'Enter the elder tent',
+      x: 975,
+      y: 330,
+      radius: 54,
+      to: 'elder-tent',
+      spawn: { x: 960, y: 1010, facing: 'up' },
+      outside: { x: 975, y: 360, facing: 'down' },
+      doorArt: { x: 975, y: 282 },
+    },
+    {
+      id: 'south-path',
+      kind: 'exit',
+      label: 'To the old forest road',
+      x: 950,
+      y: 1250,
+      radius: 56,
+      to: 'outskirts',
+      toX: 965,
+      toY: 178,
+      toFacing: 'down',
+      autoExit: { x1: 880, y1: 1230, x2: 1020, y2: 1280 },
+    },
+    {
+      id: 'deep-forest',
+      kind: 'exit',
+      label: 'Into the deep forest',
+      x: 1850,
+      y: 795,
+      radius: 50,
+      to: 'outskirts',
+      toX: 1220,
+      toY: 406,
+      toFacing: 'down',
+      autoExit: { x1: 1868, y1: 750, x2: 1920, y2: 850 },
+    },
+  ],
+  fires: [{ x: 960, y: 742, size: 92, period: 140 }],
+  lanterns: [
+    { x: 700, y: 648, size: 30, offset: 0 },
+    { x: 1128, y: 628, size: 30, offset: 80 },
+    { x: 882, y: 322, size: 30, offset: 40 },
+    { x: 1482, y: 892, size: 28, offset: 120 },
+  ],
+  streamGlints: [
+    { x: 1652, y: 150, o: 0.0 },
+    { x: 1700, y: 255, o: 0.3 },
+    { x: 1722, y: 370, o: 0.6 },
+    { x: 1700, y: 505, o: 0.15 },
+    { x: 1676, y: 618, o: 0.45 },
+    { x: 1702, y: 722, o: 0.75 },
+    { x: 1686, y: 912, o: 0.2 },
+    { x: 1590, y: 962, o: 0.55 },
+    { x: 1478, y: 998, o: 0.85 },
+    { x: 1388, y: 1022, o: 0.35 },
+  ],
+  battleBackdrop: { image: 'encampment', sx: 260, sy: 760, sw: 900, sh: 480 },
+};
+
+const MAP_ELDER_TENT = {
+  id: 'elder-tent',
+  name: 'Elder Tent',
+  image: 'elderTent',
+  kind: 'interior',
+  spawn: { x: 960, y: 1010, facing: 'up' },
+  bounds: { x1: 250, y1: 535, x2: 1670, y2: 1130 },
+  extraWalk: [],
+  blocked: [
+    { x: 180, y: 600, w: 395, h: 360 }, // bed and chest
+    { x: 1375, y: 600, w: 390, h: 390 }, // map table and scrolls
+  ],
+  npcs: [],
+  hotspots: [
+    {
+      id: 'exit-elder-tent',
+      kind: 'exit',
+      label: 'Leave the elder tent',
+      x: 960,
+      y: 1080,
+      radius: 58,
+      to: 'encampment',
+      toX: 975,
+      toY: 360,
+      toFacing: 'down',
+      closeDoor: { x: 975, y: 282 },
+      useDoor: 'elder-tent-door',
+    },
+  ],
+  fires: [],
+  lanterns: [
+    { x: 490, y: 470, size: 34, offset: 0 },
+    { x: 1440, y: 470, size: 34, offset: 70 },
+  ],
+};
 
 const MAP_FALLOWMERE = {
   id: 'fallowmere',
@@ -409,13 +580,13 @@ const MAP_OUTSKIRTS = {
     {
       id: 'north-gate',
       kind: 'exit',
-      label: 'Back to Fallowmere',
+      label: 'Back to the encampment',
       x: 965,
       y: 140,
       radius: 58,
-      to: 'fallowmere',
-      toX: 940,
-      toY: 1118,
+      to: 'encampment',
+      toX: 950,
+      toY: 1160,
       toFacing: 'up',
       autoExit: { x1: 925, y1: 60, x2: 1005, y2: 142 },
     },
@@ -606,6 +777,8 @@ const MAP_STABLE = {
 };
 
 export const MAPS = {
+  encampment: MAP_ENCAMPMENT,
+  'elder-tent': MAP_ELDER_TENT,
   fallowmere: MAP_FALLOWMERE,
   outskirts: MAP_OUTSKIRTS,
   blacksmith: MAP_BLACKSMITH,
@@ -614,6 +787,11 @@ export const MAPS = {
 };
 
 export const NPC_PLACEHOLDER_LINES = {
+  elder: '[Draft placeholder — Elder dialogue pending.]',
+  cook: '[Draft placeholder — Cook dialogue pending.]',
+  hunter: '[Draft placeholder — Hunter dialogue pending.]',
+  herbalist: '[Draft placeholder — Herbalist dialogue pending.]',
+  scout: '[Draft placeholder — Scout dialogue pending.]',
   stablehand: '[Draft placeholder — Stablehand dialogue pending.]',
   groom: '[Draft placeholder — Groom dialogue pending.]',
   innkeeper: '[Draft placeholder — Innkeeper dialogue pending.]',
@@ -623,7 +801,10 @@ export const NPC_PLACEHOLDER_LINES = {
 
 export const HOTSPOT_HINTS = {
   'south-gate': 'To the outskirts',
-  'north-gate': 'Back to Fallowmere',
+  'elder-tent-door': 'Enter the elder tent',
+  'south-path': 'To the old forest road',
+  'deep-forest': 'Into the deep forest',
+  'north-gate': 'Back to the encampment',
   'stable-door': 'Enter the stable',
   'smith-door': 'Enter the blacksmith',
   'inn-door': 'Enter the inn',

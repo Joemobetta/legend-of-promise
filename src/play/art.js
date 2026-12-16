@@ -10,6 +10,11 @@ const npcImages = {};
 // down/up/left/right, columns = walk frames; frame 0 is idle). The rest use
 // 4-cell row sheets in down/up/left/right order. Sella uses the fixed sheet.
 const NPC_SHEETS = {
+  elder: { src: '/assets/play/npcs/enc-elder.png' },
+  cook: { src: '/assets/play/npcs/enc-cook.png' },
+  hunter: { src: '/assets/play/npcs/enc-hunter.png' },
+  herbalist: { src: '/assets/play/npcs/enc-herbalist.png' },
+  scout: { src: '/assets/play/npcs/enc-scout.png' },
   wren: { src: '/assets/play/npcs/wren-walk.png', walk: true },
   maud: { src: '/assets/play/npcs/maud-walk.png', walk: true },
   sella: { src: '/assets/play/npcs/sella.png' },
