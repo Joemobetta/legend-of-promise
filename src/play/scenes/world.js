@@ -147,8 +147,30 @@ export class WorldScene {
 
   // ---------- Collision ----------
 
+  // Feet-only box (12x8 px) against Navi instance grid cells (32px each).
+  gridClear(x, y, rx = 6, ry = 4) {
+    const g = this.map.gridWalk;
+    if (!g) return true;
+    const T = g.tile || 32;
+    if (x - rx < 0 || y - ry < 0 || x + rx > g.cols * T || y + ry > g.rows * T) return false;
+    for (const [px, py] of [[x - rx, y - ry], [x + rx, y - ry], [x - rx, y + ry], [x + rx, y + ry], [x, y]]) {
+      const c = Math.floor(px / T);
+      const r = Math.floor(py / T);
+      if (c < 0 || r < 0 || c >= g.cols || r >= g.rows) return false;
+      if (g.solid[r * g.cols + c]) return false;
+    }
+    return true;
+  }
+
   walkable(x, y) {
     const map = this.map;
+    if (map.gridWalk) {
+      if (!this.gridClear(x, y, 6, 4)) return false;
+      for (const npc of map.npcs) {
+        if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 24) return false;
+      }
+      return true;
+    }
     const b = map.bounds;
     const inBounds = x >= b.x1 + 10 && x <= b.x2 - 10 && y >= b.y1 + 10 && y <= b.y2 - 10;
     const inExtra = (map.extraWalk || []).some(
@@ -202,6 +224,14 @@ export class WorldScene {
   // NPCs without a walk sheet (Gran, Sella, Hettie, Corin, Pip, Tobin, Fern) stay put.
   npcWalkable(x, y, npc) {
     const map = this.map;
+    if (map.gridWalk) {
+      if (!this.gridClear(x, y, 6, 4)) return false;
+      for (const other of map.npcs) {
+        if (other !== npc && Math.hypot(x - other.x, y - (other.y + 2)) < 30) return false;
+      }
+      if (Math.hypot(x - this.state.x, y - (this.state.y + 2)) < 34) return false;
+      return true;
+    }
     const b = map.bounds;
     const inBounds = x >= b.x1 + 10 && x <= b.x2 - 10 && y >= b.y1 + 10 && y <= b.y2 - 10;
     const inExtra = (map.extraWalk || []).some(
@@ -619,6 +649,14 @@ export class WorldScene {
       await this.goExit(target.hs);
     } else if (target.kind === 'portal') {
       await this.usePortal(target.hs);
+    } else if (target.kind === 'chest') {
+      sfx('item');
+      const chest = target.hs.chest || this.map.instance?.chest || {};
+      const loot = chest.loot_table_seed_roll || [];
+      const lines = [chest.note ? 'Chest (draft) — ' + chest.note + '.' : 'Chest (draft, seed-rolled once per save).'];
+      if (loot.length) lines.push('Loot table: ' + loot.map((l) => l.item + ' (' + l.weight + '%)').join(', ') + '.');
+      lines.push('Opening/claim is still a draft until Bogey item IDs are confirmed.');
+      await this.say('', lines);
     } else if (target.kind === 'poi') {
       sfx('talk');
       const lines = [target.hs.label + ' — draft entrance. Interior art pending.'];
@@ -849,7 +887,7 @@ export class WorldScene {
 
   // Tile instance edge travel: walk into an edge path band and load the connected
   // tile instance, entering from its opposite edge.
-  tileEntry(toId, dir) {
+  tileEntry(toId, dir, exitDef = null) {
     if (toId === 'L4-7') {
       if (dir === 'north') return { map: 'encampment', x: 950, y: 1180, facing: 'up' };
       if (dir === 'south') return { map: 'encampment', x: 975, y: 400, facing: 'down' };
@@ -858,6 +896,36 @@ export class WorldScene {
     }
     const target = MAPS[toId];
     if (!target) return null;
+    const facing = dir === 'north' ? 'up' : dir === 'south' ? 'down' : dir === 'east' ? 'right' : 'left';
+    const g = target.gridWalk;
+    if (g) {
+      let cell = null;
+      // Navi exit.spawn is in the destination instance native grid coords.
+      if (exitDef && Array.isArray(exitDef.spawn)) {
+        const sc = exitDef.spawn[0] + g.padX;
+        const sr = exitDef.spawn[1] + g.padY;
+        if (sc >= 0 && sr >= 0 && sc < g.cols && sr < g.rows && !g.solid[sr * g.cols + sc]) cell = { c: sc, r: sr };
+      }
+      if (!cell) {
+        // Fallback: enter from the target's exit on the opposite edge, 2 cells inward.
+        const opp = dir === 'north' ? 'south' : dir === 'south' ? 'north' : dir === 'east' ? 'west' : 'east';
+        const ex = target.exitDefs?.[opp];
+        if (ex) {
+          let c = ex.at[0];
+          let r = ex.at[1];
+          if (opp === 'south') r -= 2;
+          else if (opp === 'north') r += 2;
+          else if (opp === 'west') c += 2;
+          else c -= 2;
+          if (c >= 0 && r >= 0 && c < g.cols && r < g.rows && !g.solid[r * g.cols + c]) cell = { c, r };
+        }
+      }
+      if (!cell) {
+        const sp = target.spawn || { x: 64, y: 64 };
+        return { map: toId, x: sp.x, y: sp.y, facing };
+      }
+      return { map: toId, x: (cell.c + 0.5) * g.tile, y: (cell.r + 0.5) * g.tile, facing };
+    }
     const W = target.worldW || WORLD_W;
     const H = target.worldH || WORLD_H;
     if (dir === 'north') return { map: toId, x: 828, y: Math.round(H - 64), facing: 'up' };
@@ -867,9 +935,9 @@ export class WorldScene {
     return null;
   }
 
-  async travelTile(dir, toId) {
+  async travelTile(dir, toId, exitDef = null) {
     if (this.busy || this.game.transitioning) return;
-    const dest = this.tileEntry(toId, dir);
+    const dest = this.tileEntry(toId, dir, exitDef);
     if (!dest) return;
     this.busy = true;
     this.guard = 1.2;
@@ -1153,23 +1221,38 @@ export class WorldScene {
       }
     }
 
-    // Tile instance edges: load the connected tile when walking out on a path.
+    // Tile instance edges: walk onto a Navi grid exit cell (or template edge band)
+    // and load the connected tile.
     const tileMap = this.map;
     if (tileMap.tile && !this.busy && this.guard <= 0 && !this.ui.isDialogueActive()) {
-      const W = tileMap.worldW;
-      const H = tileMap.worldH;
-      const sx = this.state.x;
-      const sy = this.state.y;
-      let dir = null;
-      if (sy <= 28 && sx >= 690 && sx <= 845) dir = 'north';
-      else if (sy >= H - 28 && sx >= 760 && sx <= 925) dir = 'south';
-      else if (sx <= 28 && sy >= 468 && sy <= 632) dir = 'west';
-      else if (sx >= W - 28 && sy >= 490 && sy <= 630) dir = 'east';
-      if (dir) {
-        const conn = (tileMap.tile.connections || []).find((c) => c.dir === dir);
-        if (conn) {
-          this.travelTile(dir, conn.to);
-          return;
+      if (tileMap.gridWalk) {
+        const g = tileMap.gridWalk;
+        const c = Math.floor(this.state.x / g.tile);
+        const r = Math.floor(this.state.y / g.tile);
+        const exDir = tileMap.exitCells?.[c + ',' + r];
+        if (exDir) {
+          const conn = (tileMap.tile.connections || []).find((x) => x.dir === exDir);
+          if (conn && MAPS[conn.to]) {
+            this.travelTile(exDir, conn.to, tileMap.exitDefs?.[exDir] || null);
+            return;
+          }
+        }
+      } else {
+        const W = tileMap.worldW;
+        const H = tileMap.worldH;
+        const sx = this.state.x;
+        const sy = this.state.y;
+        let dir = null;
+        if (sy <= 28 && sx >= 690 && sx <= 845) dir = 'north';
+        else if (sy >= H - 28 && sx >= 760 && sx <= 925) dir = 'south';
+        else if (sx <= 28 && sy >= 468 && sy <= 632) dir = 'west';
+        else if (sx >= W - 28 && sy >= 490 && sy <= 630) dir = 'east';
+        if (dir) {
+          const conn = (tileMap.tile.connections || []).find((c) => c.dir === dir);
+          if (conn) {
+            this.travelTile(dir, conn.to);
+            return;
+          }
         }
       }
     }

@@ -273,6 +273,10 @@ export class LegendOfPromiseGame {
       x = 950;
       y = 1120;
       facing = 'up';
+    } else if (MAPS[tileId]?.gridWalk && MAPS[tileId].spawn) {
+      x = MAPS[tileId].spawn.x;
+      y = MAPS[tileId].spawn.y;
+      facing = MAPS[tileId].spawn.facing || 'up';
     }
     this.world.busy = false;
     await this.changeMap(map, x, y, facing, { fast: true });

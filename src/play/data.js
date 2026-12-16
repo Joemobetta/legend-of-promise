@@ -4,6 +4,9 @@
 
 import { WORLD100 } from './world100.js';
 import { INSTANCE_V2 } from './instances-v2.js';
+import { INSTANCE_V2_EXTRA } from './instances-v2-extra.js';
+
+const ALL_INSTANCES = { ...INSTANCE_V2.instances, ...INSTANCE_V2_EXTRA.instances };
 
 export const TITLE_ID = 'legend-of-promise';
 export const WORLD_W = 1920;
@@ -561,6 +564,61 @@ function tintFor(biome, region) {
   return bt ? shadow + '|' + bt : shadow;
 }
 
+// ---------- Navi instance grid collision / exits ----------
+// 48x36 engine cell grid (32px per cell). Navi's 40x36 grids are centred:
+// 4 solid padding columns on the left and right. Exits/NPCs/chest use padded cells.
+const GRID_COLS = 48;
+const GRID_ROWS = 36;
+const GRID_TILE = 32;
+
+function passableInstanceChar(ch, legend) {
+  if (ch === '.' || ch === 'p' || ch === '=' || ch === 'G') return true;
+  const d = String((legend && legend[ch]) || '').toLowerCase();
+  return /walkable|passable/.test(d) && !/solid/.test(d);
+}
+
+function buildInstanceGrid(inst) {
+  const raw = Array.isArray(inst.grid) ? inst.grid : [];
+  const w0 = raw[0] ? raw[0].length : (inst.size_subtiles?.[0] || GRID_COLS);
+  const h0 = raw.length || inst.size_subtiles?.[1] || GRID_ROWS;
+  const padX = Math.max(0, Math.floor((GRID_COLS - w0) / 2));
+  const padY = Math.max(0, Math.floor((GRID_ROWS - h0) / 2));
+  const cols = GRID_COLS;
+  const rows = GRID_ROWS;
+  const tile = GRID_TILE;
+  const solid = new Uint8Array(cols * rows).fill(1);
+  const grid = [];
+  const legend = inst.legend || {};
+  for (let r = 0; r < rows; r++) {
+    if (!raw.length || r < padY || r >= padY + h0) {
+      grid.push('#'.repeat(cols));
+      continue;
+    }
+    const line = String(raw[r - padY] || '').padEnd(w0, '#');
+    const rowStr = '#'.repeat(padX) + line + '#'.repeat(Math.max(0, cols - padX - w0));
+    grid.push(rowStr);
+    for (let c = 0; c < cols; c++) {
+      if (passableInstanceChar(rowStr[c], legend)) solid[r * cols + c] = 0;
+    }
+  }
+  return { cols, rows, tile, padX, padY, w0, h0, grid, solid };
+}
+
+function findPassableNear(g, c0, r0, maxR = 24) {
+  for (let rad = 0; rad <= maxR; rad++) {
+    for (let dr = -rad; dr <= rad; dr++) {
+      for (let dc = -rad; dc <= rad; dc++) {
+        if (Math.max(Math.abs(dc), Math.abs(dr)) !== rad) continue;
+        const c = c0 + dc;
+        const r = r0 + dr;
+        if (c < 0 || r < 0 || c >= g.cols || r >= g.rows) continue;
+        if (!g.solid[r * g.cols + c]) return { c, r };
+      }
+    }
+  }
+  return { c: c0, r: r0 };
+}
+
 function makeTileMap(tile, region) {
   const dark = region === 'dark';
   const hotspots = [];
@@ -613,19 +671,44 @@ function makeTileMap(tile, region) {
   } else if (tile.id === 'D4-5') {
     map.portal = { x: 650, y: 520, dark: true };
   }
-  // Navi built giant instances (v2 draft zip): wire name, NPC event, quest, chest and
-  // encounter tables onto the 48x36 engine tile. Full 40x36 grids are saved in
-  // src/play/instances/ for the future tile-based rebuild.
-  const inst = INSTANCE_V2.instances[tile.id];
+  // Navi built giant instances (v2 zip + L4-10/D4-10): wire name, grid collision,
+  // grid exits, NPC event, quest, chest and encounter tables onto the 48x36 engine tile.
+  const inst = ALL_INSTANCES[tile.id];
   if (inst) {
-    const draftName = String(inst.name_draft || '').replace(/\s*\(draft[^)]*\)\s*$/i, '').trim();
-    const prefix = dark && !/^(shadow|dark)/i.test(draftName) ? 'Shadow ' : '';
+    const draftName = String(inst.name_draft || '').replace(/\s*\([^)]*placeholder[^)]*\)\s*$/i, '').replace(/\s*\(draft[^)]*\)\s*$/i, '').trim();
+    const prefix = dark && !/^(shadow|dark|bloodfall)/i.test(draftName) ? 'Shadow ' : '';
     map.name = prefix + draftName;
+    const g = buildInstanceGrid(inst);
+    map.gridWalk = g;
+    map.imageWalk = false;
+    map.extraWalk = [];
+    map.blocked = [];
+    map.blockedCircles = [];
+    map.exitDefs = {};
+    map.exitCells = {};
+    for (const [dir, ex] of Object.entries(inst.exits || {})) {
+      if (!ex || !Array.isArray(ex.at)) continue;
+      const at = [ex.at[0] + g.padX, ex.at[1] + g.padY];
+      map.exitDefs[dir] = { ...ex, rawAt: ex.at, at };
+      const deltas = dir === 'north' || dir === 'south' ? [[-1, 0], [0, 0], [1, 0]] : [[0, -1], [0, 0], [0, 1]];
+      for (const [dc, dr] of deltas) {
+        const cc = at[0] + dc;
+        const rr = at[1] + dr;
+        if (cc < 0 || rr < 0 || cc >= g.cols || rr >= g.rows) continue;
+        if (g.solid[rr * g.cols + cc]) continue;
+        map.exitCells[cc + ',' + rr] = dir;
+      }
+    }
+    const sp = findPassableNear(g, Math.floor(g.cols / 2), Math.floor(g.rows / 2));
+    map.spawn = { x: (sp.c + 0.5) * g.tile, y: (sp.r + 0.5) * g.tile, facing: 'up' };
     map.instance = {
       id: inst.id,
       seed: inst.seed,
       gridSize: inst.size_subtiles,
       gridStored: true,
+      gridApplied: true,
+      gridPad: [g.padX, g.padY],
+      gridCells: [g.cols, g.rows],
       exits: inst.exits,
       doors: inst.doors || [],
       quest: inst.quest || null,
@@ -633,15 +716,57 @@ function makeTileMap(tile, region) {
       encounters: inst.encounters || null,
       npcEvent: inst.npc_event || null,
       qa: inst.qa_bfs_reachable || null,
+      gridSource: inst.id === 'L4-10' || inst.id === 'D4-10' ? 'rebuilt from Navi layout message (pending JSON)' : 'Navi v2 instance JSON',
     };
+    // Put the generic tile POI prompt on walkable grid ground near the map spawn.
+    for (const hs of map.hotspots) {
+      if (hs.kind === 'poi') { hs.x = map.spawn.x; hs.y = map.spawn.y; }
+    }
+    // Grid chest hotspot: solid cell, interact from an adjacent walkable cell.
+    if (inst.chest && Array.isArray(inst.chest.at)) {
+      const cx = (inst.chest.at[0] + g.padX + 0.5) * g.tile;
+      const cy = (inst.chest.at[1] + g.padY + 0.5) * g.tile;
+      map.hotspots.push({ id: 'chest', kind: 'chest', label: 'Inspect chest (draft)', x: cx, y: cy, radius: 44, chest: inst.chest });
+    }
+    // NPC placement follows Navi npc_event.at grid cell (centred/padded).
     const instNpcs = {
-      'L4-9': { id: 'herbalist-apprentice', name: 'Sorrelwood Herbalist Apprentice', x: 1260, y: 950, facing: 'down', sprite: 'herbalist' },
-      'D4-9': { id: 'cursed-herbalist', name: 'Cursed Sorrelwood Herbalist', x: 1260, y: 950, facing: 'down', sprite: 'herbalist' },
-      'D4-8': { id: 'cursed-brewer', name: 'Cursed Honeywharf Brewer', x: 1260, y: 950, facing: 'down', sprite: 'cook' },
+      'L4-9': { id: 'herbalist-apprentice', name: 'Sorrelwood Herbalist Apprentice', facing: 'down', sprite: 'herbalist' },
+      'D4-9': { id: 'cursed-herbalist', name: 'Cursed Sorrelwood Herbalist', facing: 'down', sprite: 'herbalist' },
+      'D4-8': { id: 'cursed-brewer', name: 'Cursed Honeywharf Brewer', facing: 'down', sprite: 'cook' },
+      'L4-10': { id: 'teahouse-apprentice', name: "Cobblebrook Teahouse Keeper's Apprentice", facing: 'down', sprite: 'wren' },
     };
-    if (instNpcs[tile.id]) map.npcs = [{ ...instNpcs[tile.id] }];
+    if (instNpcs[tile.id]) {
+      const npc = { ...instNpcs[tile.id] };
+      const cell = inst.npc_event && Array.isArray(inst.npc_event.at) ? inst.npc_event.at : null;
+      if (cell) {
+        const cc = cell[0] + g.padX;
+        const rr = cell[1] + g.padY;
+        // 'N' marks Navi's owner-occupied NPC cell: place the NPC there, not nearby.
+        const placed = g.solid[rr * g.cols + cc] && g.grid[rr]?.[cc] !== 'N'
+          ? findPassableNear(g, cc, rr, 4)
+          : { c: cc, r: rr };
+        npc.x = (placed.c + 0.5) * g.tile;
+        npc.y = (placed.r + 0.5) * g.tile;
+      } else {
+        npc.x = map.spawn.x;
+        npc.y = map.spawn.y;
+      }
+      map.npcs = [npc];
+    }
   }
   return map;
+}
+
+// Add the L4-10 / D4-10 row-10 tiles and wire the L4-9 / D4-9 south links.
+if (!WORLD100.light_tiles.some((t) => t.id === 'L4-10')) {
+  const l9 = WORLD100.light_tiles.find((t) => t.id === 'L4-9');
+  if (l9 && !l9.connections?.some((c) => c.dir === 'south')) l9.connections.push({ dir: 'south', to: 'L4-10' });
+  WORLD100.light_tiles.push({ id: 'L4-10', x: 4, y: 10, biome: 'deep_forest', poi: null, connections: [{ dir: 'north', to: 'L4-9' }] });
+}
+if (!WORLD100.dark_tiles.some((t) => t.id === 'D4-10')) {
+  const d9 = WORLD100.dark_tiles.find((t) => t.id === 'D4-9');
+  if (d9 && !d9.connections?.some((c) => c.dir === 'south')) d9.connections.push({ dir: 'south', to: 'D4-10' });
+  WORLD100.dark_tiles.push({ id: 'D4-10', x: 4, y: 10, biome: 'shadow_deep_forest', poi: null, connections: [{ dir: 'north', to: 'D4-9' }] });
 }
 
 const TILE_MAPS = {};
@@ -658,7 +783,7 @@ export function tileIdForMap(mapId) {
 export function worldCells(state) {
   const tid = tileIdForMap(state.map) || 'L4-7';
   const region = tid.startsWith('D') ? 'dark' : 'light';
-  const list = region === 'dark' ? WORLD100.dark_tiles : WORLD100.light_tiles;
+  const list = [...(region === 'dark' ? WORLD100.dark_tiles : WORLD100.light_tiles)].sort((a, b) => a.y - b.y || a.x - b.x);
   const disc = state.discovered || {};
   return {
     region,

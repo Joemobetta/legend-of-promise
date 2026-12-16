@@ -608,7 +608,7 @@ export class GameUI {
       title = 'World Map';
       body = `
         <p class="panel-lead">${world.region === 'dark' ? 'Dark World' : 'Light World'} · tile <strong>${esc(cur ? cur.id : 'L4-7')}</strong> — ${esc(cur ? cur.biome : 'Forest Encampment')}</p>
-        <div class="world-grid" role="grid" aria-label="World map, 10 by 10 tiles">${cells}</div>
+        <div class="world-grid" role="grid" aria-label="World map, 10 columns by 11 rows">${cells}</div>
         <div class="world-legend"><span><i class="lg-you"></i>You</span><span><i class="lg-poi"></i>Place</span><span><i class="lg-open"></i>Discovered</span><span><i class="lg-fog"></i>Fog</span></div>
         <p class="panel-note">Tap a discovered tile to make camp there.</p>
         <div class="panel-actions"><button type="button" class="panel-btn panel-btn--primary" data-panel-action="close">Close</button></div>

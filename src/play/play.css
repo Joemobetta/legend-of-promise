@@ -1248,7 +1248,7 @@
   color: #fbf2df;
 }
 
-/* World map panel: 10x10 tile grid, fog, markers, fast travel. */
+/* World map panel: 10-column tile grid (11 rows with L4-10/D4-10), fog, markers, fast travel. */
 .world-grid {
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));

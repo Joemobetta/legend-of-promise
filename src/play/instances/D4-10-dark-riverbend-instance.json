@@ -1,0 +1,257 @@
+{
+ "id": "D4-10",
+ "name_draft": "Bloodfall Riverbend — Bone Bridge & Ruined Teahouse (draft name, placeholder)",
+ "draft": true,
+ "world": "dark",
+ "mirror_of": "L4-10 (skewed)",
+ "size_subtiles": [
+  48,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 45011,
+ "legend": {
+  ".": "ash dirt walkable",
+  "p": "dirt path",
+  "=": "bone bridge / skull stones (only blood-river crossings)",
+  "B": "blood river/pond/waterfall SOLID",
+  "#": "dead forest wall SOLID",
+  "F": "bone fence SOLID",
+  "G": "gate passable",
+  "H": "ruined teahouse wall/roof SOLID",
+  "D": "teahouse door trigger (interior not built)",
+  "T": "dead tree SOLID",
+  "R": "obsidian rock SOLID",
+  "b": "withered bed SOLID",
+  "C": "chest SOLID",
+  "L": "purple lantern SOLID",
+  "a": "corpse-grass walkable, higher encounters",
+  "c": "corpse decal walkable",
+  "K": "cliff SOLID"
+ },
+ "grid": [
+  "##################pp############################",
+  "#.................pp...........................#",
+  "#.................pp...........................#",
+  "#.................pp...........................#",
+  "#........T..RRR...pp...........T...............#",
+  "#...........RCR...pp...........................#",
+  "#...........R.R...pp....aaaRaaaaaa.............#",
+  "#.........T.......pp....aaaaaaaaaa.............#",
+  "#KKKKKK.........T.pp....aTaaaaaaaa.............#",
+  "#KKKKKK...........pp....aaaaaaaaaa........T....#",
+  "#KKKKKK........T..pp....aaaaaaaaaa.............#",
+  "#KKKKKK...........pp....aaaaaaaaaa.............#",
+  "#KKRKKK.T.........pp......T.................T..#",
+  "#KKKKKK...........pp.......................R...#",
+  "#KKKKKK...........pp...........................#",
+  "#BBBBBBBBBBBBBBBBB==BBBBBBBBBBBB==BBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBB==BBBBBBBBBBBB==BBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBB==BBBBBBBBBBBB==BBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBB==BBBBBBBBBBBB==BBBBBBBBBBBBB#",
+  "#.......T.........pp...........................#",
+  "#.................pp................HHHHHHHH...#",
+  "#.................pp................HHHHHHHH...#",
+  "#.............T...pp.......T........HHHHHHHH...#",
+  "#.................pp................HHHDHHHH...#",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "#...........R.....pp..........T.............T..#",
+  "#.................pp..............FFFFFFFFFFFF.#",
+  "#..BBBBBBBBB......pp..aaaaaaaaaa..F.......bb.F.#",
+  "#..BBBBBBBBB......pp..aaaaaaaaaa..F..bb......F.#",
+  "#..BBBBBBBBB......pp..aaaaaaaaaa..G..........F.#",
+  "#..BBBBBBBBB......pp..aaaaaaaaaa..F.......bb.F.#",
+  "#..BBBBBBBBB......pp..aaaaaaaaaa..F..........F.#",
+  "#..BBBBBBBBB......pp..aaaaaaaaaa..FFFFFFFFFFFF.#",
+  "#..BBBBBBBBB......pp.........T.................#",
+  "##################pp############################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    18,
+    0
+   ],
+   "to": "D4-9",
+   "spawn": [
+    18,
+    33
+   ],
+   "align": "x=18-19 aligns with D4-9 south exit x=18; spawn is in D4-9 40x36 coords"
+  },
+  "south": {
+   "at": [
+    18,
+    35
+   ],
+   "to": "D4-11 (not in WORLD100 yet)",
+   "spawn": [
+    18,
+    2
+   ],
+   "align": "x=18-19; D4-11 north exit must use x=18"
+  },
+  "west": {
+   "at": [
+    0,
+    24
+   ],
+   "to": "D3-10 (not in WORLD100 yet)",
+   "spawn": [
+    45,
+    24
+   ],
+   "align": "y=24-25"
+  },
+  "east": {
+   "at": [
+    47,
+    24
+   ],
+   "to": "D5-10 (not in WORLD100 yet)",
+   "spawn": [
+    2,
+    24
+   ],
+   "align": "y=24-25"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    39,
+    23
+   ],
+   "to": "ruined-teahouse-interior (draft, not built)",
+   "facing": "up"
+  }
+ ],
+ "npc_event": {
+  "npc": "Teahouse Apprentice Shade (draft name)",
+  "at": [
+   40,
+   30
+  ],
+  "wander_radius": 2,
+  "event": "Tending the bone-fenced dead garden via gate (34,30). Content pending wire-up."
+ },
+ "quest": {
+  "id": "broken-cups-for-the-shade-draft",
+  "giver": "Teahouse Apprentice Shade",
+  "steps": [
+   "Talk to Shade in the dead garden (40,30) via gate (34,30)",
+   "Recover 3 broken cups from corpse-grass NE + south",
+   "Return to Shade"
+  ],
+  "reward": "Shadow Teacup Wand (draft) + Bloodfall Tea x2 (draft)"
+ },
+ "chest": {
+  "at": [
+   13,
+   5
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Cursed Coins x120",
+    "weight": 45
+   },
+   {
+    "item": "Cursed Herb x3",
+    "weight": 30
+   },
+   {
+    "item": "Bone Teapot Shield (draft)",
+    "weight": 20
+   },
+   {
+    "item": "Dark Seed Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save seed 45011 + chest id; bone ring open to south"
+ },
+ "bridge_cells": [
+  [
+   18,
+   15
+  ],
+  [
+   19,
+   15
+  ],
+  [
+   18,
+   16
+  ],
+  [
+   19,
+   16
+  ],
+  [
+   18,
+   17
+  ],
+  [
+   19,
+   17
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   19,
+   18
+  ],
+  [
+   32,
+   15
+  ],
+  [
+   33,
+   15
+  ],
+  [
+   32,
+   16
+  ],
+  [
+   33,
+   16
+  ],
+  [
+   32,
+   17
+  ],
+  [
+   33,
+   17
+  ],
+  [
+   32,
+   18
+  ],
+  [
+   33,
+   18
+  ]
+ ],
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "gate": true,
+  "bridge_mid": true,
+  "skull_stones": true,
+  "pond_bank": true,
+  "garden_inside": true
+ },
+ "qa_notes": [
+  "Grid rebuilt by Buffy from Navi 08:25 D4-10 layout message; tile link added now, D4-10 content wire-up later.",
+  "All exits, chest approach, gate, bridge, skull stones reachable in BFS."
+ ]
+}
