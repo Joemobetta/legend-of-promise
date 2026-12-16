@@ -1,0 +1,313 @@
+{
+ "id": "D4-8",
+ "name_draft": "Dark South Forest \u2014 Blood River & Ruined Meadery (draft name, placeholder)",
+ "draft": true,
+ "world": "dark",
+ "mirror_of": "L4-8 south-forest",
+ "skewed_mirror": true,
+ "size_subtiles": [
+  40,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 44808,
+ "art": "media-generation-transform-the-first-image-into-0-91c6c746-fc5d-45dd-8df7-7c9d7b73dc0b.webp",
+ "art_flags": [
+  "west exit obscured by eye tree in art: clear 2-tile gap at (0,18)-(1,19) in engine tiles",
+  "corpses sparse in art: scatter more corpse/ribcage decals on dirt, never on paths",
+  "concept art only: rebuild from LOP tiles, do not ship as walkable background"
+ ],
+ "legend": {
+  ".": "ash dirt (walkable, corpse decals)",
+  "p": "dirt path",
+  "=": "bone bridge (only river crossing)",
+  "B": "blood river SOLID",
+  "#": "dead forest wall SOLID",
+  "F": "bone fence SOLID",
+  "G": "gate (passable, creak anim)",
+  "H": "hut wall/roof SOLID",
+  "D": "hut door trigger",
+  "V": "cave maw door trigger",
+  "E": "eye tree trunk SOLID 2x2, canopy overhead Y-sort",
+  "T": "dead tree SOLID",
+  "R": "obsidian rock SOLID",
+  "S": "stump SOLID",
+  "O": "charred logs SOLID",
+  "C": "chest SOLID interact from front",
+  "N": "NPC SOLID",
+  "L": "lantern SOLID",
+  "c": "corpse decal walkable, 0.85x speed, flies",
+  "k": "ribcage SOLID"
+ },
+ "grid": [
+  "####################pp###########BB#####",
+  "####################pp###########BB#####",
+  "##........EE........pp..........BBB...##",
+  "##.EE.....EE........pp..........BB....##",
+  "##.EE...............pp.........BBB..EE##",
+  "##..........T.......ppT........BB...EE##",
+  "##....T.............pp........BBB.....##",
+  "##..................pp.......BEE......##",
+  "##................pppp...c...BEE......##",
+  "##..............Cp..pp......BBB....RRRR#",
+  "##..................pp.R...BBB.....RRRR#",
+  "##..................pp.....BB......RVRR#",
+  "##EE.....R........c.pp....BBB......pp.##",
+  "##EE......S...F.....pp...BBB.......p..##",
+  "##....S.......F..T..pp...BB....R..p...##",
+  "##.......OOO..F.....pp..BBB.......p...##",
+  "##...T..S.....F.....pp..BB........pR..##",
+  "##............F.....pp.BBB....k..p....##",
+  "ppppppppppppppGppppppp=====ppppppppppppp",
+  "ppppppppppppppGppppppp=====ppppppppppppp",
+  "##.EE......p..F..k..pp..BB...c........##",
+  "##.EE.....pT..F.....pp..BBB...........##",
+  "##........p...F.....pp...BBB......T...##",
+  "##..HHHHHHH...F.....pp....BBB.........##",
+  "##..H.....H.c.......pp.....BBB........##",
+  "##..H.....H.....R...pp......BBB..c....##",
+  "##..H.....H.........pc.......BBBB.....##",
+  "##..HHHDHHH........ppp.....R..BBBB....##",
+  "##....LpNL.........pp...........BBBB..##",
+  "##...........T.....pp...T........BBBB.##",
+  "##.................pp..............BB.##",
+  "##......EE.........pp.......T.......EE##",
+  "##......EE.....EE..pp...............EE##",
+  "##.............EE..pp.................##",
+  "###################pp###################",
+  "###################pp###################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    20,
+    0
+   ],
+   "to": "D4-7 shadow-encampment",
+   "spawn": [
+    20,
+    33
+   ],
+   "align": "x=20 matches D4-7 south exit"
+  },
+  "south": {
+   "at": [
+    19,
+    35
+   ],
+   "to": "D4-9",
+   "spawn": [
+    19,
+    2
+   ],
+   "align": "x=19 skewed 1 tile vs light mirror, D4-9 north exit must use x=19"
+  },
+  "west": {
+   "at": [
+    0,
+    18
+   ],
+   "to": "D3-8",
+   "spawn": [
+    37,
+    18
+   ],
+   "align": "y=18"
+  },
+  "east": {
+   "at": [
+    39,
+    18
+   ],
+   "to": "D5-8",
+   "spawn": [
+    2,
+    18
+   ],
+   "align": "y=18"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    7,
+    27
+   ],
+   "to": "ruined-meadery-interior (draft, build next dark interior)",
+   "spawn_inside": [
+    7,
+    25
+   ],
+   "facing": "up",
+   "anim": "4-frame flap/door open fwd, reverse on exit, fade"
+  },
+  {
+   "at": [
+    36,
+    11
+   ],
+   "to": "dark-beginner-cave (future instance)",
+   "spawn_inside": [
+    36,
+    13
+   ],
+   "facing": "up",
+   "anim": "maw teeth part 4 frames, fade"
+  }
+ ],
+ "npc_event": {
+  "npc": "Cursed Honeywharf Brewer (draft name) \u2014 Bogey outfit-b062-01 LOP conversion sample, shadow palette swap",
+  "at": [
+   8,
+   28
+  ],
+  "wander_radius": 3,
+  "agent_dwellable": true,
+  "event": "Brewer endlessly stirs an empty barrel; eye trees turn to watch when dialogue opens. First talk: quest offer. Repeat: sells shadow herb / cursed coins exchange (draft prices TBD JaySmokey)."
+ },
+ "quest": {
+  "id": "mead-for-the-dead-draft",
+  "giver": "Cursed Honeywharf Brewer",
+  "steps": [
+   "Talk to brewer at ruined meadery (8,28)",
+   "Collect 3 grave-honey from eye-tree hives at (3,20),(30,7),(36,31) \u2014 each hive guards: 2x Shadow Meadery Bee (Bogey mon-b062-01 corrupted)",
+   "Return across bone bridge/gate; brewer brews Grave Mead, eye trees blink in unison, curse loosens"
+  ],
+  "reward": "Barrel Lid Shield (Bogey item-b062-06) + Grave Mead x1 (draft effect: revive at 25% HP, TBD)",
+  "seed_randomized": "hive guard count 2-3 and bee level +/-1 from instance seed 44808; hive positions fixed so paths stay valid"
+ },
+ "chest": {
+  "at": [
+   16,
+   9
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Shadow Herb x2",
+    "weight": 50
+   },
+   {
+    "item": "Cursed Coins x120",
+    "weight": 30
+   },
+   {
+    "item": "Puppet String Dagger (Bogey item-b062-02)",
+    "weight": 15
+   },
+   {
+    "item": "Void Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save from seed 44808 + chest id; chest stays open, red gem lock anim"
+ },
+ "encounters": {
+  "rate": "step-based, seed 44808; paths 4%, ash-dirt 8%, corpsefield/ashfield SE 14%, bloodbank 10%; no encounters on bridge/gate/door fronts",
+  "table": [
+   {
+    "mon": "Shadow Meadery Bee (mon-b062-01 corrupted)",
+    "weight": 30,
+    "lvl": "6-8"
+   },
+   {
+    "mon": "Ash Fox (Bogey mon-b063-08 Moss Fox, shadow variant)",
+    "weight": 25,
+    "lvl": "6-9"
+   },
+   {
+    "mon": "Blood Slime (dew-slime dark mirror)",
+    "weight": 20,
+    "lvl": "5-7"
+   },
+   {
+    "mon": "Corpse Husk (seed-husk dark mirror)",
+    "weight": 15,
+    "lvl": "7-9"
+   },
+   {
+    "mon": "Eye Treant (Bogey mon-b063-13 Elder Treant, cursed rare)",
+    "weight": 10,
+    "lvl": "9-11",
+    "note": "only near eye trees, pupils converge before swirl"
+   }
+  ],
+  "battle_bg": "this instance: blood river + eye trees, pupils track active party member"
+ },
+ "animated_tiles": [
+  "blood river ripples + waterfall foam, flow direction NE->SE, wind-synced",
+  "eye tree pupils: offset toward player, clamped 3px, smooth lerp, blink every 4-7s staggered, all blink on quest turn-in",
+  "whole dead canopies sway as one layer over trunks on global windflow, branches creak, ash/leaves drift with gust wave",
+  "purple lanterns swing+flicker wind-synced, glow radius pulses",
+  "gate creak swing 4 frames",
+  "hut door 4 frames",
+  "corpse cloth flutter + fly specks",
+  "chest gem lock pulse",
+  "grass = none: dirt/ash only, ash tufts bend with wind"
+ ],
+ "scale_qa": {
+  "hero": "32px = 2 subtiles tall, door 2 subtiles, hut 7x5 subtiles (~3.5 hero heights roof), eye tree trunk 2x2 canopy 5 wide",
+  "camera": "12-16 subtiles wide mobile, follow hero, never full-map tiny",
+  "y_sort": "sort by feet y; canopy/roof/bridge rails overhead layer"
+ },
+ "collision_prompt_for_buffy": "COLLISION (no noclip): blood river/water, bone fences, dead+eye trees, hut walls/roof, obsidian rocks, stumps, charred logs, ribcages, lanterns, chest and NPCs are all SOLID. Only the bone bridge crosses the blood river; only the gate passes the fence; only doors/cave maw pass buildings/cliffs. Feet-only collision box smaller than sprite, slide along collision (axis-separated resolve), tap-to-move A* around solids, Y-sort by feet. Test approaches from left/right/diagonal at bridge ends, gate, door, cave: never clip into river/fence/wall. Eye-tree canopy is overhead (walk behind trunk base only where trunk cell is not solid).",
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "hut_door_front": true,
+  "cave_front": true,
+  "bridge_mid": true,
+  "gate": true,
+  "ashfield_SE": true,
+  "east_bank": true
+ },
+ "bridge_cells": [
+  [
+   22,
+   18
+  ],
+  [
+   23,
+   18
+  ],
+  [
+   24,
+   18
+  ],
+  [
+   25,
+   18
+  ],
+  [
+   26,
+   18
+  ],
+  [
+   22,
+   19
+  ],
+  [
+   23,
+   19
+  ],
+  [
+   24,
+   19
+  ],
+  [
+   25,
+   19
+  ],
+  [
+   26,
+   19
+  ]
+ ],
+ "qa_notes": [
+  "BFS from north exit reaches all 4 exits, chest front, NPC front, hut door front, cave front, gate, bridge mid, SE ashfield",
+  "river solid everywhere except bridge rect (22,18)-(26,19); fence solid except gate (14,18-19)"
+ ]
+}

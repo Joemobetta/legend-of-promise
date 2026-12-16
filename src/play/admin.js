@@ -309,7 +309,7 @@ export class AdminSystem {
       role: AGENT_ROLES.includes(role) ? role : 'guide',
       persona: cleanText(persona || `A helpful ${role || 'guide'} living in ${reg.name}.`, 300),
       perception: 'nearby',
-      autonomy: 'talk',
+      autonomy: 'move',
       memory: true,
       status: 'active',
       safety: { rateLimit: 8, contentFilter: true, canTrade: false, canFight: false, canEdit: false },

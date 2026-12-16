@@ -1,0 +1,1707 @@
+{
+ "tiles": [
+  {
+   "id": "D0-0",
+   "x": 0,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D1-0",
+   "x": 1,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D2-0",
+   "x": 2,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "break curse",
+   "chest": "void shard"
+  },
+  {
+   "id": "D3-0",
+   "x": 3,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "grave_snow",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D4-0",
+   "x": 4,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "void shard"
+  },
+  {
+   "id": "D5-0",
+   "x": 5,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D6-0",
+   "x": 6,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "clear nest",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D7-0",
+   "x": 7,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D8-0",
+   "x": 8,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "dark_dungeon",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D9-0",
+   "x": 9,
+   "y": 0,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D0-1",
+   "x": 0,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D1-1",
+   "x": 1,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D2-1",
+   "x": 2,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "break curse",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D3-1",
+   "x": 3,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "break curse",
+   "chest": "void shard"
+  },
+  {
+   "id": "D4-1",
+   "x": 4,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D5-1",
+   "x": 5,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "clear nest",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D6-1",
+   "x": 6,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "dark_dungeon",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D7-1",
+   "x": 7,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D8-1",
+   "x": 8,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D9-1",
+   "x": 9,
+   "y": 1,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "break curse",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D0-2",
+   "x": 0,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D1-2",
+   "x": 1,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D2-2",
+   "x": 2,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D3-2",
+   "x": 3,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D4-2",
+   "x": 4,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D5-2",
+   "x": 5,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D6-2",
+   "x": 6,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D7-2",
+   "x": 7,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "escort spirit",
+   "chest": "void shard"
+  },
+  {
+   "id": "D8-2",
+   "x": 8,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "grave_snow",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D9-2",
+   "x": 9,
+   "y": 2,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "void shard"
+  },
+  {
+   "id": "D0-3",
+   "x": 0,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D1-3",
+   "x": 1,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "break curse",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D2-3",
+   "x": 2,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D3-3",
+   "x": 3,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "clear nest",
+   "chest": "void shard"
+  },
+  {
+   "id": "D4-3",
+   "x": 4,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D5-3",
+   "x": 5,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "void shard"
+  },
+  {
+   "id": "D6-3",
+   "x": 6,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D7-3",
+   "x": 7,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "void shard"
+  },
+  {
+   "id": "D8-3",
+   "x": 8,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D9-3",
+   "x": 9,
+   "y": 3,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "escort spirit",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D0-4",
+   "x": 0,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "void shard"
+  },
+  {
+   "id": "D1-4",
+   "x": 1,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D2-4",
+   "x": 2,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "break curse",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D3-4",
+   "x": 3,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "grave_snow",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "break curse",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D4-4",
+   "x": 4,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D5-4",
+   "x": 5,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "clear nest",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D6-4",
+   "x": 6,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "break curse",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D7-4",
+   "x": 7,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "grave_snow",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "break curse",
+   "chest": "void shard"
+  },
+  {
+   "id": "D8-4",
+   "x": 8,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "escort spirit",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D9-4",
+   "x": 9,
+   "y": 4,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "dark_dungeon",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D0-5",
+   "x": 0,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "escort spirit",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D1-5",
+   "x": 1,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "clear nest",
+   "chest": "void shard"
+  },
+  {
+   "id": "D2-5",
+   "x": 2,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D3-5",
+   "x": 3,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "clear nest",
+   "chest": "void shard"
+  },
+  {
+   "id": "D4-5",
+   "x": 4,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D5-5",
+   "x": 5,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D6-5",
+   "x": 6,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "clear nest",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D7-5",
+   "x": 7,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D8-5",
+   "x": 8,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "clear nest",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D9-5",
+   "x": 9,
+   "y": 5,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "break curse",
+   "chest": "void shard"
+  },
+  {
+   "id": "D0-6",
+   "x": 0,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D1-6",
+   "x": 1,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "find relic",
+   "chest": "void shard"
+  },
+  {
+   "id": "D2-6",
+   "x": 2,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D3-6",
+   "x": 3,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D4-6",
+   "x": 4,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "dark_dungeon",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "break curse",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D5-6",
+   "x": 5,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "grave_snow",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D6-6",
+   "x": 6,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "find relic",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D7-6",
+   "x": 7,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "break curse",
+   "chest": "void shard"
+  },
+  {
+   "id": "D8-6",
+   "x": 8,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "find relic",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D9-6",
+   "x": 9,
+   "y": 6,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "escort spirit",
+   "chest": "void shard"
+  },
+  {
+   "id": "D0-7",
+   "x": 0,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "grave_snow",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "find relic",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D1-7",
+   "x": 1,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "break curse",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D2-7",
+   "x": 2,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "find relic",
+   "chest": "void shard"
+  },
+  {
+   "id": "D3-7",
+   "x": 3,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "find relic",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D4-7",
+   "x": 4,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "escort spirit",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D5-7",
+   "x": 5,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "evil_castle",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "clear nest",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D6-7",
+   "x": 6,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D7-7",
+   "x": 7,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "blood_swamp",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D8-7",
+   "x": 8,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "break curse",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D9-7",
+   "x": 9,
+   "y": 7,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D0-8",
+   "x": 0,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "break curse",
+   "chest": "void shard"
+  },
+  {
+   "id": "D1-8",
+   "x": 1,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D2-8",
+   "x": 2,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D3-8",
+   "x": 3,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "dark_dungeon",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "eye tree whisper",
+   "quest": "break curse",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D4-8",
+   "x": 4,
+   "y": 8,
+   "size": [
+    40,
+    36
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "mead-for-the-dead-draft",
+   "chest": "dark gem",
+   "built": true,
+   "data": "D4-8-dark-south-forest-instance.json",
+   "name_draft": "Dark South Forest \u2014 Blood River & Ruined Meadery (draft name, placeholder)"
+  },
+  {
+   "id": "D5-8",
+   "x": 5,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "break curse",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D6-8",
+   "x": 6,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "escort spirit",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D7-8",
+   "x": 7,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D8-8",
+   "x": 8,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "clear nest",
+   "chest": "void shard"
+  },
+  {
+   "id": "D9-8",
+   "x": 9,
+   "y": 8,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "obsidian_mountain",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D0-9",
+   "x": 0,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ruined_village",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D1-9",
+   "x": 1,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "void shard"
+  },
+  {
+   "id": "D2-9",
+   "x": 2,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "grave_snow",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D3-9",
+   "x": 3,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D4-9",
+   "x": 4,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "dark_dungeon",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "find relic",
+   "chest": "dark gem"
+  },
+  {
+   "id": "D5-9",
+   "x": 5,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "void_crystal",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "shadow merchant",
+   "quest": "find relic",
+   "chest": "void shard"
+  },
+  {
+   "id": "D6-9",
+   "x": 6,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "ash_desert",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "find relic",
+   "chest": "cursed coins"
+  },
+  {
+   "id": "D7-9",
+   "x": 7,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "dark_dungeon",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "clear nest",
+   "chest": "shadow herb"
+  },
+  {
+   "id": "D8-9",
+   "x": 8,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "bone_plains",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "cursed villager",
+   "quest": "break curse",
+   "chest": "void shard"
+  },
+  {
+   "id": "D9-9",
+   "x": 9,
+   "y": 9,
+   "size": [
+    32,
+    32
+   ],
+   "biome": "shadow_forest",
+   "skewed_mirror": true,
+   "eye_trees": true,
+   "water": "blood",
+   "encounters": "shadow_monsters",
+   "npc_event": "lost spirit",
+   "quest": "find relic",
+   "chest": "dark gem"
+  }
+ ]
+}

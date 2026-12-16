@@ -3,6 +3,7 @@
 // Engine: Solara (src/play/engine), adapted for Legend of Promise.
 
 import { WORLD100 } from './world100.js';
+import { INSTANCE_V2 } from './instances-v2.js';
 
 export const TITLE_ID = 'legend-of-promise';
 export const WORLD_W = 1920;
@@ -611,6 +612,34 @@ function makeTileMap(tile, region) {
     map.mageSpot = { x: 760, y: 575, radius: 58 };
   } else if (tile.id === 'D4-5') {
     map.portal = { x: 650, y: 520, dark: true };
+  }
+  // Navi built giant instances (v2 draft zip): wire name, NPC event, quest, chest and
+  // encounter tables onto the 48x36 engine tile. Full 40x36 grids are saved in
+  // src/play/instances/ for the future tile-based rebuild.
+  const inst = INSTANCE_V2.instances[tile.id];
+  if (inst) {
+    const draftName = String(inst.name_draft || '').replace(/\s*\(draft[^)]*\)\s*$/i, '').trim();
+    const prefix = dark && !/^(shadow|dark)/i.test(draftName) ? 'Shadow ' : '';
+    map.name = prefix + draftName;
+    map.instance = {
+      id: inst.id,
+      seed: inst.seed,
+      gridSize: inst.size_subtiles,
+      gridStored: true,
+      exits: inst.exits,
+      doors: inst.doors || [],
+      quest: inst.quest || null,
+      chest: inst.chest || null,
+      encounters: inst.encounters || null,
+      npcEvent: inst.npc_event || null,
+      qa: inst.qa_bfs_reachable || null,
+    };
+    const instNpcs = {
+      'L4-9': { id: 'herbalist-apprentice', name: 'Sorrelwood Herbalist Apprentice', x: 1260, y: 950, facing: 'down', sprite: 'herbalist' },
+      'D4-9': { id: 'cursed-herbalist', name: 'Cursed Sorrelwood Herbalist', x: 1260, y: 950, facing: 'down', sprite: 'herbalist' },
+      'D4-8': { id: 'cursed-brewer', name: 'Cursed Honeywharf Brewer', x: 1260, y: 950, facing: 'down', sprite: 'cook' },
+    };
+    if (instNpcs[tile.id]) map.npcs = [{ ...instNpcs[tile.id] }];
   }
   return map;
 }

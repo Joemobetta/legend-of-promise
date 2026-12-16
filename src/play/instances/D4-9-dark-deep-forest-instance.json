@@ -1,0 +1,298 @@
+{
+ "id": "D4-9",
+ "name_draft": "Dark Deep Forest \u2014 Ruined Herbalist Clearing & Bone Bridge (draft name, placeholder)",
+ "draft": true,
+ "world": "dark",
+ "mirror_of": "L4-9 light deep forest",
+ "skewed_mirror": true,
+ "size_subtiles": [
+  40,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 44910,
+ "art": "media-generation-transform-the-first-image-into-0-95a25079-f181-4e6b-8b6f-f6ec3d9b0e93.webp",
+ "art_flags": [
+  "concept art only: rebuild from LOP tiles, do not ship as walkable background",
+  "some purple flowers/living plants remain in art: engine tiles must be all dead \u2014 ash dirt, corpses, dead bushes only, no green/living grass",
+  "corpses sparse in art: scatter more corpse/ribcage decals on dirt, never on paths/bridge",
+  "west/east exits not clear gaps in art: clear 2-tile gaps at (0,25) and (39,25); grid authoritative"
+ ],
+ "legend": {
+  ".": "ash dirt walkable, corpse decals",
+  "p": "dirt path",
+  "=": "bone bridge (only blood-river crossing)",
+  "B": "blood river/pond SOLID",
+  "#": "dead forest wall SOLID",
+  "F": "bone fence SOLID",
+  "G": "garden gate passable",
+  "H": "ruined hut wall/roof SOLID",
+  "D": "hut door trigger",
+  "E": "eye tree trunk SOLID 2x2, pupils follow player, canopy overhead",
+  "r": "roots SOLID",
+  "T": "dead tree SOLID",
+  "R": "obsidian rock SOLID",
+  "S": "stump SOLID",
+  "O": "charred log SOLID",
+  "b": "withered herb bed SOLID (interact from edge)",
+  "C": "chest SOLID",
+  "N": "NPC SOLID",
+  "L": "purple lantern SOLID",
+  "a": "ash tufts walkable, higher encounters",
+  "c": "corpse decal walkable, flies",
+  "k": "ribcage SOLID"
+ },
+ "grid": [
+  "###################pp###################",
+  "###################pp###################",
+  "##.................pp.................##",
+  "##.................pp.................##",
+  "##....RR..R........pp...........EE....##",
+  "##......C..R...c...pp...........EE....##",
+  "##....R...R........pp...k......rrrr...##",
+  "##.................pp.................##",
+  "##..........T......pp...aaaaaa...c....##",
+  "##...T.............pp...aaTaaa........##",
+  "##EE.....c.........pp...aaaaaa........##",
+  "##EE............S..pp...aaaaaa.....T..##",
+  "##....R.......O....pp.L....R..........##",
+  "##.................pp.................##",
+  "##BBBBBBBBBBBBBBBBB==BBBBBBBBBBBBBBBBB##",
+  "##BBBBBBBBBBBBBBBBB==BBBBBBBBBBBBBBBBB##",
+  "##BBBBBBBBBBBBBBBBB==BBBBBBBBBBBBBBBBB##",
+  "##BBBBBBBBBBBBBBBBB==BBBBBBBBBBBBBBBBB##",
+  "##.................pp.................##",
+  "##.................pp...............EE##",
+  "##..HHHHHHH........pp...c...........EE##",
+  "##..HHHHHHH........pp........k........##",
+  "##..HHHHHHH.......Lpp.............O...##",
+  "##..HHHHHHH.c......pp.................##",
+  "##..HHHDHHH........pp.........c.......##",
+  "pppppppppppppppppppppppppppppppppppppppp",
+  "pppppppppppppppppppppppppppppppppppppppp",
+  "##.FFFFFFFFFFFFFF..pp..........BBBBBB.##",
+  "##.F............F..pp..aaaaaa..BBBBBB.##",
+  "##.F.bb.bb.bbN..F..pp..aaaaaa..BBBBBB.##",
+  "##.F............Gpppp..aaaaaS..BBBBBB.##",
+  "##.F...c........F..pp..aaaaaa.........##",
+  "##.F.bb.bb.bb...F.ppp....T.........EE.##",
+  "##.FFFFFFFFFFFFFF.ppp..c...........EE.##",
+  "##################pp####################",
+  "##################pp####################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    19,
+    0
+   ],
+   "to": "D4-8 dark south forest",
+   "spawn": [
+    19,
+    33
+   ],
+   "align": "x=19-20 matches D4-8 south exit x=19"
+  },
+  "south": {
+   "at": [
+    18,
+    35
+   ],
+   "to": "D4-10",
+   "spawn": [
+    18,
+    2
+   ],
+   "align": "x=18-19 skewed 1 west vs light; D4-10 north exit must use x=18"
+  },
+  "west": {
+   "at": [
+    0,
+    25
+   ],
+   "to": "D3-9",
+   "spawn": [
+    37,
+    25
+   ],
+   "align": "y=25-26 skewed 1 south vs light y=24"
+  },
+  "east": {
+   "at": [
+    39,
+    25
+   ],
+   "to": "D5-9",
+   "spawn": [
+    2,
+    25
+   ],
+   "align": "y=25-26"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    7,
+    24
+   ],
+   "to": "ruined-herbalist-hut-interior (draft, build exterior+interior+door link together)",
+   "spawn_inside": [
+    7,
+    22
+   ],
+   "facing": "up",
+   "anim": "4-frame door open fwd, reverse on exit, fade; steer to center, never clip"
+  }
+ ],
+ "npc_event": {
+  "npc": "Cursed Sorrelwood Herbalist (draft name) \u2014 Bogey outfit-b063-03 shadow palette swap, agent-dwellable (ALL NPCs selectable)",
+  "at": [
+   13,
+   29
+  ],
+  "wander_radius": 2,
+  "agent_dwellable": true,
+  "event": "Endlessly tends withered beds in bone-fenced garden; eye trees turn to watch on dialogue. First talk offers quest, repeat sells shadow herbs / identifies seed items (draft prices TBD JaySmokey). Shadow Herb Hedgehog circles beds."
+ },
+ "quest": {
+  "id": "grave-sorrel-for-the-dead-draft",
+  "giver": "Cursed Sorrelwood Herbalist",
+  "steps": [
+   "Talk in garden (13,29) via gate (16,30)",
+   "Gather 3 grave-sorrel from ash-tuft patches NE (24-29,8-11) and SE (23-28,28-31); each patch may spawn Shadow Herb Hedgehog guard",
+   "Return; herbalist brews Grave Tonic, eye trees blink in unison, curse loosens"
+  ],
+  "reward": "Grave Sorrel Satchel (Bogey item-b063-03 corrupted) + Grave Tonic x2 (draft effect TBD)",
+  "seed_randomized": "patch choice + guard count 1-2 from seed 44910; gate/paths fixed"
+ },
+ "chest": {
+  "at": [
+   8,
+   5
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Shadow Herb x3",
+    "weight": 50
+   },
+   {
+    "item": "Cursed Coins x110",
+    "weight": 30
+   },
+   {
+    "item": "Gravewood Longbow (Bogey item-b063-08 corrupted)",
+    "weight": 15
+   },
+   {
+    "item": "Void Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save seed 44910+chest id; rock ring leaves south approach, interact from (8,7)"
+ },
+ "encounters": {
+  "rate": "step-based seed 44910; path 4%, ash dirt 8%, ash tufts 15%, bloodbank 10%; none on bridge/gate/door front/garden",
+  "table": [
+   {
+    "mon": "Shadow Herb Hedgehog (Bogey mon-b063-03 corrupted)",
+    "weight": 30,
+    "lvl": "6-8"
+   },
+   {
+    "mon": "Ash Fox (Bogey mon-b063-08 Moss Fox, shadow variant)",
+    "weight": 25,
+    "lvl": "6-9"
+   },
+   {
+    "mon": "Corpse Husk (seed-husk dark mirror)",
+    "weight": 20,
+    "lvl": "6-8"
+   },
+   {
+    "mon": "Blood Slime (dew-slime dark mirror)",
+    "weight": 15,
+    "lvl": "5-7"
+   },
+   {
+    "mon": "Eye Treant (Bogey mon-b063-13 Elder Treant, cursed rare near eye trees)",
+    "weight": 10,
+    "lvl": "9-11",
+    "note": "pupils converge before swirl"
+   }
+  ],
+  "battle_bg": "this instance: blood river + bone bridge + eye trees, pupils track active party member"
+ },
+ "animated_tiles": [
+  "blood river/pond ripples flowing west->east under bone bridge, wind-synced, blood lily bob",
+  "eye tree pupils (all 4 eye trees): offset toward player clamped 3px, smooth lerp, blink 4-7s staggered, all blink on quest turn-in",
+  "whole dead canopies sway as one layer over trunks on global windflow, gust wave travels map, branches creak",
+  "ash tufts bend per-tuft phase; ash/leaves drift; NO living grass",
+  "ruined hut door 4 frames, purple chimney smoke drifts with wind",
+  "purple lanterns swing+flicker wind-synced glow",
+  "bone garden gate creak 4 frames",
+  "corpse cloth flutter + fly specks",
+  "chest gem lock pulse"
+ ],
+ "scale_qa": {
+  "hero": "32px = 2 subtiles tall, hut door 2 subtiles, hut 7x5 subtiles, eye trunk 2x2 canopy 6 wide",
+  "camera": "12-16 subtiles wide mobile follow, never full-map tiny",
+  "y_sort": "feet y; canopy/roof/bridge rails overhead"
+ },
+ "collision_prompt_for_buffy": "COLLISION (no noclip): blood river/pond, bone fences, dead+eye trees/roots, ruined hut walls/roof, obsidian rocks, stumps, charred logs, ribcages, withered beds, lanterns, chest and NPCs SOLID. Only bone bridge (19-20,14-17) crosses blood river; only gate (16,30) passes garden fence; only hut door (7,24) passes hut. Feet-only box smaller than sprite, slide along collision axis-separated, tap-to-move A* around solids, Y-sort by feet. Test left/right/diagonal at bridge ends, gate, door, exits: never clip into blood/fence/wall. Eye canopy overhead: walk behind trunk only where trunk cell not solid.",
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "hut_door_front": true,
+  "gate": true,
+  "bridge_mid": true,
+  "elder_eye_front": true,
+  "blood_pond_bank": true,
+  "garden_inside": true,
+  "west_eye_front": true,
+  "east_eye_front": true
+ },
+ "bridge_cells": [
+  [
+   19,
+   14
+  ],
+  [
+   20,
+   14
+  ],
+  [
+   19,
+   15
+  ],
+  [
+   20,
+   15
+  ],
+  [
+   19,
+   16
+  ],
+  [
+   20,
+   16
+  ],
+  [
+   19,
+   17
+  ],
+  [
+   20,
+   17
+  ]
+ ],
+ "qa_notes": [
+  "BFS from north exit reaches all 4 exits, chest approach, NPC front, hut door front, gate, bridge mid, elder/west/east eye fronts, blood pond bank, garden",
+  "blood solid everywhere except bridge rect (19,14)-(20,17); bone fence solid except gate (16,30)",
+  "skew vs L4-9: river 1 up, paths 1 west/1 south, south exit x=18"
+ ]
+}

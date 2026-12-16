@@ -1,0 +1,131 @@
+{
+ "draft": true,
+ "tile_size_subtiles": [
+  32,
+  32
+ ],
+ "instances": [
+  {
+   "id": "encampment",
+   "exits": {
+    "south": "south-forest",
+    "west": "great-tree",
+    "north": "mage-clearing"
+   }
+  },
+  {
+   "id": "south-forest",
+   "art": "media-generation-are-you-building-the-maps-also-0-b9d68d74-5053-45cc-bc1a-7d0f133b3f02.webp",
+   "exits": {
+    "north": "encampment",
+    "south": "deep-forest",
+    "east": "beginner-cave",
+    "west": "lumberjack-opening"
+   },
+   "encounters": [
+    "seed-husk",
+    "sporecap",
+    "dew-slime"
+   ],
+   "chest": "herb x2",
+   "quest": "lumberjack trail"
+  },
+  {
+   "id": "great-tree",
+   "art": "media-generation-build-playable-map-instance-we-0-99fbe1b9-2938-427d-82f3-4796b1f51f12.webp",
+   "exits": {
+    "east": "encampment"
+   },
+   "npc_event": "sleeping great tree spirit curse",
+   "chest": "root chest"
+  },
+  {
+   "id": "beginner-cave",
+   "art": "media-generation-build-playable-map-instance-be-0-b9b92034-d88b-47bd-8c8c-14e2e884a9d6.webp",
+   "exits": {
+    "west": "south-forest",
+    "north": "cave-interior"
+   },
+   "encounters": [
+    "gloom-bat",
+    "horn-beetle"
+   ],
+   "chest": "coins"
+  },
+  {
+   "id": "lumberjack-opening",
+   "art": "media-generation-build-playable-map-instance-lu-0-1b398e59-311e-4a3b-b15d-16c43143ffc1.webp",
+   "exits": {
+    "east": "south-forest"
+   },
+   "npc_event": "lumberjack quest",
+   "chest": "wood axe draft"
+  },
+  {
+   "id": "D4-8",
+   "world": "dark",
+   "art": "media-generation-transform-the-first-image-into-0-91c6c746-fc5d-45dd-8df7-7c9d7b73dc0b.webp",
+   "data": "D4-8-dark-south-forest-instance.json",
+   "exits": {
+    "north": "D4-7 shadow-encampment",
+    "south": "D4-9",
+    "west": "D3-8",
+    "east": "D5-8"
+   },
+   "encounters": [
+    "Shadow Meadery Bee (mon-b062-01 corrupted)",
+    "Ash Fox (Bogey mon-b063-08 Moss Fox, shadow variant)",
+    "Blood Slime (dew-slime dark mirror)",
+    "Corpse Husk (seed-husk dark mirror)",
+    "Eye Treant (Bogey mon-b063-13 Elder Treant, cursed rare)"
+   ],
+   "npc_event": "Cursed Honeywharf Brewer (Bogey outfit-b062-01)",
+   "quest": "mead-for-the-dead-draft",
+   "chest": "seed-roll loot table"
+  },
+  {
+   "id": "L4-9",
+   "world": "light",
+   "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-cfd837b6-88c1-4be7-86b7-009c823d8ff4.webp",
+   "data": "L4-9-light-deep-forest-instance.json",
+   "exits": {
+    "north": "L4-8 south-forest",
+    "south": "L4-10",
+    "west": "L3-9",
+    "east": "L5-9"
+   },
+   "encounters": [
+    "Herb Hedgehog (Bogey mon-b063-03)",
+    "Moss Fox (Bogey mon-b063-08)",
+    "Seed Husk",
+    "Dew Slime",
+    "Elder Treant (Bogey mon-b063-13, rare near elder tree)"
+   ],
+   "npc_event": "Sorrelwood Herbalist Apprentice (Bogey outfit-b063-03)",
+   "quest": "sorrel-for-the-encampment-draft",
+   "chest": "seed-roll loot table"
+  },
+  {
+   "id": "D4-9",
+   "world": "dark",
+   "art": "media-generation-transform-the-first-image-into-0-95a25079-f181-4e6b-8b6f-f6ec3d9b0e93.webp",
+   "data": "D4-9-dark-deep-forest-instance.json",
+   "exits": {
+    "north": "D4-8",
+    "south": "D4-10",
+    "west": "D3-9",
+    "east": "D5-9"
+   },
+   "encounters": [
+    "Shadow Herb Hedgehog (Bogey mon-b063-03 corrupted)",
+    "Ash Fox (Bogey mon-b063-08 Moss Fox, shadow variant)",
+    "Corpse Husk (seed-husk dark mirror)",
+    "Blood Slime (dew-slime dark mirror)",
+    "Eye Treant (Bogey mon-b063-13 Elder Treant, cursed rare near eye trees)"
+   ],
+   "npc_event": "Cursed Sorrelwood Herbalist (Bogey outfit-b063-03 shadow)",
+   "quest": "grave-sorrel-for-the-dead-draft",
+   "chest": "seed-roll loot table"
+  }
+ ]
+}

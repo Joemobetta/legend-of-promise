@@ -1,0 +1,288 @@
+{
+ "id": "L4-9",
+ "name_draft": "Deep Forest \u2014 Herbalist Clearing & River Bridge (draft name, placeholder)",
+ "draft": true,
+ "world": "light",
+ "mirror_of": "D4-9 (future dark mirror, skewed)",
+ "size_subtiles": [
+  40,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 44909,
+ "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-cfd837b6-88c1-4be7-86b7-009c823d8ff4.webp",
+ "art_flags": [
+  "concept art only: rebuild from LOP tiles, do not ship as walkable background",
+  "art east path meets riverbank; engine east exit is south-bank row y=24 per grid (authoritative)",
+  "hut in art sits inside garden; grid hut fronts the y=24 path with door at (7,24), garden gate (16,29)"
+ ],
+ "legend": {
+  ".": "grass",
+  "p": "dirt path",
+  "=": "wooden bridge (only river crossing)",
+  "~": "river/pond SOLID",
+  "#": "forest wall SOLID",
+  "F": "fence SOLID",
+  "G": "garden gate passable",
+  "H": "hut wall/roof SOLID",
+  "D": "hut door trigger",
+  "E": "elder tree trunk SOLID 2x2 canopy overhead",
+  "r": "roots SOLID",
+  "T": "tree SOLID",
+  "R": "rock SOLID",
+  "S": "stump SOLID",
+  "O": "log SOLID",
+  "b": "herb bed SOLID (interact from edge)",
+  "C": "chest SOLID",
+  "N": "NPC SOLID",
+  "L": "lantern SOLID",
+  "g": "tall grass walkable, higher encounters"
+ },
+ "grid": [
+  "####################pp##################",
+  "####################pp##################",
+  "##..................pp................##",
+  "##..................pp................##",
+  "##....RR..R.........pp.........EE.....##",
+  "##......C..R........pp.........EE.....##",
+  "##....R...R.........pp........rrrr....##",
+  "##..................pp................##",
+  "##..........T.......pp................##",
+  "##...T..............pp..ggTggg........##",
+  "##..................pp..gggggg........##",
+  "##..............S...pp..gggggg.....T..##",
+  "##....R.............pp..gggRgg........##",
+  "##............O.....ppL...............##",
+  "##..................pp................##",
+  "##~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~##",
+  "##~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~##",
+  "##~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~##",
+  "##~~~~~~~~~~~~~~~~~~==~~~~~~~~~~~~~~~~##",
+  "##..................pp................##",
+  "##..HHHHHHH.........pp................##",
+  "##..HHHHHHH.........pp............O...##",
+  "##..HHHHHHH.......L.pp................##",
+  "##..HHHHHHH.........pp................##",
+  "ppppHHHDHHHppppppppppppppppppppppppppppp",
+  "pppppppppppppppppppppppppppppppppppppppp",
+  "##.FFFFFFFFFFFFFF...pp................##",
+  "##.F............F...pp.........~~~~~~.##",
+  "##.F.bb.bb.bbN..F...pp.gggggg..~~~~~~.##",
+  "##.F............Gppppp.gggggS..~~~~~~.##",
+  "##.F............F...pp.gggggg..~~~~~~.##",
+  "##.F.bb.bb.bb...F...pp.gggggg.........##",
+  "##.F............F...pp...T..........T.##",
+  "##.FFFFFFFFFFFFFF...pp................##",
+  "####################pp##################",
+  "####################pp##################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    20,
+    0
+   ],
+   "to": "L4-8 south-forest",
+   "spawn": [
+    20,
+    33
+   ],
+   "align": "x=20-21 matches south-forest south exit"
+  },
+  "south": {
+   "at": [
+    20,
+    35
+   ],
+   "to": "L4-10 (next deep forest / mage clearing chain)",
+   "spawn": [
+    20,
+    2
+   ],
+   "align": "x=20-21; L4-10 north exit must use x=20"
+  },
+  "west": {
+   "at": [
+    0,
+    24
+   ],
+   "to": "L3-9",
+   "spawn": [
+    37,
+    24
+   ],
+   "align": "y=24-25"
+  },
+  "east": {
+   "at": [
+    39,
+    24
+   ],
+   "to": "L5-9",
+   "spawn": [
+    2,
+    24
+   ],
+   "align": "y=24-25"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    7,
+    24
+   ],
+   "to": "herbalist-hut-interior (draft, build with exterior+interior+door link together)",
+   "spawn_inside": [
+    7,
+    22
+   ],
+   "facing": "up",
+   "anim": "4-frame door open fwd, reverse on exit, fade; steer to center, never clip"
+  }
+ ],
+ "npc_event": {
+  "npc": "Sorrelwood Herbalist Apprentice (draft name) \u2014 Bogey outfit-b063-03, agent-dwellable (ALL NPCs selectable)",
+  "at": [
+   13,
+   28
+  ],
+  "wander_radius": 2,
+  "event": "Tending herb beds inside fenced garden; first talk offers quest, repeat sells herbs / identifies seed items (draft prices TBD JaySmokey). Herb Hedgehog pet circles beds."
+ },
+ "quest": {
+  "id": "sorrel-for-the-encampment-draft",
+  "giver": "Sorrelwood Herbalist Apprentice",
+  "steps": [
+   "Talk in garden (13,28) via gate (16,29)",
+   "Gather 3 moon-sorrel from tall-grass patches NE (24-29,9-12) and SE (23-28,28-31); each patch may spawn Herb Hedgehog guard",
+   "Return; apprentice brews Sorrel Tonic for encampment elder"
+  ],
+  "reward": "Herb Bundle Satchel (Bogey item-b063-03) + Sorrel Tonic x2 (draft effect TBD)",
+  "seed_randomized": "patch choice + guard count 1-2 from seed 44909; gate/paths fixed"
+ },
+ "chest": {
+  "at": [
+   8,
+   5
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Herb x3",
+    "weight": 50
+   },
+   {
+    "item": "Coins x90",
+    "weight": 30
+   },
+   {
+    "item": "Sorrelwood Longbow (Bogey item-b063-08)",
+    "weight": 15
+   },
+   {
+    "item": "Seed Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save seed 44909+chest id; rock ring leaves south approach, interact from (8,6)"
+ },
+ "encounters": {
+  "rate": "step-based seed 44909; path 3%, grass 7%, tall grass 14%, riverbank 9%; none on bridge/gate/door front/garden",
+  "table": [
+   {
+    "mon": "Herb Hedgehog (Bogey mon-b063-03)",
+    "weight": 30,
+    "lvl": "4-6"
+   },
+   {
+    "mon": "Moss Fox (Bogey mon-b063-08)",
+    "weight": 25,
+    "lvl": "5-7"
+   },
+   {
+    "mon": "Seed Husk",
+    "weight": 20,
+    "lvl": "4-6"
+   },
+   {
+    "mon": "Dew Slime",
+    "weight": 15,
+    "lvl": "4-5"
+   },
+   {
+    "mon": "Elder Treant (Bogey mon-b063-13, rare near elder tree)",
+    "weight": 10,
+    "lvl": "8-10"
+   }
+  ],
+  "battle_bg": "this instance: river bridge + elder tree canopy"
+ },
+ "animated_tiles": [
+  "river ripples/foam flowing west->east under bridge, wind-synced",
+  "whole tree canopies sway as one layer over trunks on global windflow, gust wave travels map",
+  "every blade of tall grass bends with per-blade phase",
+  "hut door 4 frames, chimney smoke drifts with wind",
+  "lanterns swing+flicker wind-synced glow",
+  "garden gate creak 4 frames",
+  "pond lily pads bob, dragonflies",
+  "chest lid sparkle pulse"
+ ],
+ "scale_qa": {
+  "hero": "32px = 2 subtiles tall, hut door 2 subtiles, hut 7x5 subtiles, elder trunk 2x2 canopy 6 wide",
+  "camera": "12-16 subtiles wide mobile follow, never full-map tiny",
+  "y_sort": "feet y; canopy/roof/bridge rails overhead"
+ },
+ "collision_prompt_for_buffy": "COLLISION (no noclip): river/pond water, fences, trees/elder trunk+roots, hut walls/roof, rocks, stumps, logs, herb beds, lanterns, chest and NPCs SOLID. Only wooden bridge (20-21,15-18) crosses river; only gate (16,29) passes garden fence; only hut door (7,24) passes hut. Feet-only box smaller than sprite, slide along collision axis-separated, tap-to-move A* around solids, Y-sort by feet. Test left/right/diagonal at bridge ends, gate, door: never clip into water/fence/wall. Canopy overhead: walk behind trunk only where trunk cell not solid.",
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "hut_door_front": true,
+  "gate": true,
+  "bridge_mid": true,
+  "elder_tree_front": true,
+  "pond_bank": true,
+  "garden_inside": true
+ },
+ "bridge_cells": [
+  [
+   20,
+   15
+  ],
+  [
+   21,
+   15
+  ],
+  [
+   20,
+   16
+  ],
+  [
+   21,
+   16
+  ],
+  [
+   20,
+   17
+  ],
+  [
+   21,
+   17
+  ],
+  [
+   20,
+   18
+  ],
+  [
+   21,
+   18
+  ]
+ ],
+ "qa_notes": [
+  "BFS from north exit reaches all 4 exits, chest approach, NPC front, hut door front, gate, bridge mid, elder front, pond bank, garden",
+  "river solid everywhere except bridge rect (20,15)-(21,18); fence solid except gate (16,29)"
+ ]
+}

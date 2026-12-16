@@ -621,7 +621,16 @@ export class WorldScene {
       await this.usePortal(target.hs);
     } else if (target.kind === 'poi') {
       sfx('talk');
-      await this.say('', [target.hs.label + ' — draft entrance. Interior art pending.']);
+      const lines = [target.hs.label + ' — draft entrance. Interior art pending.'];
+      const info = this.map.instance;
+      if (info) {
+        if (info.quest && info.quest.id) lines.push('Quest draft: ' + info.quest.id + '.');
+        const loot = info.chest && info.chest.loot_table_seed_roll;
+        if (loot && loot.length) lines.push('Chest draft (seed-rolled once): ' + loot.slice(0, 3).map((l) => l.item).join(', ') + '.');
+        const table = info.encounters && info.encounters.table;
+        if (table && table.length) lines.push('Encounters: ' + table.slice(0, 3).map((e) => String(e.mon).replace(/\s*\(.*/, '')).join(', ') + '.');
+      }
+      await this.say('', lines);
     }
     this.ui.updateHud(this.state);
   }
@@ -727,6 +736,18 @@ export class WorldScene {
 
     if (npc.id === 'sella') {
       await this.say('Sella', [TEXT.sella]);
+      return;
+    }
+
+    const inst = this.map.instance;
+    if (inst && (this.map.npcs || []).includes(npc)) {
+      const lines = [];
+      const ev = inst.npcEvent && inst.npcEvent.event ? String(inst.npcEvent.event) : 'This place is quiet for now.';
+      lines.push(ev.length > 170 ? ev.slice(0, 167).trimEnd() + '...' : ev);
+      if (inst.quest && inst.quest.id) {
+        lines.push('Quest draft "' + inst.quest.id + '": ' + (inst.quest.steps && inst.quest.steps[0] ? inst.quest.steps[0] : 'Speak here first') + '.');
+      }
+      await this.say(npc.name, lines);
       return;
     }
 
