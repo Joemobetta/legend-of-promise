@@ -7,6 +7,7 @@ import {
   TEXT,
   journalFor,
   objectiveFor,
+  worldCells,
 } from './data.js';
 import { sfx } from './audio.js';
 
@@ -578,23 +579,38 @@ export class GameUI {
         </div>
       `;
     } else if (this.panelKind === 'map') {
-      const map = MAPS[state.map] || MAPS.encampment;
-      title = 'Map';
-      const mw = map.worldW || 1920;
-      const mh = map.worldH || 1280;
-      const left = `${Math.max(0, Math.min(100, (state.x / mw) * 100)).toFixed(1)}%`;
-      const top = `${Math.max(0, Math.min(100, (state.y / mh) * 100)).toFixed(1)}%`;
+      const world = worldCells(state);
+      const cur = world.tiles.find((t) => t.current);
+      const poiIcon = (poi) =>
+        ({ dungeon: '\u25c6', village: '\u25cf', evil_boss_castle: '\u265b', boss_mage_portal: '\u2726', starting_village: '\u2302' })[poi.type] || '\u2605';
+      const cells = world.tiles
+        .map((t) => {
+          const cls = [
+            'world-cell',
+            `b--${t.biomeKey}`,
+            t.id.startsWith('D') ? 'is-dark' : '',
+            t.discovered ? 'is-discovered' : 'is-fog',
+            t.poi ? 'has-poi' : '',
+            t.current ? 'is-current' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          const label = t.discovered
+            ? `${t.id} — ${t.biome}${t.poi ? ' · ' + t.poi.name : ''}`
+            : `${t.id} — undiscovered`;
+          const inner = t.discovered
+            ? `<span class="world-cell__biome">${esc(t.biome.split(' ').map((w) => w.slice(0, 2)).join(''))}</span>${t.poi ? `<span class="world-cell__poi">${poiIcon(t.poi)}</span>` : ''}${t.current ? '<span class="world-cell__you"></span>' : ''}`
+            : '';
+          const canGo = t.discovered && !t.current;
+          return `<button type="button" class="${cls}" ${canGo ? `data-world-tile="${t.id}"` : 'disabled'} title="${esc(label)}" aria-label="${esc(label)}">${inner}</button>`;
+        })
+        .join('');
+      title = 'World Map';
       body = `
-        <p class="panel-lead">You are in <strong>${esc(map.name)}</strong>.</p>
-        <div class="minimap" style="background-image:url('${ART[map.image]}')">
-          <span class="minimap__dot" style="left:${left};top:${top}" aria-hidden="true"></span>
-        </div>
-        <ul class="map-list">
-          <li class="${state.map === 'world-light' ? 'is-current' : ''}">Light World</li>
-          <li class="${state.map === 'world-dark' ? 'is-current' : ''}">Dark World</li>
-          <li class="${state.map === 'encampment' ? 'is-current' : ''}">Forest Encampment</li>
-          <li class="${state.map === 'elder-tent' ? 'is-current' : ''}">Elder Tent</li>
-        </ul>
+        <p class="panel-lead">${world.region === 'dark' ? 'Dark World' : 'Light World'} · tile <strong>${esc(cur ? cur.id : 'L4-7')}</strong> — ${esc(cur ? cur.biome : 'Forest Encampment')}</p>
+        <div class="world-grid" role="grid" aria-label="World map, 10 by 10 tiles">${cells}</div>
+        <div class="world-legend"><span><i class="lg-you"></i>You</span><span><i class="lg-poi"></i>Place</span><span><i class="lg-open"></i>Discovered</span><span><i class="lg-fog"></i>Fog</span></div>
+        <p class="panel-note">Tap a discovered tile to make camp there.</p>
         <div class="panel-actions"><button type="button" class="panel-btn panel-btn--primary" data-panel-action="close">Close</button></div>
       `;
     } else if (this.panelKind === 'options') {
@@ -677,6 +693,14 @@ export class GameUI {
     if (target.closest('#dialogue-box')) {
       sfx('talk');
       this.advanceDialogue();
+      return;
+    }
+
+    const tileBtn = target.closest('[data-world-tile]');
+    if (tileBtn) {
+      const id = tileBtn.getAttribute('data-world-tile');
+      sfx('confirm');
+      this.api.fastTravel?.(id);
       return;
     }
 

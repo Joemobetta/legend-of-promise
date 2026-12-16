@@ -1248,6 +1248,147 @@
   color: #fbf2df;
 }
 
+/* World map panel: 10x10 tile grid, fog, markers, fast travel. */
+.world-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 178, 95, 0.45);
+  background: radial-gradient(circle at 50% 40%, rgba(46, 34, 20, 0.9), rgba(12, 10, 9, 0.95));
+}
+
+.world-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(217, 178, 95, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3e6cf;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.world-cell:disabled {
+  cursor: default;
+}
+
+.world-cell.is-fog {
+  background: rgba(18, 15, 12, 0.75);
+  border-color: rgba(217, 178, 95, 0.12);
+}
+
+.world-cell.is-discovered {
+  background: rgba(88, 112, 68, 0.6);
+  border-color: rgba(217, 178, 95, 0.45);
+}
+
+.world-cell.is-dark.is-discovered {
+  background: rgba(74, 38, 96, 0.7);
+}
+
+.world-cell.b--snow.is-discovered {
+  background: rgba(176, 204, 224, 0.62);
+}
+
+.world-cell.b--desert.is-discovered {
+  background: rgba(198, 160, 96, 0.68);
+}
+
+.world-cell.b--volcano.is-discovered {
+  background: rgba(150, 66, 42, 0.7);
+}
+
+.world-cell.b--swamp.is-discovered {
+  background: rgba(66, 92, 58, 0.66);
+}
+
+.world-cell.b--mountain.is-discovered {
+  background: rgba(126, 124, 134, 0.66);
+}
+
+.world-cell.b--crystal.is-discovered {
+  background: rgba(86, 144, 170, 0.68);
+}
+
+.world-cell.is-current {
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 1px var(--gold-bright), 0 0 8px rgba(245, 210, 122, 0.6);
+}
+
+.world-cell__biome {
+  font-size: 8px;
+  letter-spacing: 0.02em;
+  opacity: 0.85;
+}
+
+.world-cell__poi {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--gold-bright);
+}
+
+.world-cell__you {
+  position: absolute;
+  inset: 32%;
+  border-radius: 50%;
+  background: var(--gold-bright);
+  box-shadow: 0 0 6px rgba(245, 210, 122, 0.9);
+}
+
+.world-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: #cfc2ab;
+}
+
+.world-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.world-legend .lg-you {
+  border-radius: 50%;
+  background: var(--gold-bright);
+}
+
+.world-legend .lg-poi {
+  background: #c98a4a;
+}
+
+.world-legend .lg-open {
+  background: rgba(88, 112, 68, 0.9);
+}
+
+.world-legend .lg-fog {
+  border: 1px solid rgba(217, 178, 95, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.panel-note {
+  margin: 0;
+  font-size: 11px;
+  color: #b9ac96;
+}
+
 /* ---------- Title screen ---------- */
 
 .lop-title {

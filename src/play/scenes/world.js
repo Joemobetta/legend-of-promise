@@ -12,6 +12,7 @@ import {
   addItem,
   removeItem,
   promiseReady,
+  tileIdForMap,
 } from '../data.js';
 import { images, drawCell, drawNpc, hasWalkSheet } from '../art.js';
 import { sfx } from '../audio.js';
@@ -77,7 +78,8 @@ export class WorldScene {
   terrainData() {
     const map = this.map;
     if (!map.imageWalk) return null;
-    if (this._terrain && this._terrain.map === map.id) return this._terrain;
+    const tkey = map.image + '|' + (map.terrainDark ? 'd' : 'l');
+    if (this._terrain && this._terrain.key === tkey) return this._terrain;
     const img = images[map.image];
     if (!img) return null;
     const N = 240;
@@ -93,7 +95,7 @@ export class WorldScene {
       const gg = d[i * 4 + 1];
       const b = d[i * 4 + 2];
       let hit = false;
-      if (map.dark) {
+      if (map.terrainDark) {
         if (r > 78 && r > gg * 1.55 && r > b * 1.55) hit = true; // blood water
         if (r > 200 && gg > 90 && gg < 185 && b < 95) hit = true; // lava
       } else {
@@ -102,7 +104,7 @@ export class WorldScene {
       }
       blocked[i] = hit ? 1 : 0;
     }
-    this._terrain = { map: map.id, n: N, blocked };
+    this._terrain = { key: tkey, n: N, blocked };
     return this._terrain;
   }
 
@@ -135,6 +137,11 @@ export class WorldScene {
       this.state.x = spawn.x;
       this.state.y = spawn.y;
       this.state.facing = spawn.facing;
+    }
+    const tid = tileIdForMap(this.state.map);
+    if (tid) {
+      this.state.discovered = this.state.discovered || {};
+      this.state.discovered[tid] = true;
     }
   }
 
@@ -536,6 +543,9 @@ export class WorldScene {
       await this.goExit(target.hs);
     } else if (target.kind === 'portal') {
       await this.usePortal(target.hs);
+    } else if (target.kind === 'poi') {
+      sfx('talk');
+      await this.say('', [target.hs.label + ' — draft entrance. Interior art pending.']);
     }
     this.ui.updateHud(this.state);
   }
@@ -730,7 +740,45 @@ export class WorldScene {
     sfx('confirm');
     await this.game.changeMap(hs.to, hs.toX, hs.toY, hs.toFacing, { fast: true });
     this.guard = 0.7;
-    this.ui.toast(hs.to === 'world-dark' ? 'You step into the dark world.' : 'You return to the light world.');
+    this.ui.toast(hs.to.startsWith('D') ? 'You step into the dark world.' : 'You return to the light world.');
+  }
+
+  // Tile instance edge travel: walk into an edge path band and load the connected
+  // tile instance, entering from its opposite edge.
+  tileEntry(toId, dir) {
+    if (toId === 'L4-7') {
+      if (dir === 'north') return { map: 'encampment', x: 950, y: 1180, facing: 'up' };
+      if (dir === 'south') return { map: 'encampment', x: 975, y: 400, facing: 'down' };
+      if (dir === 'east') return { map: 'encampment', x: 330, y: 640, facing: 'right' };
+      if (dir === 'west') return { map: 'encampment', x: 1820, y: 800, facing: 'left' };
+    }
+    const target = MAPS[toId];
+    if (!target) return null;
+    const W = target.worldW || WORLD_W;
+    const H = target.worldH || WORLD_H;
+    if (dir === 'north') return { map: toId, x: 828, y: Math.round(H - 64), facing: 'up' };
+    if (dir === 'south') return { map: toId, x: 765, y: 64, facing: 'down' };
+    if (dir === 'east') return { map: toId, x: 64, y: Math.round(H * 0.473), facing: 'right' };
+    if (dir === 'west') return { map: toId, x: Math.round(W - 64), y: Math.round(H * 0.473), facing: 'left' };
+    return null;
+  }
+
+  async travelTile(dir, toId) {
+    if (this.busy || this.game.transitioning) return;
+    const dest = this.tileEntry(toId, dir);
+    if (!dest) return;
+    this.busy = true;
+    this.guard = 1.2;
+    this.moveTarget = null;
+    this.path = [];
+    this.pendingInteract = null;
+    this.setPromptCached('');
+    await this.game.changeMap(dest.map, dest.x, dest.y, dest.facing, { fast: true });
+    this.guard = 0.7;
+    this.busy = false;
+    const name = dest.map === 'encampment' ? 'Forest Encampment' : MAPS[dest.map]?.name || dest.map;
+    this.ui.toast(name);
+    this.game.saveNow?.();
   }
 
   async startMageEvent() {
@@ -1001,6 +1049,27 @@ export class WorldScene {
       }
     }
 
+    // Tile instance edges: load the connected tile when walking out on a path.
+    const tileMap = this.map;
+    if (tileMap.tile && !this.busy && this.guard <= 0 && !this.ui.isDialogueActive()) {
+      const W = tileMap.worldW;
+      const H = tileMap.worldH;
+      const sx = this.state.x;
+      const sy = this.state.y;
+      let dir = null;
+      if (sy <= 28 && sx >= 690 && sx <= 845) dir = 'north';
+      else if (sy >= H - 28 && sx >= 760 && sx <= 925) dir = 'south';
+      else if (sx <= 28 && sy >= 468 && sy <= 632) dir = 'west';
+      else if (sx >= W - 28 && sy >= 490 && sy <= 630) dir = 'east';
+      if (dir) {
+        const conn = (tileMap.tile.connections || []).find((c) => c.dir === dir);
+        if (conn) {
+          this.travelTile(dir, conn.to);
+          return;
+        }
+      }
+    }
+
     // Prompt for the nearest thing in reach.
     const t = this.nearestInRange();
     if (t && !this.pendingInteract) {
@@ -1038,6 +1107,15 @@ export class WorldScene {
     // Soft screen-space shade so DOM HUD stays readable on bright corners.
     ctx.imageSmoothingEnabled = false;
 
+    // Biome colour grade (temporary per-biome variant of the forest instance until
+    // Navi sends each biome's own tile-instance art).
+    if (map.tint) {
+      for (const part of map.tint.split('|')) {
+        ctx.fillStyle = part;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+
     // World map grid (10x10 tiles).
     if (map.grid) {
       ctx.save();
@@ -1059,7 +1137,7 @@ export class WorldScene {
     }
 
     // Dark portal (after the mage event in the light world; always on in the dark world).
-    if (map.portal && (map.id === 'world-dark' || this.state.flags.portal_open)) {
+    if (map.portal && (map.regionDark || this.state.flags.portal_open)) {
       this.drawPortal(ctx, view, now, map.portal);
     }
 

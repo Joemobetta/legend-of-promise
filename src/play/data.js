@@ -2,6 +2,8 @@
 // Art from Navi (LOP Standard drafts); text from Navi's 20:47 UTC text pack.
 // Engine: Solara (src/play/engine), adapted for Legend of Promise.
 
+import { WORLD100 } from './world100.js';
+
 export const TITLE_ID = 'legend-of-promise';
 export const WORLD_W = 1920;
 export const WORLD_H = 1280;
@@ -12,8 +14,7 @@ export const ART = {
   title: '/assets/play/title.webp',
   encampment: '/assets/play/encampment.webp',
   elderTent: '/assets/play/elder-tent.webp',
-  worldLight: '/assets/play/world-light.webp',
-  worldDark: '/assets/play/world-dark.webp',
+  tileForest: '/assets/play/tiles/forest-instance.webp',
   heroDown: '/assets/play/hero-walk-legs.png',
   heroUp: '/assets/play/hero-up.png',
   companion: '/assets/play/companion.png',
@@ -166,6 +167,7 @@ export function createState() {
     x: 950,
     y: 1120,
     facing: 'up',
+    discovered: { 'L4-7': true },
     hood: 'down',
     level: HERO.level,
     exp: 0,
@@ -198,6 +200,7 @@ export function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base, ...raw };
   s.flags = { ...base.flags, ...(raw.flags || {}) };
+  s.discovered = { ...base.discovered, ...(raw.discovered || {}) };
   s.companion = { ...base.companion, ...(raw.companion || {}) };
   s.items = Array.isArray(raw.items) ? raw.items.filter((i) => i && ITEMS[i.id]) : base.items;
   if (!MAPS[s.map]) {
@@ -399,9 +402,9 @@ const MAP_ENCAMPMENT = {
       x: 950,
       y: 1250,
       radius: 56,
-      to: 'world-light',
-      toX: 860,
-      toY: 1470,
+      to: 'L4-8',
+      toX: 765,
+      toY: 64,
       toFacing: 'down',
       autoExit: { x1: 880, y1: 1230, x2: 1020, y2: 1280 },
     },
@@ -412,9 +415,9 @@ const MAP_ENCAMPMENT = {
       x: 1850,
       y: 795,
       radius: 50,
-      to: 'world-light',
-      toX: 1010,
-      toY: 1360,
+      to: 'L5-7',
+      toX: 64,
+      toY: 545,
       toFacing: 'right',
       autoExit: { x1: 1868, y1: 750, x2: 1920, y2: 850 },
     },
@@ -485,92 +488,166 @@ const MAP_ELDER_TENT = {
   ],
 };
 
-// Light world and dark world: Navi's 100-tile maps (10x10, tile = 192px).
-const MAP_WORLD_LIGHT = {
-  id: 'world-light',
-  name: 'Light World',
-  image: 'worldLight',
-  imageWalk: true,
-  dark: false,
-  grid: true,
-  worldW: 1920,
-  worldH: 1920,
-  spawn: { x: 860, y: 1470, facing: 'down' },
-  bounds: { x1: 0, y1: 0, x2: 1920, y2: 1920 },
-  extraWalk: [],
-  blocked: [],
-  blockedCircles: [],
-  npcs: [],
-  hotspots: [
-    {
-      id: 'camp-gate',
-      kind: 'exit',
-      label: 'Enter the Forest Encampment',
-      x: 860,
-      y: 1350,
-      radius: 78,
-      to: 'encampment',
-      toX: 950,
-      toY: 1150,
-      toFacing: 'up',
-    },
-    {
-      id: 'portal-light',
-      kind: 'portal',
-      label: 'Enter the dark portal',
-      x: 864,
-      y: 1056,
-      radius: 56,
-      requiresFlag: 'portal_open',
-      to: 'world-dark',
-      toX: 864,
-      toY: 1140,
-      toFacing: 'down',
-    },
-  ],
-  fires: [],
-  lanterns: [],
-  portal: { x: 864, y: 1056, dark: false },
-  mageSpot: { x: 864, y: 1128, radius: 62 },
+// ---------- World tile instances (Navi WORLD-100 + expanded instance template) ----------
+// Each tile is its own large playable instance (48x36 subtiles of 32px = 1536x1152).
+// Expanded forest template art is the only tile-instance art Navi has sent so far.
+// Other biomes use it with a biome colour grade until Navi sends their templates.
+export const TILE_W = 1536;
+export const TILE_H = 1152;
+
+// Walkable strips follow the dirt paths painted on the expanded forest template
+// (1536x1152): north path, west path, centre clearing, bridge and east path,
+// camp clearing, and the south path that runs to the camp gate.
+const TILE_EXTRA = [
+  { x1: 610, y1: 440, x2: 900, y2: 610 }, // centre clearing
+  { x1: 695, y1: 0, x2: 835, y2: 520 }, // north path to top edge
+  { x1: 0, y1: 468, x2: 360, y2: 598 }, // west path, left part
+  { x1: 300, y1: 520, x2: 660, y2: 632 }, // west path, clearing part
+  { x1: 850, y1: 450, x2: 1040, y2: 575 }, // wooden bridge
+  { x1: 1010, y1: 490, x2: 1536, y2: 630 }, // east path to right edge
+  { x1: 770, y1: 900, x2: 910, y2: 1152 }, // south path, bottom part
+  { x1: 770, y1: 880, x2: 1130, y2: 1000 }, // south path bend to camp gate
+  { x1: 1060, y1: 760, x2: 1470, y2: 1040 }, // camp clearing
+];
+const TILE_BLOCKED = [
+  { x: 1168, y: 648, w: 128, h: 112 }, // white tent
+  { x: 1298, y: 700, w: 124, h: 112 }, // blue tent
+  { x: 1326, y: 760, w: 124, h: 122 }, // tan tent
+];
+const TILE_CIRCLES = [
+  { x: 1190, y: 850, r: 38 }, // campfire ring
+];
+const BIOME_NAMES = {
+  snow: 'Snowfield',
+  mountain: 'Mountain Pass',
+  forest: 'Forest',
+  plains: 'Plains',
+  crystal: 'Crystal Field',
+  volcano: 'Volcano',
+  desert: 'Desert',
+  forest_clearing: 'Forest Clearing',
+  swamp: 'Swamp',
+  deep_forest: 'Deep Forest',
+  path: 'Forest Path',
+  forest_encampment: 'Forest Encampment',
+};
+const BIOME_TINTS = {
+  snow: 'rgba(215, 235, 255, 0.20)',
+  mountain: 'rgba(140, 140, 165, 0.18)',
+  forest: '',
+  plains: 'rgba(255, 240, 150, 0.08)',
+  crystal: 'rgba(110, 220, 255, 0.20)',
+  volcano: 'rgba(255, 80, 30, 0.24)',
+  desert: 'rgba(255, 196, 90, 0.20)',
+  forest_clearing: '',
+  swamp: 'rgba(40, 85, 45, 0.28)',
+  deep_forest: '',
+  path: '',
+  forest_encampment: '',
 };
 
-const MAP_WORLD_DARK = {
-  id: 'world-dark',
-  name: 'Dark World',
-  image: 'worldDark',
-  imageWalk: true,
-  dark: true,
-  grid: true,
-  worldW: 1920,
-  worldH: 1920,
-  spawn: { x: 864, y: 1140, facing: 'down' },
-  bounds: { x1: 0, y1: 0, x2: 1920, y2: 1920 },
-  extraWalk: [],
-  blocked: [],
-  blockedCircles: [],
-  npcs: [],
-  hotspots: [
-    {
-      id: 'portal-dark',
-      kind: 'portal',
-      label: 'Return to the light world',
-      x: 864,
-      y: 1056,
-      radius: 56,
-      to: 'world-light',
-      toX: 864,
-      toY: 1140,
-      toFacing: 'down',
-    },
-  ],
-  fires: [],
-  lanterns: [],
-  portal: { x: 864, y: 1056, dark: true },
-};
+function biomeBase(biome) {
+  return biome.startsWith('shadow_') ? biome.slice(7) : biome;
+}
+function biomeLabel(biome) {
+  const name = BIOME_NAMES[biomeBase(biome)] || biomeBase(biome).replace(/_/g, ' ');
+  return biome.startsWith('shadow_') ? 'Shadow ' + name : name;
+}
+function tintFor(biome, region) {
+  const bt = BIOME_TINTS[biomeBase(biome)] || '';
+  if (region !== 'dark') return bt || null;
+  const shadow = 'rgba(22, 8, 44, 0.60)';
+  return bt ? shadow + '|' + bt : shadow;
+}
+
+function makeTileMap(tile, region) {
+  const dark = region === 'dark';
+  const hotspots = [];
+  if (tile.id === 'L4-5' || tile.id === 'D4-5') {
+    if (tile.id === 'L4-5') {
+      hotspots.push({
+        id: 'portal-light', kind: 'portal', label: 'Enter the dark portal',
+        x: 650, y: 520, radius: 46, requiresFlag: 'portal_open',
+        to: 'D4-5', toX: 700, toY: 590, toFacing: 'down',
+      });
+    } else {
+      hotspots.push({
+        id: 'portal-dark', kind: 'portal', label: 'Return to the light world',
+        x: 650, y: 520, radius: 46,
+        to: 'L4-5', toX: 700, toY: 590, toFacing: 'down',
+      });
+    }
+  } else if (tile.poi) {
+    hotspots.push({
+      id: 'poi', kind: 'poi', label: tile.poi.name, x: 1090, y: 900, radius: 54, poi: tile.poi,
+    });
+  }
+  const map = {
+    id: tile.id,
+    name: tile.poi ? tile.poi.name : biomeLabel(tile.biome) + ' ' + tile.id,
+    image: 'tileForest',
+    kind: 'tile',
+    tile,
+    regionDark: dark,
+    darkAmbient: dark,
+    tint: tintFor(tile.biome, region),
+    biome: tile.biome,
+    worldW: TILE_W,
+    worldH: TILE_H,
+    imageWalk: true,
+    dark: false,
+    spawn: { x: 765, y: 300, facing: 'up' },
+    bounds: { x1: 0, y1: 0, x2: TILE_W, y2: TILE_H },
+    extraWalk: TILE_EXTRA,
+    blocked: TILE_BLOCKED,
+    blockedCircles: TILE_CIRCLES,
+    npcs: [],
+    hotspots,
+    fires: [],
+    lanterns: [],
+  };
+  if (tile.id === 'L4-5') {
+    map.portal = { x: 650, y: 520, dark: false };
+    map.mageSpot = { x: 760, y: 575, radius: 58 };
+  } else if (tile.id === 'D4-5') {
+    map.portal = { x: 650, y: 520, dark: true };
+  }
+  return map;
+}
+
+const TILE_MAPS = {};
+for (const t of WORLD100.light_tiles) {
+  if (t.id !== 'L4-7') TILE_MAPS[t.id] = makeTileMap(t, 'light');
+}
+for (const t of WORLD100.dark_tiles) TILE_MAPS[t.id] = makeTileMap(t, 'dark');
+
+export function tileIdForMap(mapId) {
+  if (mapId === 'encampment' || mapId === 'elder-tent') return 'L4-7';
+  return TILE_MAPS[mapId] ? mapId : null;
+}
+
+export function worldCells(state) {
+  const tid = tileIdForMap(state.map) || 'L4-7';
+  const region = tid.startsWith('D') ? 'dark' : 'light';
+  const list = region === 'dark' ? WORLD100.dark_tiles : WORLD100.light_tiles;
+  const disc = state.discovered || {};
+  return {
+    region,
+    tiles: list.map((t) => ({
+      id: t.id,
+      x: t.x,
+      y: t.y,
+      biome: biomeLabel(t.biome),
+      biomeKey: biomeBase(t.biome),
+      poi: t.poi ? { type: t.poi.type.replace(/^shadow_/, ''), name: t.poi.name } : null,
+      current: t.id === tid,
+      discovered: !!disc[t.id],
+    })),
+  };
+}
 
 export const MAPS = {
-  'world-light': MAP_WORLD_LIGHT,
-  'world-dark': MAP_WORLD_DARK,
+  ...TILE_MAPS,
   encampment: MAP_ENCAMPMENT,
   'elder-tent': MAP_ELDER_TENT,
 };

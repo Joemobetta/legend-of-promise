@@ -79,6 +79,7 @@ export class LegendOfPromiseGame {
         if (this.mode === 'field') this.world.talk();
       },
       isInGame: () => this.mode === 'field' || this.mode === 'battle',
+      fastTravel: (tileId) => this.fastTravel(tileId),
       userGesture: () => unlockAudio(),
     };
     this.ui = new GameUI(this.root, api);
@@ -251,6 +252,27 @@ export class LegendOfPromiseGame {
     this.mode = 'title';
     this.ui.closePanel();
     sfx('cancel');
+  }
+
+  async fastTravel(tileId) {
+    if (this.mode !== 'field' || this.transitioning || !this.world) return;
+    if (!this.state.discovered || !this.state.discovered[tileId]) return;
+    if (this.world.busy || this.ui.isDialogueActive()) return;
+    this.ui.closePanel();
+    let map = tileId;
+    let x = 740;
+    let y = 560;
+    let facing = 'up';
+    if (tileId === 'L4-7') {
+      map = 'encampment';
+      x = 950;
+      y = 1120;
+      facing = 'up';
+    }
+    this.world.busy = false;
+    await this.changeMap(map, x, y, facing, { fast: true });
+    this.world.guard = 0.7;
+    this.saveNow();
   }
 
   async changeMap(toId, x, y, facing, opts = {}) {
