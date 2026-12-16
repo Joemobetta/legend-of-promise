@@ -21,6 +21,7 @@ Routes:
 | `/` | Home with the title and **Play** |
 | `/read` | Reader. Shows **No chapters yet** while `saga.json` has no chapters. |
 | `/account` | Player sign up, sign in, and sign out |
+| `/hero` | Hero animator preview: every clip, hood down/up, 8-way facing |
 | `/admin` | Admin sign in, Studio, and agent console |
 
 ## Deploy to Cloudflare Pages
@@ -120,6 +121,9 @@ src/screens/
   home.ts                         Title screen with Play
   reader.ts                       Reader and empty state
   account.ts                      Player sign up, sign in, sign out
+src/game/
+  heroAnimations.ts               GBA hero sheet grid, 8-way mirror, clip manifest
+  heroAnimator.ts                 Nearest-neighbor canvas player (32 px field, 64 px battle)
 src/platform/
   admin.ts                        Admin key, shared store, session, sign-in screen
   adminScreen.ts                  Signed-in admin shell with Studio/Agents tabs
@@ -130,7 +134,39 @@ src/platform/
 src/ui/
   chrome.ts                       Shared top bar, footer, HTML escaping
   context.ts                      Screen context type
+public/assets/hero/               Hero sprite sheets (see Hero animator below)
 ```
+
+## Hero animator (GBA field standard)
+
+`/hero` plays the hero clips on a canvas. The art standard from Navi is:
+
+- Field cells: 32×32 px. Battle cells: 64×64 px. Feet soles end on pixel row 29 of a field cell (baseline line y = 30); battle doubles both to row 59 and y = 60. Body centre is x = 16 (x = 32 for battle).
+- Scaling is integer nearest-neighbor only: 32 px cells at 8×, 64 px cells at 4×. CSS uses `image-rendering: pixelated`. No smooth scaling.
+- Drawn facings: S, SE, E, NE, N. The engine mirrors SE, E and NE for SW, W and NW.
+- Timing: idle 4 frames at 4 fps (loop), walk 6 frames at 10 fps (loop, ~100 ms/frame), run 6 frames at 15 fps (loop), actions 6 frames each (play once), battle 6 frames at 8 fps (loop).
+
+Placeholder sheets in-engine (Navi, 15:58 UTC; 4-row, kept until the corrected walk sheets land):
+
+| File | Grid | Status |
+| --- | --- | --- |
+| `legend-of-promise-hero-hood-down-anim-gba32.png` | 6×4 of 32 | Placeholder idle + walk, hood down. Rows: DOWN, UP, LEFT, RIGHT. Idle = col 0; walk = cols 0–5 at 10 fps. |
+| `legend-of-promise-hero-hood-up-anim-gba32.png` | 6×4 of 32 | Same rows and timing for hood up. |
+
+Idle and Walk play for all 8 facings. On the placeholder sheets, S = DOWN, N = UP, W = LEFT, E = RIGHT, and diagonals use the side rows (SE/NE = RIGHT, SW/NW = LEFT). When a corrected walk sheet is loaded, the engine uses it instead of the placeholder automatically.
+
+Still expected from Navi (buttons stay disabled and show the file name until the sheet lands):
+
+| File | Grid | Contents |
+| --- | --- | --- |
+| `lop-hero-hood-down-walk.png`, `lop-hero-hood-up-walk.png` | 6×6 of 32 | Corrected walk + idle, rows S/SE/E/NE/N/W (SW/NW mirror SE/NE), idle = col 1, walk = cols 0–5 at 10 fps |
+| `lop-hero-hood-down-run.png`, `lop-hero-hood-up-run.png` | 6×6 of 32 | Run, rows S/SE/E/NE/N/W (SW/NW mirror SE/NE), 6 frames, 15 fps |
+| `lop-hero-hood-down-actions.png`, `lop-hero-hood-up-actions.png` | 6×6 of 32 | Rows: attack, cast/Listen, interact, hurt, victory, defeat (facing S) |
+| `lop-hero-hood-down-battle.png`, `lop-hero-hood-up-battle.png` | 6×2 of 64 | Row 1 battle front, row 2 battle back |
+
+The grid, anchor and clip list live in `src/game/heroAnimations.ts`. To change a sheet layout, edit that file only.
+
+Navi's 32 px test conversions are bundled as `legend-of-promise-hero-hood-down-gba32.png` (128×128) and `legend-of-promise-hero-hood-up-gba32.png` (128×96). They are pose proofs, not cycles, and appear under **Draft test clips** for pose reference. The 400×400 transparent sheets from Navi are review masters and are not bundled.
 
 ## Visual style
 

@@ -29,7 +29,7 @@ export function renderHome(root: HTMLElement, _ctx: ScreenContext): void {
           <div class="hero-rule" aria-hidden="true"></div>
           <p class="hero-lead">Read the story. Follow the choices.</p>
           <div class="hero-actions">
-            <a class="btn btn-primary btn-large" href="/read">Play</a>
+            <a class="btn btn-primary btn-large" href="/play">Play</a>
           </div>
           <p class="hero-status">${escapeHtml(status)}</p>
         </section>

@@ -1,0 +1,394 @@
+// Legend of Promise — playable slice controller (Solara engine + LOP data/art).
+import { Input } from './engine/input.js';
+import { saveGame, loadGame as loadSaved, hasSave as hasSavedGame, clearSave } from './engine/save.js';
+import { clamp } from './engine/gfx.js';
+import {
+  WORLD_W,
+  WORLD_H,
+  TEXT,
+  createState,
+  normalizeState,
+  loadSettings,
+  saveSettings,
+} from './data.js';
+import { loadArt } from './art.js';
+import { configureAudio, unlockAudio, stopAudio, sfx } from './audio.js';
+import { GameUI } from './ui.js';
+import { WorldScene } from './scenes/world.js';
+import { BattleScene } from './scenes/battle.js';
+
+export class LegendOfPromiseGame {
+  constructor(root) {
+    this.root = root;
+    this.mode = 'loading';
+    this.settings = loadSettings();
+    this.state = createState();
+    this.ui = null;
+    this.world = null;
+    this.battle = null;
+    this.input = null;
+    this.canvas = null;
+    this.ctx = null;
+    this.fieldView = null;
+    this.transitioning = false;
+    this.destroyed = false;
+    this.last = 0;
+    this.raf = 0;
+    this.dpr = 1;
+    this.vw = window.innerWidth;
+    this.vh = window.innerHeight;
+    this.loop = this.loop.bind(this);
+    this.resize = this.resize.bind(this);
+  }
+
+  async start() {
+    this.root.innerHTML = '';
+    const loading = document.createElement('div');
+    loading.className = 'lop-loading';
+    loading.textContent = 'Loading Fallowmere…';
+    this.root.appendChild(loading);
+    try {
+      await loadArt();
+    } catch (error) {
+      loading.textContent = 'Could not load the game art. Reload the page to try again.';
+      console.error(error);
+      return;
+    }
+    if (this.destroyed) {
+      loading.remove();
+      return;
+    }
+    loading.remove();
+
+    this.input = new Input(window);
+    const api = {
+      newGame: () => this.newGame(),
+      loadGame: () => this.loadGame(),
+      hasSave: () => hasSavedGame(),
+      getState: () => this.state,
+      getSettings: () => this.settings,
+      updateSettings: (patch) => this.updateSettings(patch),
+      setHood: (hood) => this.setHood(hood),
+      saveNow: () => this.saveNow(),
+      returnToTitle: () => this.returnToTitle(),
+      talk: () => {
+        if (this.mode === 'field') this.world.talk();
+      },
+      isInGame: () => this.mode === 'field' || this.mode === 'battle',
+      userGesture: () => unlockAudio(),
+    };
+    this.ui = new GameUI(this.root, api);
+    this.ui.mount(hasSavedGame());
+    this.input.bindTouch(this.ui.touchEl);
+    this.canvas = this.ui.canvas;
+    this.ctx = this.canvas.getContext('2d');
+    configureAudio({ music: this.settings.music, sound: this.settings.sound });
+
+    this.onPointerDown = (event) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      if (this.mode === 'field' && this.world) this.world.onPointer(event.clientX, event.clientY);
+    };
+    this.canvas.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('resize', this.resize);
+    window.addEventListener('orientationchange', this.resize);
+    this.resize();
+
+    this.world = new WorldScene(this);
+    this.mode = 'title';
+    this.ui.showTitle(hasSavedGame());
+
+    this.debug = {
+      game: this,
+      state: () => this.state,
+      warp: (map, x, y, facing = 'down') => {
+        this.state.map = map;
+        this.state.x = x;
+        this.state.y = y;
+        this.state.facing = facing;
+        if (this.mode === 'field') {
+          this.world.enter();
+          this.ui.updateHud(this.state);
+        }
+      },
+      startBattle: () => {
+        if (this.mode !== 'field') return false;
+        this.startBattle();
+        return true;
+      },
+      setFlag: (key, value = true) => {
+        this.state.flags[key] = value;
+        this.ui.updateHud(this.state);
+      },
+      setHood: (hood) => this.setHood(hood),
+      newGame: () => this.newGame(),
+      loadGame: () => this.loadGame(),
+      returnToTitle: () => this.returnToTitle(),
+      hasSave: () => hasSavedGame(),
+      clearSave: () => clearSave(),
+      info: () => ({
+        mode: this.mode,
+        transitioning: this.transitioning,
+        map: this.state.map,
+        x: this.state.x,
+        y: this.state.y,
+        facing: this.state.facing,
+        flags: { ...this.state.flags },
+        hp: this.state.hp,
+        pp: this.state.pp,
+        level: this.state.level,
+        exp: this.state.exp,
+        companion: { ...this.state.companion },
+        items: this.state.items.map((i) => ({ ...i })),
+        dialogue: this.ui.isDialogueActive(),
+        panel: this.ui.panelKind,
+      }),
+    };
+    window.lop = this.debug;
+
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('resize', this.resize);
+    window.removeEventListener('orientationchange', this.resize);
+    if (this.canvas) this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    if (this.battle) this.battle.stop();
+    this.battle = null;
+    if (this.input) this.input.dispose?.();
+    if (this.ui) this.ui.destroy();
+    if (window.lop === this.debug) delete window.lop;
+    stopAudio();
+  }
+
+  // ---------- Settings / saving ----------
+
+  updateSettings(patch) {
+    this.settings = { ...this.settings, ...patch };
+    saveSettings(this.settings);
+    configureAudio({ music: this.settings.music, sound: this.settings.sound });
+  }
+
+  setHood(hood) {
+    const next = hood === 'up' ? 'up' : 'down';
+    if (this.state.hood === next) return;
+    this.state.hood = next;
+    this.ui.updateHud(this.state);
+  }
+
+  saveNow() {
+    if (this.mode !== 'field') return false;
+    try {
+      return saveGame(JSON.parse(JSON.stringify(this.state)));
+    } catch {
+      return false;
+    }
+  }
+
+  // ---------- Flow ----------
+
+  async newGame() {
+    if (this.transitioning) return;
+    unlockAudio();
+    this.transitioning = true;
+    this.ui.closePanel();
+    await this.ui.fade(true, 200);
+    this.state = createState();
+    this.ui.showField();
+    this.world.enter();
+    this.ui.updateHud(this.state);
+    this.mode = 'field';
+    this.renderField();
+    await this.ui.fade(false, 260);
+    this.transitioning = false;
+    this.last = performance.now();
+    await this.world.startOpening();
+  }
+
+  async loadGame() {
+    const raw = loadSaved();
+    if (!raw) {
+      this.ui.openPanel('info', { title: 'LOAD', text: TEXT.loadEmpty });
+      return;
+    }
+    if (this.transitioning) return;
+    unlockAudio();
+    this.transitioning = true;
+    this.ui.closePanel();
+    await this.ui.fade(true, 200);
+    this.state = normalizeState(raw);
+    this.ui.showField();
+    this.world.enter();
+    this.ui.updateHud(this.state);
+    this.mode = 'field';
+    this.renderField();
+    await this.ui.fade(false, 260);
+    this.transitioning = false;
+    this.last = performance.now();
+    sfx('confirm');
+    this.ui.toast('Journey loaded.');
+  }
+
+  async returnToTitle() {
+    if (this.transitioning) return;
+    if (this.mode === 'battle') return;
+    if (this.mode === 'field') this.saveNow();
+    this.ui.setPrompt(null);
+    this.world.promptKey = '';
+    this.world.pendingInteract = null;
+    this.world.moveTarget = null;
+    this.ui.showTitle(hasSavedGame());
+    this.mode = 'title';
+    this.ui.closePanel();
+    sfx('cancel');
+  }
+
+  async changeMap(toId, x, y, facing, opts = {}) {
+    if (this.transitioning) return;
+    this.transitioning = true;
+    await this.ui.fade(true, opts.fast ? 150 : 240);
+    this.state.map = toId;
+    this.state.x = x;
+    this.state.y = y;
+    this.state.facing = facing;
+    this.world.enter();
+    this.ui.updateHud(this.state);
+    this.mode = 'field';
+    this.renderField();
+    await this.ui.fade(false, 190);
+    this.transitioning = false;
+    this.last = performance.now();
+    if (opts.doorClose) this.world.playDoorClose(opts.doorClose);
+  }
+
+  startBattle() {
+    if (this.mode !== 'field' || this.battle) return;
+    this.mode = 'battle';
+    this.world.moveTarget = null;
+    this.world.pendingInteract = null;
+    this.world.setPromptCached('');
+    this.battle = new BattleScene(this);
+    this.battle.start();
+  }
+
+  async endBattle(outcome) {
+    const battle = this.battle;
+    if (!battle || this.transitioning) return;
+    this.transitioning = true;
+    await this.ui.fade(true, 180);
+
+    if (outcome === 'win') {
+      if (this.state.companion.hp <= 0) {
+        this.state.companion.hp = Math.max(1, Math.floor(this.state.companion.maxHp * 0.25));
+      }
+      this.state.flags.husk_first_battle_done = true;
+      this.state.map = 'outskirts';
+      this.world.enter();
+      sfx('confirm');
+      this.ui.toast('Husk defeated. Dry Husk added.');
+    } else if (outcome === 'lose') {
+      this.state.hp = this.state.maxHp;
+      this.state.pp = this.state.maxPp;
+      this.state.companion.hp = this.state.companion.maxHp;
+      this.state.map = 'outskirts';
+      this.state.x = 965;
+      this.state.y = 178;
+      this.state.facing = 'down';
+      this.world.enter();
+      this.world.guard = 1.2;
+      this.ui.toast('You wake at the north gate.');
+    } else {
+      this.state.map = 'outskirts';
+      this.state.x = 950;
+      this.state.y = 940;
+      this.state.facing = 'up';
+      this.world.enter();
+      this.world.guard = 1.1;
+      this.ui.toast('You slip back to the road.');
+    }
+    this.battle = null;
+    this.ui.hideBattle();
+    this.mode = 'field';
+    this.ui.updateHud(this.state);
+    this.renderField();
+    await this.ui.fade(false, 240);
+    this.transitioning = false;
+    this.last = performance.now();
+    if (outcome === 'win') {
+      this.saveNow();
+      this.ui.updateHud(this.state);
+    }
+  }
+
+  // ---------- Canvas ----------
+
+  resize() {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.vw = window.innerWidth;
+    this.vh = window.innerHeight;
+    if (!this.canvas) return;
+    this.canvas.width = Math.max(1, Math.round(this.vw * this.dpr));
+    this.canvas.height = Math.max(1, Math.round(this.vh * this.dpr));
+  }
+
+  computeView(camX, camY, w, h) {
+    const portrait = w < 640 && h > w;
+    const zoom = portrait ? 1.22 : 1;
+    const scale = Math.max(w / WORLD_W, h / WORLD_H) * zoom;
+    const worldW = WORLD_W * scale;
+    const worldH = WORLD_H * scale;
+    let ox;
+    let oy;
+    if (worldW <= w + 0.5) ox = (w - worldW) / 2;
+    else ox = clamp(w / 2 - camX * scale, w - worldW, 0);
+    if (worldH <= h + 0.5) oy = (h - worldH) / 2;
+    else oy = clamp(h / 2 - camY * scale, h - worldH, 0);
+    return { w, h, scale, ox, oy };
+  }
+
+  renderField() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const view = this.computeView(this.state.x, this.state.y, this.vw, this.vh);
+    this.fieldView = view;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.vw, this.vh);
+    this.world.render(ctx, view);
+  }
+
+  renderBattle() {
+    const ctx = this.ctx;
+    if (!ctx || !this.battle) return;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.vw, this.vh);
+    this.battle.render(ctx, this.vw, this.vh);
+  }
+
+  renderIdle() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.fillStyle = '#0b0e12';
+    ctx.fillRect(0, 0, this.vw, this.vh);
+  }
+
+  loop(now) {
+    if (this.destroyed) return;
+    const dt = Math.min((now - this.last) / 1000, 0.05);
+    this.last = now;
+    if (this.mode === 'field') {
+      this.world.update(dt);
+      if (this.mode === 'field') this.renderField();
+    } else if (this.mode === 'battle' && this.battle) {
+      this.battle.update(dt);
+      if (this.mode === 'battle' && this.battle) this.renderBattle();
+    } else {
+      this.renderIdle();
+    }
+    this.input.endFrame();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+}

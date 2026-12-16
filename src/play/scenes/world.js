@@ -1,0 +1,939 @@
+// Field scene: painted maps, hero + companion-scale hero sprite, NPCs, doors,
+// fires, lanterns, click/tap movement, dialogue triggers and the first Husk encounter.
+import {
+  MAPS,
+  TEXT,
+  FACE_ROW,
+  NPC_PLACEHOLDER_LINES,
+  HOTSPOT_HINTS,
+  ITEMS,
+  WORLD_W,
+  WORLD_H,
+  addItem,
+  removeItem,
+  promiseReady,
+} from '../data.js';
+import { images, drawCell, drawNpc, hasWalkSheet } from '../art.js';
+import { sfx } from '../audio.js';
+import { clamp } from '../engine/gfx.js';
+
+const HERO_SIZE = 50;
+const NPC_SIZE = 46;
+const SPEED = 215;
+const DOOR_FRAME_MS = 110;
+const INTERACT_DIST = 86;
+const NPC_SPEED = 44;
+const NPC_PACE = 28;
+const NPC_STRIDE = NPC_SPEED * 0.12;
+const HERO_STRIDE = SPEED * 0.12;
+const DOOR_ALIGN = 18;
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const DIR_VEC = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+const FX_SEQ = [0, 1, 2, 3, 2, 1];
+
+function wait(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+export class WorldScene {
+  constructor(game) {
+    this.game = game;
+    this.ui = game.ui;
+    this.input = game.input;
+    this.moveTarget = null;
+    this.pendingInteract = null;
+    this.guard = 0;
+    this.busy = false;
+    this.moving = false;
+    this.walkTime = 0;
+    this.walkDist = 0;
+    this.scriptedWalk = false;
+    this.promptKey = '';
+    this.npcFacing = {};
+    this.npcWalk = {};
+    this.doorAnim = null;
+    this.bloom = null;
+    this.clickMark = null;
+    this.time = 0;
+    this.stuck = 0;
+  }
+
+  get state() {
+    return this.game.state;
+  }
+
+  get map() {
+    return MAPS[this.state.map] || MAPS.fallowmere;
+  }
+
+  enter() {
+    this.moveTarget = null;
+    this.pendingInteract = null;
+    this.busy = false;
+    this.guard = 0.35;
+    this.moving = false;
+    this.walkTime = 0;
+    this.walkDist = 0;
+    this.scriptedWalk = false;
+    this.stuck = 0;
+    this.npcFacing = {}
+    this.npcWalk = {};
+    this.doorAnim = null;
+    this.clickMark = null;
+    this.setPromptCached('');
+    for (const npc of this.map.npcs) {
+      if (npc.homeX == null) {
+        npc.homeX = npc.x;
+        npc.homeY = npc.y;
+      }
+      npc.x = npc.homeX;
+      npc.y = npc.homeY;
+    }
+    if (!this.walkable(this.state.x, this.state.y)) {
+      const spawn = this.map.spawn;
+      this.state.x = spawn.x;
+      this.state.y = spawn.y;
+      this.state.facing = spawn.facing;
+    }
+  }
+
+  // ---------- Collision ----------
+
+  walkable(x, y) {
+    const map = this.map;
+    const b = map.bounds;
+    const inBounds = x >= b.x1 + 10 && x <= b.x2 - 10 && y >= b.y1 + 10 && y <= b.y2 - 10;
+    const inExtra = (map.extraWalk || []).some(
+      (r) => x >= r.x1 + 8 && x <= r.x2 - 8 && y >= r.y1 + 8 && y <= r.y2 - 8
+    );
+    if (!inBounds && !inExtra) return false;
+    for (const r of map.blocked) {
+      if (x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) return false;
+    }
+    for (const npc of map.npcs) {
+      if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 26) return false;
+    }
+    // Door fronts are trigger zones, not floor. Stop the feet at the threshold
+    // so the hero never walks over the door art or wall.
+    for (const hs of map.hotspots) {
+      if (hs.kind === 'door' && hs.doorArt) {
+        if (x > hs.x - 12 && x < hs.x + 12 && y > hs.y - 92 && y < hs.y + 4) return false;
+      } else if (hs.kind === 'exit' && hs.closeDoor) {
+        if (x > hs.x - 160 && x < hs.x + 160 && y > hs.y - 4) return false;
+      }
+    }
+    return true;
+  }
+
+  movePlayer(dx, dy) {
+    if (dx) {
+      const nx = this.state.x + dx;
+      if (this.walkable(nx, this.state.y)) this.state.x = nx;
+    }
+    if (dy) {
+      const ny = this.state.y + dy;
+      if (this.walkable(this.state.x, ny)) this.state.y = ny;
+    }
+  }
+
+  // NPCs with 6x4 walk sheets pace a short way around their home spot.
+  // NPCs without a walk sheet (Gran, Sella, Hettie, Corin, Pip, Tobin, Fern) stay put.
+  npcWalkable(x, y, npc) {
+    const map = this.map;
+    const b = map.bounds;
+    const inBounds = x >= b.x1 + 10 && x <= b.x2 - 10 && y >= b.y1 + 10 && y <= b.y2 - 10;
+    const inExtra = (map.extraWalk || []).some(
+      (r) => x >= r.x1 + 8 && x <= r.x2 - 8 && y >= r.y1 + 8 && y <= r.y2 - 8
+    );
+    if (!inBounds && !inExtra) return false;
+    for (const r of map.blocked) {
+      if (x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) return false;
+    }
+    for (const other of map.npcs) {
+      if (other !== npc && Math.hypot(x - other.x, y - (other.y + 2)) < 30) return false;
+    }
+    if (Math.hypot(x - this.state.x, y - (this.state.y + 2)) < 34) return false;
+    for (const h of map.hotspots) {
+      if (h.kind === 'exit' && Math.hypot(x - h.x, y - h.y) < h.radius + 10) return false;
+    }
+    return true;
+  }
+
+  updateNpcs(dt) {
+    for (const npc of this.map.npcs) {
+      if (!hasWalkSheet(npc.sprite)) continue;
+      let st = this.npcWalk[npc.id];
+      if (!st) {
+        const dir = npc.facing || 'down';
+        st = this.npcWalk[npc.id] = {
+          home: { x: npc.homeX ?? npc.x, y: npc.homeY ?? npc.y },
+          dir,
+          pause: 0.3 + Object.keys(this.npcWalk).length * 0.45,
+          moving: false,
+          dist: 0,
+        };
+      }
+      if (st.pause > 0) {
+        st.pause = Math.max(0, st.pause - dt);
+        st.moving = false;
+        continue;
+      }
+      const v = DIR_VEC[st.dir];
+      const step = NPC_SPEED * dt;
+      const nx = npc.x + v.x * step;
+      const ny = npc.y + v.y * step;
+      const fromHome = Math.hypot(nx - st.home.x, ny - st.home.y);
+      if (fromHome > NPC_PACE || !this.npcWalkable(nx, ny, npc)) {
+        st.dir = OPPOSITE[st.dir];
+        st.pause = 0.9 + Math.random() * 1.2;
+        st.moving = false;
+        st.dist = 0;
+        this.npcFacing[npc.id] = st.dir;
+        continue;
+      }
+      npc.x = nx;
+      npc.y = ny;
+      st.moving = true;
+      st.dist += step;
+      this.npcFacing[npc.id] = st.dir;
+    }
+  }
+
+  nearestWalkable(x, y) {
+    if (this.walkable(x, y)) return { x, y };
+    for (const r of [22, 44, 66, 90, 120]) {
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8;
+        const nx = x + Math.cos(a) * r;
+        const ny = y + Math.sin(a) * r;
+        if (this.walkable(nx, ny)) return { x: nx, y: ny };
+      }
+    }
+    return null;
+  }
+
+  // ---------- Interactables ----------
+
+  interactables() {
+    const map = this.map;
+    const px = this.state.x;
+    const py = this.state.y;
+    const list = [];
+    for (const npc of map.npcs) {
+      const x = npc.x;
+      const y = npc.y + 4;
+      list.push({
+        kind: 'npc',
+        id: npc.id,
+        label: HOTSPOT_HINTS[npc.id] || `Talk to ${npc.name}`,
+        x,
+        y,
+        dist: Math.hypot(px - x, py - y),
+        threshold: INTERACT_DIST,
+        npc,
+      });
+    }
+    for (const hs of map.hotspots) {
+      const label = hs.kind === 'spring' ? 'Draw spring water' : HOTSPOT_HINTS[hs.id] || hs.label;
+      list.push({
+        kind: hs.kind,
+        id: hs.id,
+        label,
+        x: hs.x,
+        y: hs.y,
+        dist: Math.hypot(px - hs.x, py - hs.y),
+        threshold: (hs.radius || 44) + 18,
+        hs,
+      });
+    }
+    return list;
+  }
+
+  targetDist(t) {
+    return Math.hypot(this.state.x - t.x, this.state.y - t.y);
+  }
+
+  nearestInRange(extra = 0) {
+    let best = null;
+    for (const t of this.interactables()) {
+      if (t.dist <= t.threshold + extra && (!best || t.dist < best.dist)) best = t;
+    }
+    return best;
+  }
+
+  setPromptCached(label, handler = null) {
+    if (!label) {
+      if (this.promptKey) {
+        this.promptKey = '';
+        this.ui.setPrompt(null);
+      }
+      return;
+    }
+    if (label === this.promptKey) {
+      this.ui.promptHandler = handler;
+      return;
+    }
+    this.promptKey = label;
+    this.ui.setPrompt(label, handler);
+  }
+
+  // ---------- Input entry points ----------
+
+  onPointer(clientX, clientY) {
+    if (this.busy || this.guard > 0 || this.ui.isDialogueActive() || this.ui.isPanelOpen()) return;
+    if (this.game.transitioning || this.game.mode !== 'field') return;
+    const view = this.game.fieldView;
+    if (!view) return;
+    const wx = (clientX - view.ox) / view.scale;
+    const wy = (clientY - view.oy) / view.scale;
+
+    // 1. Did the player click a person or hotspot?
+    let hit = null;
+    for (const npc of this.map.npcs) {
+      if (Math.abs(wx - npc.x) <= 28 && wy >= npc.y - 50 && wy <= npc.y + 14) {
+        hit = { kind: 'npc', id: npc.id };
+        break;
+      }
+    }
+    if (!hit) {
+      for (const hs of this.map.hotspots) {
+        if (Math.hypot(wx - hs.x, wy - hs.y) <= (hs.radius || 44) + 10) {
+          hit = { kind: hs.kind, id: hs.id };
+          break;
+        }
+      }
+    }
+    if (hit) {
+      const target = this.interactables().find((t) => t.kind === hit.kind && t.id === hit.id);
+      if (target) {
+        if (target.dist <= target.threshold) {
+          this.interactWith(target);
+        } else {
+          // Walk to a point just inside talk range, then interact.
+          const d = Math.max(1, target.dist);
+          const stopAt = Math.max(30, target.threshold - 22);
+          const ux = (this.state.x - target.x) / d;
+          const uy = (this.state.y - target.y) / d;
+          const goal = this.nearestWalkable(target.x + ux * stopAt, target.y + uy * stopAt);
+          if (goal) {
+            this.moveTarget = goal;
+            this.pendingInteract = target;
+            this.stuck = 0;
+          }
+        }
+        return;
+      }
+    }
+
+    // 2. Otherwise walk toward the clicked ground point.
+    const dest = this.nearestWalkable(wx, wy);
+    if (dest) {
+      this.moveTarget = dest;
+      this.pendingInteract = null;
+      this.stuck = 0;
+      this.clickMark = { x: dest.x, y: dest.y, t0: performance.now() };
+    }
+  }
+
+  talk() {
+    if (this.busy || this.guard > 0 || this.ui.isDialogueActive() || this.ui.isPanelOpen()) return;
+    if (this.game.transitioning || this.game.mode !== 'field') return;
+    const target = this.nearestInRange(14);
+    if (target) {
+      this.interactWith(target);
+    } else {
+      this.ui.toast('Walk closer to talk.');
+    }
+  }
+
+  facingToNpc(npc) {
+    const dx = npc.x - this.state.x;
+    const dy = npc.y - this.state.y;
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+    return dy < 0 ? 'up' : 'down';
+  }
+
+  async interactWith(target) {
+    if (this.busy || this.guard > 0 || this.ui.isDialogueActive() || this.ui.isPanelOpen()) return;
+    if (target.kind === 'npc') {
+      this.state.facing = this.facingToNpc(target.npc);
+      this.npcFacing[target.npc.id] = this.facingFromNpc(target.npc);
+      await this.talkToNpc(target.npc);
+    } else if (target.kind === 'spring') {
+      this.state.facing = 'up';
+      await this.useSpring();
+    } else if (target.kind === 'door') {
+      await this.enterDoor(target.hs);
+    } else if (target.kind === 'exit') {
+      await this.goExit(target.hs);
+    }
+    this.ui.updateHud(this.state);
+  }
+
+  facingFromNpc(npc) {
+    const dx = this.state.x - npc.x;
+    const dy = this.state.y - npc.y;
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+    return dy < 0 ? 'up' : 'down';
+  }
+
+  say(speaker, lines, choices = null) {
+    return this.ui.openDialogue({ speaker, lines, choices });
+  }
+
+  async talkToNpc(npc) {
+    const f = this.state.flags;
+    sfx('talk');
+    this.moveTarget = null;
+    this.setPromptCached('');
+
+    if (npc.id === 'gran') {
+      if (!f.opening_done) {
+        await this.say('Gran', TEXT.granOpening);
+      } else if (!f.promise_001_started) {
+        await this.say('Gran', TEXT.granOpening);
+        if (!this.state.items.some((i) => i.id === 'warm-seed-loaf')) {
+          addItem(this.state, 'warm-seed-loaf', 1);
+          sfx('item');
+          this.ui.updateHud(this.state);
+          this.ui.toast('Warm Seed-loaf added to Items.');
+        }
+      } else {
+        await this.say('Gran', TEXT.granIdle);
+      }
+      return;
+    }
+
+    if (npc.id === 'wren') {
+      if (!f.promise_001_started) {
+        const pick = await this.say('Wren', TEXT.wrenOpening, TEXT.wrenChoices);
+        if (pick === null) return;
+        await this.say('Wren', TEXT.wrenAfterChoice);
+        f.promise_001_started = true;
+        removeItem(this.state, 'warm-seed-loaf', 1);
+        sfx('confirm');
+        this.ui.updateHud(this.state);
+        this.ui.toast('Promise #001 added to Journal.');
+      } else if (!f.promise_001_done && promiseReady(this.state)) {
+        await this.say('', TEXT.promiseKept);
+        f.promise_001_done = true;
+        sfx('levelup');
+        this.ui.updateHud(this.state);
+        this.ui.toast('Promise #001 kept.');
+        this.playBloom();
+        this.game.saveNow();
+      } else if (!f.promise_001_done) {
+        await this.say('Wren', TEXT.wrenWaiting);
+      } else {
+        await this.say('Wren', TEXT.wrenIdle);
+      }
+      return;
+    }
+
+    if (npc.id === 'maud') {
+      if (!f.asked_maud) {
+        await this.say('Elder Maud', TEXT.maudOpening);
+        f.asked_maud = true;
+        sfx('confirm');
+        this.ui.updateHud(this.state);
+        this.ui.toast('Journal updated.');
+      } else {
+        await this.say('Elder Maud', TEXT.maudIdle);
+      }
+      return;
+    }
+
+    if (npc.id === 'tobin') {
+      if (f.promise_001_started && !f.got_oven_ash) {
+        await this.say('Tobin', TEXT.tobinOpening);
+        f.got_oven_ash = true;
+        addItem(this.state, 'oven-ash', 1);
+        sfx('item');
+        this.ui.updateHud(this.state);
+        this.ui.toast('Oven Ash added to Items.');
+      } else {
+        await this.say('Tobin', TEXT.tobinIdle);
+      }
+      return;
+    }
+
+    if (npc.id === 'pip') {
+      await this.say('Pip', [TEXT.pip]);
+      return;
+    }
+
+    if (npc.id === 'sella') {
+      await this.say('Sella', [TEXT.sella]);
+      return;
+    }
+
+    await this.say(npc.name, [NPC_PLACEHOLDER_LINES[npc.id] || '[Draft placeholder — dialogue pending.]']);
+  }
+
+  async useSpring() {
+    const f = this.state.flags;
+    if (!f.promise_001_started) {
+      this.ui.toast('Not needed yet.');
+      return;
+    }
+    if (f.got_spring_water) {
+      this.ui.toast('Spring Water is already in your pack.');
+      return;
+    }
+    sfx('talk');
+    await this.say('', TEXT.spring);
+    f.got_spring_water = true;
+    addItem(this.state, 'spring-water', 1);
+    sfx('item');
+    this.ui.updateHud(this.state);
+    this.ui.toast('Spring Water added to Items.');
+  }
+
+  // ---------- Transitions ----------
+
+  // Scripted straight walk for door entry and exit. Keeps the walk frame
+  // advancing (scriptedWalk) while player input is locked.
+  async walkThrough(fromY, toY, facing, duration = 240) {
+    this.state.facing = facing;
+    this.scriptedWalk = true;
+    this.moving = true;
+    const t0 = performance.now();
+    let lastY = this.state.y;
+    while (performance.now() - t0 < duration) {
+      const p = clamp((performance.now() - t0) / duration, 0, 1);
+      this.state.y = fromY + (toY - fromY) * p;
+      this.walkDist += Math.abs(this.state.y - lastY);
+      lastY = this.state.y;
+      await wait(16);
+    }
+    this.state.y = toY;
+    this.scriptedWalk = false;
+    this.moving = false;
+    this.walkDist = 0;
+  }
+
+  async enterDoor(hs) {
+    if (this.busy || !hs.doorArt) return;
+    this.busy = true;
+    this.guard = 1.2;
+    this.moveTarget = null;
+    this.pendingInteract = null;
+    this.setPromptCached('');
+    // Snap to the doorway center, face up, open the door (4 frames).
+    this.state.x = hs.x;
+    this.state.facing = 'up';
+    this.doorAnim = { ...hs.doorArt, t0: performance.now(), mode: 'open', duration: DOOR_FRAME_MS * 4 };
+    sfx('door');
+    await wait(DOOR_FRAME_MS * 4);
+    // Walk straight up through the doorway center, under the door frame.
+    await this.walkThrough(this.state.y, hs.doorArt.y - 8, 'up', 240);
+    this.doorAnim = null;
+    await this.game.changeMap(hs.to, hs.spawn.x, hs.spawn.y, hs.spawn.facing || 'up', { fast: true });
+    this.guard = 0.6;
+  }
+
+  async goExit(hs) {
+    if (this.busy) return;
+    this.busy = true;
+    this.guard = 1.2;
+    this.moveTarget = null;
+    this.pendingInteract = null;
+    this.setPromptCached('');
+    // Snap to the exit center, face down, walk straight down out the doorway.
+    this.state.x = hs.x;
+    sfx('door');
+    await this.walkThrough(this.state.y, hs.y + 46, 'down', 240);
+    await this.game.changeMap(hs.to, hs.toX, hs.toY, hs.toFacing, {
+      fast: true,
+      doorClose: hs.closeDoor || null,
+    });
+    this.guard = 0.6;
+  }
+
+  playDoorClose(pos) {
+    if (!pos) return;
+    this.doorAnim = { ...pos, t0: performance.now(), mode: 'close', duration: DOOR_FRAME_MS * 4 };
+    sfx('door');
+  }
+
+  async startOpening() {
+    if (this.state.flags.opening_done) return;
+    this.busy = true;
+    this.guard = 1;
+    await wait(120);
+    this.setPromptCached('');
+    await this.say('', TEXT.opening);
+    this.state.flags.opening_done = true;
+    if (!this.state.items.some((i) => i.id === 'warm-seed-loaf')) {
+      addItem(this.state, 'warm-seed-loaf', 1);
+    }
+    this.ui.updateHud(this.state);
+    this.busy = false;
+    this.guard = 0.4;
+    sfx('item');
+    this.ui.toast('Warm Seed-loaf added to Items.');
+  }
+
+  playBloom() {
+    const petals = [];
+    const colors = ['#f4a7c3', '#f7d27a', '#9fe0a0', '#fff3d6'];
+    for (let i = 0; i < 46; i++) {
+      petals.push({
+        x: 1020 + (Math.random() - 0.5) * 220,
+        y: 360 + (Math.random() - 0.5) * 110,
+        vx: (Math.random() - 0.5) * 80,
+        vy: -30 - Math.random() * 85,
+        age: 0,
+        life: 1.5 + Math.random() * 1.4,
+        size: 4 + Math.random() * 6,
+        color: colors[i % colors.length],
+        rot: Math.random() * Math.PI,
+      });
+    }
+    this.bloom = { petals, age: 0, life: 2.8 };
+  }
+
+  // ---------- Update ----------
+
+  update(dt) {
+    this.time += dt;
+    const now = performance.now();
+    const input = this.input;
+
+    if (this.guard > 0) this.guard = Math.max(0, this.guard - dt);
+
+    if (this.doorAnim && this.doorAnim.mode === 'close' && now - this.doorAnim.t0 >= this.doorAnim.duration) {
+      this.doorAnim = null;
+    }
+    if (this.bloom) {
+      this.bloom.age += dt;
+      for (const p of this.bloom.petals) {
+        p.age += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 22 * dt;
+        p.vx *= 0.995;
+      }
+      this.bloom.petals = this.bloom.petals.filter((p) => p.age < p.life);
+      if (this.bloom.age > this.bloom.life && !this.bloom.petals.length) this.bloom = null;
+    }
+    if (this.clickMark && now - this.clickMark.t0 > 480) this.clickMark = null;
+
+    // Opening sequence / dialogue: the box owns input.
+    if (this.ui.isDialogueActive()) {
+      this.moving = false;
+      this.moveTarget = null;
+      this.pendingInteract = null;
+      this.setPromptCached('');
+      this.ui.dialogueInput(input);
+      return;
+    }
+    if (this.ui.isPanelOpen()) {
+      this.moving = false;
+      this.setPromptCached('');
+      return;
+    }
+    if (this.busy || this.game.transitioning) {
+      if (!this.scriptedWalk) this.moving = false;
+      this.setPromptCached('');
+      return;
+    }
+
+    const near = this.nearestInRange();
+    if (input.pressed('confirm') && near) {
+      this.interactWith(near);
+      return;
+    }
+
+    const dirs = this.guard > 0 ? [] : input.heldDirections();
+    const prevX = this.state.x;
+    const prevY = this.state.y;
+    this.moving = false;
+    if (dirs.length) {
+      this.moveTarget = null;
+      this.pendingInteract = null;
+      this.clickMark = null;
+      this.state.facing = dirs[dirs.length - 1];
+      let dx = 0;
+      let dy = 0;
+      for (const dir of dirs) {
+        dx += DIR_VEC[dir].x;
+        dy += DIR_VEC[dir].y;
+      }
+      const len = Math.hypot(dx, dy);
+      const bx = this.state.x;
+      const by = this.state.y;
+      if (len > 0) this.movePlayer((dx / len) * SPEED * dt, (dy / len) * SPEED * dt);
+      this.moving = this.state.x !== bx || this.state.y !== by;
+    } else if (this.moveTarget && this.guard <= 0) {
+      const dx = this.moveTarget.x - this.state.x;
+      const dy = this.moveTarget.y - this.state.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 7) {
+        this.moveTarget = null;
+        this.stuck = 0;
+      } else {
+        const step = Math.min(dist, SPEED * dt);
+        const ux = dx / dist;
+        const uy = dy / dist;
+        if (Math.abs(dx) > Math.abs(dy)) this.state.facing = dx < 0 ? 'left' : 'right';
+        else this.state.facing = dy < 0 ? 'up' : 'down';
+        const bx = this.state.x;
+        const by = this.state.y;
+        this.movePlayer(ux * step, uy * step);
+        const moved = Math.hypot(this.state.x - bx, this.state.y - by);
+        this.moving = moved > 0.05;
+        if (this.moving) this.stuck = 0;
+        else {
+          this.stuck += dt;
+          if (this.stuck > 0.14) {
+            this.moveTarget = null;
+            this.pendingInteract = null;
+            this.stuck = 0;
+          }
+        }
+      }
+    } else {
+      this.moveTarget = null;
+    }
+
+    const movedX = this.state.x - prevX;
+    const movedY = this.state.y - prevY;
+    if (this.moving) {
+      this.walkTime += dt;
+      this.walkDist += Math.hypot(movedX, movedY);
+    } else {
+      this.walkTime = 0;
+      this.walkDist = 0;
+    }
+
+    this.updateNpcs(dt);
+
+    // Walk-in door triggers: aligned feet reach the threshold, moving into it.
+    if (!this.busy && this.guard <= 0) {
+      for (const hs of this.map.hotspots) {
+        if (Math.abs(this.state.x - hs.x) > DOOR_ALIGN) continue;
+        if (hs.kind === 'door' && hs.doorArt && this.state.y <= hs.y + 8 && (movedY < 0 || this.input.held('up'))) {
+          this.enterDoor(hs);
+          return;
+        }
+        if (hs.kind === 'exit' && hs.closeDoor && this.state.y >= hs.y - 12 && (movedY > 0 || this.input.held('down'))) {
+          this.goExit(hs);
+          return;
+        }
+      }
+    }
+
+    // Clicked a person/hotspot from far away: finish the walk and talk.
+    if (this.pendingInteract && !this.busy && this.guard <= 0) {
+      const t = this.refreshTarget(this.pendingInteract);
+      if (!t) {
+        this.pendingInteract = null;
+        this.moveTarget = null;
+      } else if (t.dist <= t.threshold - 4) {
+        this.pendingInteract = null;
+        this.moveTarget = null;
+        this.interactWith(t);
+        return;
+      } else if (!this.moveTarget) {
+        // keep walking toward the target if the first goal was blocked
+        const d = Math.max(1, t.dist);
+        const stopAt = Math.max(30, t.threshold - 22);
+        const goal = this.nearestWalkable(t.x + ((this.state.x - t.x) / d) * stopAt, t.y + ((this.state.y - t.y) / d) * stopAt);
+        if (goal && Math.hypot(goal.x - this.state.x, goal.y - this.state.y) > 8) {
+          this.moveTarget = goal;
+          this.stuck = 0;
+        } else {
+          this.pendingInteract = null;
+        }
+      }
+    }
+
+    // Automatic gate and path exits.
+    if (!this.busy && this.guard <= 0) {
+      for (const hs of this.map.hotspots) {
+        const r = hs.autoExit;
+        if (!r) continue;
+        if (this.state.x >= r.x1 && this.state.x <= r.x2 && this.state.y >= r.y1 && this.state.y <= r.y2) {
+          this.goExit(hs);
+          return;
+        }
+      }
+    }
+
+    // First Hollow Husk encounter on the outskirts forest path.
+    const enc = this.map.encounter;
+    if (enc && !this.state.flags.husk_first_battle_done && !this.busy && this.guard <= 0) {
+      if (Math.hypot(this.state.x - enc.x, this.state.y - enc.y) <= enc.radius) {
+        this.moveTarget = null;
+        this.pendingInteract = null;
+        this.setPromptCached('');
+        sfx('hit');
+        this.game.startBattle();
+        return;
+      }
+    }
+
+    // Prompt for the nearest thing in reach.
+    const t = this.nearestInRange();
+    if (t && !this.pendingInteract) {
+      this.setPromptCached(t.label, () => this.interactWith(t));
+    } else {
+      this.setPromptCached('');
+    }
+  }
+
+  refreshTarget(old) {
+    return this.interactables().find((t) => t.kind === old.kind && t.id === old.id) || null;
+  }
+
+  // ---------- Render ----------
+
+  render(ctx, view) {
+    const map = this.map;
+    const s = view.scale;
+    const now = performance.now();
+    const W = view.w;
+    const H = view.h;
+
+    ctx.fillStyle = '#10141a';
+    ctx.fillRect(0, 0, W, H);
+
+    // Painted map, drawn in "cover" mode with camera offset.
+    const bg = images[map.image];
+    if (bg) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(bg, view.ox, view.oy, WORLD_W * s, WORLD_H * s);
+    }
+
+    // Soft screen-space shade so DOM HUD stays readable on bright corners.
+    ctx.imageSmoothingEnabled = false;
+
+    // Animated fires and lanterns from Navi's fx sheet.
+    const fx = images.fx;
+    if (fx) {
+      for (const f of map.fires) {
+        const frame = FX_SEQ[Math.floor((now / f.period + (f.offset || 0)) % FX_SEQ.length)];
+        const size = f.size * s;
+        drawCell(ctx, fx, frame, 1, 32, 32, view.ox + f.x * s - size / 2, view.oy + f.y * s - size / 2, size, size);
+      }
+      for (const l of map.lanterns) {
+        const frame = FX_SEQ[Math.floor(((now + l.offset) / 160) % FX_SEQ.length)];
+        const size = l.size * s;
+        drawCell(ctx, fx, frame, 2, 32, 32, view.ox + l.x * s - size / 2, view.oy + l.y * s - size / 2, size, size);
+      }
+    }
+
+    // Interiors are painted at a larger scale, so characters stand bigger there.
+    const interior = map.kind === 'interior';
+    const npcSize = interior ? 70 : NPC_SIZE;
+    const npcShadow = npcSize / NPC_SIZE;
+
+    // Y-sorted characters.
+    const things = [];
+    for (const npc of map.npcs) {
+      things.push({
+        y: npc.y,
+        draw: () => {
+          const x = view.ox + npc.x * s;
+          const y = view.oy + npc.y * s;
+          ctx.fillStyle = 'rgba(10, 10, 16, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(x, y + 1 * s, 15 * s * npcShadow, 5 * s * npcShadow, 0, 0, Math.PI * 2);
+          ctx.fill();
+          const facing = this.npcFacing[npc.id] || npc.facing || 'down';
+          const walk = this.npcWalk[npc.id];
+          const frame = walk && walk.moving ? Math.floor(walk.dist / NPC_STRIDE) % 6 : 0;
+          drawNpc(ctx, npc.sprite, facing, x, y, npcSize * s, frame);
+        },
+      });
+    }
+    things.push({
+      y: this.state.y,
+      draw: () => this.drawHero(ctx, view, now),
+    });
+    things.sort((a, b) => a.y - b.y);
+    for (const thing of things) thing.draw();
+
+    // Door open/close animation overlay.
+    if (this.doorAnim && fx) {
+      const prog = clamp((now - this.doorAnim.t0) / this.doorAnim.duration, 0, 1);
+      const step = Math.min(3, Math.floor(prog * 4));
+      const col = this.doorAnim.mode === 'close' ? 3 - step : step;
+      const size = 62 * s;
+      drawCell(ctx, fx, col, 0, 32, 32, view.ox + this.doorAnim.x * s - size / 2, view.oy + this.doorAnim.y * s - size / 2, size, size);
+    }
+
+    // Promise-kept bloom over Wren's garden and the promise-tree.
+    if (this.bloom) this.drawBloom(ctx, view);
+
+    // Tap-to-move ring.
+    if (this.clickMark) {
+      const age = (now - this.clickMark.t0) / 480;
+      const r = (8 + age * 20) * s;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - age);
+      ctx.strokeStyle = '#F5D27A';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(view.ox + this.clickMark.x * s, view.oy + this.clickMark.y * s, r, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  drawHero(ctx, view, now) {
+    const s = view.scale;
+    const state = this.state;
+    const x = view.ox + state.x * s;
+    const y = view.oy + state.y * s;
+    const sheet = state.hood === 'up' ? images.heroUp : images.heroDown;
+    const row = FACE_ROW[state.facing] ?? 0;
+    const col = this.moving ? Math.floor(this.walkDist / HERO_STRIDE) % 6 : 0;
+    const scaleUp = this.map.kind === 'interior' ? 1.56 : 1;
+    const size = HERO_SIZE * scaleUp * s;
+    const bob = this.moving ? 0 : Math.sin(now / 520) * 0.6 * s;
+
+    // ground shadow
+    ctx.fillStyle = 'rgba(10, 10, 16, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1 * s, 16 * s * scaleUp, 5.5 * s * scaleUp, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.imageSmoothingEnabled = false;
+    drawCell(ctx, sheet, col, row, 32, 32, x - size / 2, y - size * 0.94 + bob, size, size);
+  }
+
+  drawBloom(ctx, view) {
+    const s = view.scale;
+    const gx = view.ox + 1020 * s;
+    const gy = view.oy + 358 * s;
+    const fade = clamp(1 - this.bloom.age / this.bloom.life, 0, 1);
+    const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, 230 * s);
+    grad.addColorStop(0, `rgba(255, 236, 170, ${0.5 * fade})`);
+    grad.addColorStop(0.55, `rgba(244, 167, 195, ${0.22 * fade})`);
+    grad.addColorStop(1, 'rgba(244, 167, 195, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(gx - 240 * s, gy - 240 * s, 480 * s, 480 * s);
+    for (const p of this.bloom.petals) {
+      const a = clamp(1 - p.age / p.life, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(view.ox + p.x * s, view.oy + p.y * s);
+      ctx.rotate(p.rot + p.age * 2);
+      ctx.fillStyle = p.color;
+      const sz = p.size * s;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sz, sz * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+export { HERO_SIZE, NPC_SIZE };

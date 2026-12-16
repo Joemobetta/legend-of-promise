@@ -31,7 +31,8 @@ export function siteFooter(): string {
     <footer class="site-footer">
       <p class="footer-mark">Legend of Promise <span aria-hidden="true">·</span> A StorySeed title</p>
       <nav class="footer-nav" aria-label="Site links">
-        <a href="/read">Play</a>
+        <a href="/play">Play</a>
+        <a href="/hero">Hero animator</a>
         <a href="/account">Player account</a>
         <a href="/admin">Admin</a>
       </nav>

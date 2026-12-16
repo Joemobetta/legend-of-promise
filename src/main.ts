@@ -11,7 +11,9 @@ import { ADMIN_STORAGE_KEY } from './platform/admin';
 import { renderAdminScreen } from './platform/adminScreen';
 import { PLAYER_STORAGE_KEYS } from './platform/playerAccounts';
 import { renderAccountScreen } from './screens/account';
+import { renderHeroScreen } from './screens/hero';
 import { renderHome } from './screens/home';
+import { renderPlayScreen } from './screens/play';
 import { renderReader } from './screens/reader';
 import { siteFooter, topBar } from './ui/chrome';
 import type { ScreenContext } from './ui/context';
@@ -49,7 +51,11 @@ function renderNotFound(container: HTMLElement): void {
   `;
 }
 
+let disposeScreen: (() => void) | null = null;
+
 function render(): void {
+  disposeScreen?.();
+  disposeScreen = null;
   const path = normalizedPath();
   let title = 'Legend of Promise';
 
@@ -64,6 +70,14 @@ function render(): void {
     case '/account':
       renderAccountScreen(root, ctx);
       title = 'Player account · Legend of Promise';
+      break;
+    case '/play':
+      disposeScreen = renderPlayScreen(root, ctx);
+      title = 'Play · Legend of Promise';
+      break;
+    case '/hero':
+      disposeScreen = renderHeroScreen(root, ctx);
+      title = 'Hero animator · Legend of Promise';
       break;
     case '/admin':
       if (getAdminSession()) {
