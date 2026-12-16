@@ -15,6 +15,8 @@ const NPC_SHEETS = {
   hunter: { src: '/assets/play/npcs/enc-hunter.png' },
   herbalist: { src: '/assets/play/npcs/enc-herbalist.png' },
   scout: { src: '/assets/play/npcs/enc-scout.png' },
+  tatl: { src: '/assets/play/npcs/tatl.png' },
+  tael: { src: '/assets/play/npcs/tael.png' },
   wren: { src: '/assets/play/npcs/wren-walk.png', walk: true },
   maud: { src: '/assets/play/npcs/maud-walk.png', walk: true },
   sella: { src: '/assets/play/npcs/sella.png' },

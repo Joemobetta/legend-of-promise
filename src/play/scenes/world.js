@@ -72,6 +72,40 @@ export class WorldScene {
     return MAPS[this.state.map] || MAPS.encampment;
   }
 
+  // World maps (10x10 Navi tiles) use the painted map pixels for terrain:
+  // water, blood water and lava are blocked; land is walkable.
+  terrainData() {
+    const map = this.map;
+    if (!map.imageWalk) return null;
+    if (this._terrain && this._terrain.map === map.id) return this._terrain;
+    const img = images[map.image];
+    if (!img) return null;
+    const N = 240;
+    const c = document.createElement('canvas');
+    c.width = N;
+    c.height = N;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N).data;
+    const blocked = new Uint8Array(N * N);
+    for (let i = 0; i < N * N; i++) {
+      const r = d[i * 4];
+      const gg = d[i * 4 + 1];
+      const b = d[i * 4 + 2];
+      let hit = false;
+      if (map.dark) {
+        if (r > 78 && r > gg * 1.55 && r > b * 1.55) hit = true; // blood water
+        if (r > 200 && gg > 90 && gg < 185 && b < 95) hit = true; // lava
+      } else {
+        if (b > 105 && b > r + 22 && b > gg + 4) hit = true; // water
+        if (r > 205 && gg < 145 && b < 85) hit = true; // lava
+      }
+      blocked[i] = hit ? 1 : 0;
+    }
+    this._terrain = { map: map.id, n: N, blocked };
+    return this._terrain;
+  }
+
   enter() {
     this.moveTarget = null;
     this.path = [];
@@ -132,6 +166,17 @@ export class WorldScene {
         if (x > hs.x - 160 && x < hs.x + 160 && y > hs.y - 4) return false;
       }
     }
+    if (map.imageWalk) {
+      const mw = map.worldW || WORLD_W;
+      const mh = map.worldH || WORLD_H;
+      if (x < 14 || y < 14 || x > mw - 14 || y > mh - 14) return false;
+      const t = this.terrainData();
+      if (t) {
+        const tx = Math.min(t.n - 1, Math.max(0, Math.floor((x / mw) * t.n)));
+        const ty = Math.min(t.n - 1, Math.max(0, Math.floor((y / mh) * t.n)));
+        if (t.blocked[ty * t.n + tx]) return false;
+      }
+    }
     return true;
   }
 
@@ -174,6 +219,7 @@ export class WorldScene {
 
   updateNpcs(dt) {
     for (const npc of this.map.npcs) {
+      if (npc.fairy) continue;
       if (!hasWalkSheet(npc.sprite)) continue;
       let st = this.npcWalk[npc.id];
       if (!st) {
@@ -228,8 +274,8 @@ export class WorldScene {
   // A* over a 24px grid of walkable ground, so tap-to-move walks around walls.
   findPath(sx, sy, tx, ty) {
     const CELL = 24;
-    const cols = Math.ceil(WORLD_W / CELL);
-    const rows = Math.ceil(WORLD_H / CELL);
+    const cols = Math.ceil((this.map.worldW || WORLD_W) / CELL);
+    const rows = Math.ceil((this.map.worldH || WORLD_H) / CELL);
     const center = (c) => c * CELL + CELL / 2;
     const cellOk = (cx, cy) => {
       const x = center(cx);
@@ -358,6 +404,7 @@ export class WorldScene {
       });
     }
     for (const hs of map.hotspots) {
+      if (hs.requiresFlag && !this.state.flags[hs.requiresFlag]) continue;
       const label = hs.kind === 'spring' ? 'Draw spring water' : HOTSPOT_HINTS[hs.id] || hs.label;
       list.push({
         kind: hs.kind,
@@ -421,6 +468,7 @@ export class WorldScene {
     }
     if (!hit) {
       for (const hs of this.map.hotspots) {
+        if (hs.requiresFlag && !this.state.flags[hs.requiresFlag]) continue;
         if (Math.hypot(wx - hs.x, wy - hs.y) <= (hs.radius || 44) + 10) {
           hit = { kind: hs.kind, id: hs.id };
           break;
@@ -486,6 +534,8 @@ export class WorldScene {
       await this.enterDoor(target.hs);
     } else if (target.kind === 'exit') {
       await this.goExit(target.hs);
+    } else if (target.kind === 'portal') {
+      await this.usePortal(target.hs);
     }
     this.ui.updateHud(this.state);
   }
@@ -668,6 +718,49 @@ export class WorldScene {
       doorClose: hs.closeDoor || null,
     });
     this.guard = 0.6;
+  }
+
+  async usePortal(hs) {
+    if (this.busy) return;
+    this.busy = true;
+    this.guard = 1.2;
+    this.moveTarget = null;
+    this.pendingInteract = null;
+    this.setPromptCached('');
+    sfx('confirm');
+    await this.game.changeMap(hs.to, hs.toX, hs.toY, hs.toFacing, { fast: true });
+    this.guard = 0.7;
+    this.ui.toast(hs.to === 'world-dark' ? 'You step into the dark world.' : 'You return to the light world.');
+  }
+
+  async startMageEvent() {
+    if (this.busy || this.state.flags.mage_defeated) return;
+    this.busy = true;
+    this.guard = 2.5;
+    this.moveTarget = null;
+    this.path = [];
+    this.pendingInteract = null;
+    this.setPromptCached('');
+    this.state.facing = 'up';
+    sfx('hit');
+    await this.say('Mage', [
+      'You are not supposed to be here.',
+      'This forest was never yours to protect.',
+    ]);
+    await this.say('', [
+      'The mage raises a hand. Light gathers, breaks, and the mage falls.',
+      'A glowing gem slips from their hand and cracks the ground.',
+      'Dark light tears open. A portal stands where the mage fell.',
+    ]);
+    this.state.flags.mage_defeated = true;
+    this.state.flags.portal_open = true;
+    this.mageFlash = performance.now();
+    sfx('confirm');
+    this.ui.updateHud(this.state);
+    this.ui.toast('The dark portal is open.');
+    this.game.saveNow();
+    this.busy = false;
+    this.guard = 0.8;
   }
 
   playDoorClose(pos) {
@@ -899,6 +992,15 @@ export class WorldScene {
       }
     }
 
+    // First approach to the mage clearing opens the portal (draft cutscene).
+    const ms = this.map.mageSpot;
+    if (ms && !this.state.flags.mage_defeated && !this.busy && this.guard <= 0) {
+      if (Math.hypot(this.state.x - ms.x, this.state.y - ms.y) <= ms.radius) {
+        this.startMageEvent();
+        return;
+      }
+    }
+
     // Prompt for the nearest thing in reach.
     const t = this.nearestInRange();
     if (t && !this.pendingInteract) {
@@ -926,13 +1028,40 @@ export class WorldScene {
 
     // Painted map, drawn in "cover" mode with camera offset.
     const bg = images[map.image];
+    const mw = map.worldW || WORLD_W;
+    const mh = map.worldH || WORLD_H;
     if (bg) {
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(bg, view.ox, view.oy, WORLD_W * s, WORLD_H * s);
+      ctx.drawImage(bg, view.ox, view.oy, mw * s, mh * s);
     }
 
     // Soft screen-space shade so DOM HUD stays readable on bright corners.
     ctx.imageSmoothingEnabled = false;
+
+    // World map grid (10x10 tiles).
+    if (map.grid) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 10; i++) {
+        const gx = Math.round(view.ox + (mw / 10) * i * s) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(gx, view.oy);
+        ctx.lineTo(gx, view.oy + mh * s);
+        ctx.stroke();
+        const gy = Math.round(view.oy + (mh / 10) * i * s) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(view.ox, gy);
+        ctx.lineTo(view.ox + mw * s, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Dark portal (after the mage event in the light world; always on in the dark world).
+    if (map.portal && (map.id === 'world-dark' || this.state.flags.portal_open)) {
+      this.drawPortal(ctx, view, now, map.portal);
+    }
 
     // Moving glints on the encampment stream.
     if (map.streamGlints) {
@@ -963,12 +1092,16 @@ export class WorldScene {
 
     // Interiors are painted at a larger scale, so characters stand bigger there.
     const interior = map.kind === 'interior';
-    const npcSize = interior ? 70 : map.id === 'encampment' ? 54 : NPC_SIZE;
+    const npcSize = interior ? 56 : map.id === 'encampment' ? 54 : NPC_SIZE;
     const npcShadow = npcSize / NPC_SIZE;
 
     // Y-sorted characters.
     const things = [];
     for (const npc of map.npcs) {
+      if (npc.fairy) {
+        things.push({ y: npc.y, draw: () => this.drawFairy(ctx, view, now, npc) });
+        continue;
+      }
       things.push({
         y: npc.y,
         draw: () => {
@@ -1027,7 +1160,7 @@ export class WorldScene {
     const sheet = state.hood === 'up' ? images.heroUp : images.heroDown;
     const row = FACE_ROW[state.facing] ?? 0;
     const col = this.moving ? Math.floor(this.walkDist / HERO_STRIDE) % 6 : 0;
-    const scaleUp = (this.map.kind === 'interior' ? 1.56 : 1) * (this.map.id === 'encampment' ? 1.2 : 1);
+    const scaleUp = this.map.kind === 'interior' ? 1.25 : this.map.id === 'encampment' ? 1.2 : this.map.id.startsWith('world-') ? 1.15 : 1;
     const size = HERO_SIZE * scaleUp * s;
     const bob = this.moving ? 0 : Math.sin(now / 520) * 0.6 * s;
 
@@ -1039,6 +1172,76 @@ export class WorldScene {
 
     ctx.imageSmoothingEnabled = false;
     drawCell(ctx, sheet, col, row, 32, 32, x - size / 2, y - size * 0.94 + bob, size, size);
+  }
+
+  drawPortal(ctx, view, now, p) {
+    const s = view.scale;
+    const x = view.ox + p.x * s;
+    const y = view.oy + p.y * s;
+    const t = now / 1000;
+    const pulse = 1 + Math.sin(t * 3) * 0.06;
+    const R = 46 * s * pulse;
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, R * 2.1);
+    if (p.dark) {
+      glow.addColorStop(0, 'rgba(255, 120, 110, 0.85)');
+      glow.addColorStop(0.45, 'rgba(150, 30, 60, 0.55)');
+      glow.addColorStop(1, 'rgba(40, 0, 20, 0)');
+    } else {
+      glow.addColorStop(0, 'rgba(230, 200, 255, 0.9)');
+      glow.addColorStop(0.4, 'rgba(120, 70, 220, 0.6)');
+      glow.addColorStop(1, 'rgba(20, 0, 50, 0)');
+    }
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(x, y, R * 2.1, R * 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      const a = t * (p.dark ? -1.6 : 1.4) + (i * Math.PI) / 2;
+      ctx.strokeStyle = p.dark ? `rgba(255, 150, 130, ${0.55 - i * 0.08})` : `rgba(210, 170, 255, ${0.65 - i * 0.08})`;
+      ctx.lineWidth = Math.max(1.5, 3 * s);
+      ctx.beginPath();
+      ctx.ellipse(x + Math.cos(a) * R * 0.35, y + Math.sin(a) * R * 0.25, R * (0.9 + i * 0.16), R * (0.55 + i * 0.1), a * 0.6, 0, Math.PI * 1.5);
+      ctx.stroke();
+    }
+    ctx.fillStyle = p.dark ? 'rgba(20, 0, 8, 0.85)' : 'rgba(18, 4, 38, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, R * 0.62, R * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 8; i++) {
+      const a = t * (p.dark ? 2.2 : 1.9) + i * 0.8;
+      const rr = R * (0.35 + ((i * 0.37 + t * 0.4) % 1) * 0.85);
+      ctx.fillStyle = p.dark ? 'rgba(255, 190, 160, 0.9)' : 'rgba(235, 210, 255, 0.95)';
+      ctx.fillRect(x + Math.cos(a) * rr - 1.5 * s, y + Math.sin(a) * rr * 0.7 - 1.5 * s, 3 * s, 3 * s);
+    }
+    ctx.restore();
+  }
+
+  drawFairy(ctx, view, now, npc) {
+    const s = view.scale;
+    const x = view.ox + npc.x * s;
+    const y = view.oy + npc.y * s;
+    const t = now / 1000;
+    const bob = Math.sin(t * 2.6 + (npc.id === 'tatl' ? 0 : 1.4)) * 5 - 34;
+    const size = 30 * s;
+    const col = npc.id === 'tael' ? '190, 130, 255' : '255, 228, 120';
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y + bob * s, 1, x, y + bob * s, 34 * s);
+    glow.addColorStop(0, `rgba(${col}, 0.55)`);
+    glow.addColorStop(1, `rgba(${col}, 0)`);
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y + bob * s, 34 * s, 0, Math.PI * 2);
+    ctx.fill();
+    const facing = this.npcFacing[npc.id] || npc.facing || 'down';
+    drawNpc(ctx, npc.sprite, facing, x, y + bob * s, size, 0);
+    for (let i = 0; i < 5; i++) {
+      const a = t * 1.7 + i * 1.25;
+      const rr = (10 + ((t * 14 + i * 9) % 22)) * s;
+      ctx.fillStyle = `rgba(${col}, ${0.25 + 0.35 * ((i + 1) / 5)})`;
+      ctx.fillRect(x + Math.cos(a) * rr, y + bob * s + Math.sin(a) * rr * 0.7, 2.2 * s, 2.2 * s);
+    }
+    ctx.restore();
   }
 
   drawBloom(ctx, view) {

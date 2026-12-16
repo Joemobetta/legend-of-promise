@@ -11,12 +11,9 @@ export const SETTINGS_KEY = 'legend-of-promise.settings.v1';
 export const ART = {
   title: '/assets/play/title.webp',
   encampment: '/assets/play/encampment.webp',
-  elderTent: '/assets/play/elder-tent.png',
-  fallowmere: '/assets/play/fallowmere.webp',
-  outskirts: '/assets/play/outskirts.webp',
-  blacksmith: '/assets/play/blacksmith.webp',
-  inn: '/assets/play/inn.webp',
-  stable: '/assets/play/stable.webp',
+  elderTent: '/assets/play/elder-tent.webp',
+  worldLight: '/assets/play/world-light.webp',
+  worldDark: '/assets/play/world-dark.webp',
   heroDown: '/assets/play/hero-walk-legs.png',
   heroUp: '/assets/play/hero-up.png',
   companion: '/assets/play/companion.png',
@@ -40,7 +37,7 @@ export const TEXT = {
   loadEmpty: 'No saved journey yet.',
   opening: [
     'The forest camp wakes under the promise-tree — quietly, and together.',
-    'Beyond the stream, something in the woods has started to stir.',
+    'North, past the deep forest, something hums in the air.',
   ],
   granOpening: [
     'There you are. Smell that? Seed-loaf, still warm.',
@@ -73,8 +70,8 @@ export const TEXT = {
   pip: ["I pinned every festival notice myself. Twice. One blew away. It's fine."],
   spring: ['Cold spring water, clear as glass. You fill a flask for Wren.'],
   promiseKept: ['Promise #001 kept.'],
-  objectiveLoaf: 'Meet the Elder of the forest camp.',
-  objectiveLoafHint: 'The Elder waits by the big tent north of the promise-tree.',
+  objectiveLoaf: 'Find the mage clearing north of the camp.',
+  objectiveLoafHint: 'Leave camp by the south path or the deep forest, then walk north through the forest.',
   promiseTitle: "Promise #001 — Help Wren's garden bloom before the festival.",
   promiseSub: 'Spring water, oven ash, and an answer from Elder Maud.',
   promiseKeptTitle: 'Promise #001 — Kept.',
@@ -189,6 +186,8 @@ export function createState() {
       asked_maud: false,
       husk_first_battle_done: false,
       promise_001_done: false,
+      mage_defeated: false,
+      portal_open: false,
     },
   };
 }
@@ -243,9 +242,18 @@ export function objectiveFor(state) {
   const f = state.flags;
   if (!f.opening_done) {
     return {
-      eyebrow: 'FALLOWMERE',
-      title: 'A quiet morning in the village.',
+      eyebrow: 'FOREST CAMP',
+      title: 'A quiet morning in the camp.',
       sub: '',
+      done: false,
+      checklist: [],
+    };
+  }
+  if (f.portal_open) {
+    return {
+      eyebrow: 'DARK PORTAL',
+      title: 'The portal is open.',
+      sub: 'Walk through the portal in the mage clearing to cross into the dark world.',
       done: false,
       checklist: [],
     };
@@ -286,14 +294,8 @@ export function journalFor(state) {
   const list = [];
   if (f.promise_001_done) {
     list.push({ id: 'p1', title: 'Promise #001', text: "Help Wren's garden bloom before the festival.", status: 'Kept' });
-  } else if (f.promise_001_started) {
-    list.push({
-      id: 'p1',
-      title: 'Promise #001',
-      text: "Help Wren's garden bloom before the festival.",
-      status: 'Active',
-      checklist: objectiveFor(state).checklist,
-    });
+  } else if (f.portal_open) {
+    list.push({ id: 'p1', title: 'Dark portal', text: 'The mage clearing portal is open. Cross to the dark world.', status: 'Active' });
   } else if (f.opening_done) {
     list.push({ id: 'p1', title: 'Current task', text: TEXT.objectiveLoaf, status: 'Active' });
   } else {
@@ -374,6 +376,8 @@ const MAP_ENCAMPMENT = {
     { id: 'hunter', name: 'Hunter', x: 1435, y: 635, facing: 'down', sprite: 'hunter' },
     { id: 'herbalist', name: 'Herbalist', x: 430, y: 980, facing: 'right', sprite: 'herbalist' },
     { id: 'scout', name: 'Scout', x: 1540, y: 845, facing: 'left', sprite: 'scout' },
+    { id: 'tatl', name: 'Tatl', x: 1090, y: 690, facing: 'down', sprite: 'tatl', fairy: true },
+    { id: 'tael', name: 'Tael', x: 830, y: 690, facing: 'down', sprite: 'tael', fairy: true },
   ],
   hotspots: [
     {
@@ -391,13 +395,13 @@ const MAP_ENCAMPMENT = {
     {
       id: 'south-path',
       kind: 'exit',
-      label: 'To the old forest road',
+      label: 'To the light world',
       x: 950,
       y: 1250,
       radius: 56,
-      to: 'outskirts',
-      toX: 965,
-      toY: 178,
+      to: 'world-light',
+      toX: 860,
+      toY: 1470,
       toFacing: 'down',
       autoExit: { x1: 880, y1: 1230, x2: 1020, y2: 1280 },
     },
@@ -408,10 +412,10 @@ const MAP_ENCAMPMENT = {
       x: 1850,
       y: 795,
       radius: 50,
-      to: 'outskirts',
-      toX: 1220,
-      toY: 406,
-      toFacing: 'down',
+      to: 'world-light',
+      toX: 1010,
+      toY: 1360,
+      toFacing: 'right',
       autoExit: { x1: 1868, y1: 750, x2: 1920, y2: 850 },
     },
   ],
@@ -442,348 +446,133 @@ const MAP_ELDER_TENT = {
   name: 'Elder Tent',
   image: 'elderTent',
   kind: 'interior',
-  spawn: { x: 960, y: 1010, facing: 'up' },
-  bounds: { x1: 250, y1: 535, x2: 1670, y2: 1130 },
-  extraWalk: [],
+  worldW: 448,
+  worldH: 384,
+  spawn: { x: 224, y: 322, facing: 'up' },
+  bounds: { x1: 46, y1: 82, x2: 404, y2: 376 },
+  extraWalk: [{ x1: 180, y1: 288, x2: 268, y2: 384 }],
   blocked: [
-    { x: 180, y: 600, w: 395, h: 360 }, // bed and chest
-    { x: 1375, y: 600, w: 390, h: 390 }, // map table and scrolls
+    { x: 62, y: 88, w: 128, h: 104 }, // bed
+    { x: 46, y: 186, w: 62, h: 74 }, // barrel and stool
+    { x: 168, y: 176, w: 128, h: 76 }, // low table and rug center
+    { x: 280, y: 96, w: 116, h: 62 }, // shelves
+    { x: 300, y: 190, w: 104, h: 66 }, // brazier
+    { x: 60, y: 300, w: 96, h: 62 }, // crates bottom-left
+    { x: 300, y: 302, w: 96, h: 64 }, // crates bottom-right
+    { x: 196, y: 58, w: 56, h: 64 }, // center post
   ],
-  npcs: [],
+  npcs: [{ id: 'elder', name: 'Elder', x: 224, y: 158, facing: 'down', sprite: 'elder' }],
   hotspots: [
     {
       id: 'exit-elder-tent',
       kind: 'exit',
       label: 'Leave the elder tent',
-      x: 960,
-      y: 1080,
-      radius: 58,
+      x: 224,
+      y: 356,
+      radius: 48,
       to: 'encampment',
       toX: 975,
       toY: 360,
       toFacing: 'down',
       closeDoor: { x: 975, y: 282 },
-      useDoor: 'elder-tent-door',
+      autoExit: { x1: 182, y1: 348, x2: 266, y2: 384 },
     },
   ],
   fires: [],
   lanterns: [
-    { x: 490, y: 470, size: 34, offset: 0 },
-    { x: 1440, y: 470, size: 34, offset: 70 },
+    { x: 116, y: 118, size: 22, offset: 0 },
+    { x: 356, y: 120, size: 22, offset: 70 },
   ],
 };
 
-const MAP_FALLOWMERE = {
-  id: 'fallowmere',
-  name: 'Fallowmere',
-  image: 'fallowmere',
-  spawn: { x: 860, y: 600, facing: 'left' },
-  bounds: { x1: 150, y1: 150, x2: 1890, y2: 1130 },
-  extraWalk: [{ x1: 885, y1: 1070, x2: 995, y2: 1280 }],
-  blocked: [
-    { x: 780, y: 0, w: 1140, h: 350 }, // shrine hill, promise-tree, pond and top-right woods
-    { x: 100, y: 140, w: 140, h: 200 }, // upper-left house
-    { x: 485, y: 220, w: 225, h: 160 }, // top-left farmhouse and crops
-    { x: 330, y: 295, w: 165, h: 140 }, // house C
-    { x: 95, y: 425, w: 130, h: 170 }, // far-left house
-    { x: 340, y: 495, w: 235, h: 245 }, // bakehouse and oven
-    { x: 548, y: 385, w: 207, h: 227 }, // upper fields
-    { x: 620, y: 655, w: 325, h: 310 }, // lower-left fields
-    { x: 985, y: 655, w: 345, h: 310 }, // lower-right fields
-    { x: 900, y: 450, w: 90, h: 100 }, // well
-    { x: 1225, y: 280, w: 280, h: 160 }, // big right house
-    { x: 1130, y: 330, w: 80, h: 165 }, // merchant table
-    { x: 1365, y: 370, w: 175, h: 200 }, // watermill
-    { x: 1340, y: 560, w: 200, h: 305 }, // upper river bank
-    { x: 1340, y: 910, w: 200, h: 190 }, // lower river bank
-    { x: 150, y: 775, w: 300, h: 360 }, // pink orchard
-    { x: 120, y: 1035, w: 210, h: 225 }, // graveyard
-    { x: 605, y: 990, w: 315, h: 75 }, // market stalls (left)
-    { x: 975, y: 990, w: 310, h: 75 }, // market stalls (right)
-    { x: 565, y: 1140, w: 320, h: 90 }, // south wall (left)
-    { x: 995, y: 1140, w: 340, h: 90 }, // south wall (right)
-    { x: 1650, y: 285, w: 190, h: 150 }, // right-top house
-    { x: 1630, y: 525, w: 195, h: 175 }, // right-mid house
-    { x: 1710, y: 780, w: 180, h: 170 }, // right-lower house
-    { x: 1550, y: 835, w: 165, h: 150 }, // right garden plot
-    { x: 1550, y: 985, w: 185, h: 145 }, // right orchard
-  ],
-  npcs: [
-    { id: 'gran', name: 'Gran', x: 800, y: 590, facing: 'right', sprite: 'gran' },
-    { id: 'wren', name: 'Wren', x: 1080, y: 378, facing: 'up', sprite: 'wren' },
-    { id: 'maud', name: 'Elder Maud', x: 955, y: 408, facing: 'down', sprite: 'maud' },
-    { id: 'tobin', name: 'Tobin', x: 600, y: 700, facing: 'left', sprite: 'tobin' },
-    { id: 'pip', name: 'Pip', x: 947, y: 1010, facing: 'down', sprite: 'pip' },
-  ],
-  hotspots: [
-    { id: 'spring', kind: 'spring', label: 'Spring', x: 1015, y: 365, radius: 48 },
-    {
-      id: 'south-gate',
-      kind: 'exit',
-      label: 'To the outskirts',
-      x: 940,
-      y: 1160,
-      radius: 62,
-      to: 'outskirts',
-      toX: 965,
-      toY: 178,
-      toFacing: 'down',
-      autoExit: { x1: 885, y1: 1163, x2: 995, y2: 1280 },
-    },
-  ],
-  fires: [{ x: 510, y: 605, size: 84, period: 140 }],
-  lanterns: [
-    { x: 840, y: 392, size: 30, offset: 0 },
-    { x: 1066, y: 392, size: 30, offset: 70 },
-    { x: 730, y: 640, size: 28, offset: 40 },
-    { x: 990, y: 982, size: 28, offset: 110 },
-    { x: 940, y: 1158, size: 30, offset: 30 },
-    { x: 1250, y: 448, size: 28, offset: 90 },
-  ],
-  battleBackdrop: null,
-};
-
-const MAP_OUTSKIRTS = {
-  id: 'outskirts',
-  name: 'Fallowmere Outskirts',
-  image: 'outskirts',
-  spawn: { x: 965, y: 178, facing: 'down' },
-  bounds: { x1: 160, y1: 135, x2: 1860, y2: 1015 },
-  extraWalk: [
-    { x1: 920, y1: 60, x2: 1010, y2: 200 },
-    { x1: 350, y1: 960, x2: 645, y2: 1048 },
-    { x1: 925, y1: 985, x2: 1085, y2: 1105 },
-    { x1: 930, y1: 1065, x2: 1070, y2: 1195 },
-    { x1: 895, y1: 1150, x2: 1015, y2: 1280 },
-  ],
-  blocked: [
-    { x: 575, y: 175, w: 235, h: 155 }, // stable
-    { x: 270, y: 260, w: 140, h: 140 }, // upper-left house
-    { x: 175, y: 410, w: 165, h: 115 }, // left shed
-    { x: 180, y: 650, w: 170, h: 180 }, // left-lower building
-    { x: 1065, y: 180, w: 300, h: 170 }, // blacksmith
-    { x: 395, y: 825, w: 225, h: 165 }, // inn
-    { x: 1540, y: 400, w: 195, h: 185 }, // right-top house
-    { x: 1640, y: 660, w: 165, h: 180 }, // right-mid house
-    { x: 1558, y: 648, w: 58, h: 58 }, // right well
-    { x: 1390, y: 870, w: 185, h: 135 }, // right-lower house
-    { x: 395, y: 450, w: 505, h: 150 }, // left fields (top)
-    { x: 395, y: 625, w: 505, h: 160 }, // left fields (bottom)
-    { x: 985, y: 450, w: 455, h: 150 }, // right fields (top)
-    { x: 985, y: 625, w: 455, h: 160 }, // right fields (bottom)
-    { x: 1460, y: 625, w: 110, h: 160 }, // far-right field
-    { x: 1450, y: 470, w: 120, h: 145 }, // right garden
-    { x: 1195, y: 825, w: 175, h: 170 }, // lower-right garden plots
-  ],
+// Light world and dark world: Navi's 100-tile maps (10x10, tile = 192px).
+const MAP_WORLD_LIGHT = {
+  id: 'world-light',
+  name: 'Light World',
+  image: 'worldLight',
+  imageWalk: true,
+  dark: false,
+  grid: true,
+  worldW: 1920,
+  worldH: 1920,
+  spawn: { x: 860, y: 1470, facing: 'down' },
+  bounds: { x1: 0, y1: 0, x2: 1920, y2: 1920 },
+  extraWalk: [],
+  blocked: [],
+  blockedCircles: [],
   npcs: [],
   hotspots: [
     {
-      id: 'north-gate',
+      id: 'camp-gate',
       kind: 'exit',
-      label: 'Back to the encampment',
-      x: 965,
-      y: 140,
-      radius: 58,
+      label: 'Enter the Forest Encampment',
+      x: 860,
+      y: 1350,
+      radius: 78,
       to: 'encampment',
       toX: 950,
-      toY: 1160,
+      toY: 1150,
       toFacing: 'up',
-      autoExit: { x1: 925, y1: 60, x2: 1005, y2: 142 },
     },
     {
-      id: 'stable-door',
-      kind: 'door',
-      label: 'Enter the stable',
-      x: 675,
-      y: 352,
-      radius: 52,
-      to: 'stable',
-      spawn: { x: 955, y: 900, facing: 'up' },
-      outside: { x: 675, y: 382, facing: 'down' },
-      doorArt: { x: 675, y: 312 },
-    },
-    {
-      id: 'smith-door',
-      kind: 'door',
-      label: 'Enter the blacksmith',
-      x: 1220,
-      y: 372,
-      radius: 52,
-      to: 'blacksmith',
-      spawn: { x: 950, y: 880, facing: 'up' },
-      outside: { x: 1220, y: 402, facing: 'down' },
-      doorArt: { x: 1220, y: 338 },
-    },
-    {
-      id: 'inn-door',
-      kind: 'door',
-      label: 'Enter the inn',
-      x: 455,
-      y: 1002,
-      radius: 52,
-      to: 'inn',
-      spawn: { x: 950, y: 830, facing: 'up' },
-      outside: { x: 455, y: 1020, facing: 'down' },
-      doorArt: { x: 455, y: 985 },
-    },
-  ],
-  fires: [
-    { x: 1300, y: 284, size: 82, period: 140 },
-    { x: 522, y: 922, size: 74, period: 150 },
-  ],
-  lanterns: [
-    { x: 890, y: 140, size: 28, offset: 0 },
-    { x: 1042, y: 140, size: 28, offset: 80 },
-    { x: 765, y: 338, size: 28, offset: 50 },
-    { x: 1320, y: 364, size: 28, offset: 120 },
-    { x: 560, y: 1004, size: 28, offset: 30 },
-  ],
-  encounter: { x: 1010, y: 1102, radius: 56 },
-  battleBackdrop: { image: 'outskirts', sx: 20, sy: 800, sw: 900, sh: 480 },
-};
-
-const MAP_BLACKSMITH = {
-  id: 'blacksmith',
-  name: 'Blacksmith',
-  image: 'blacksmith',
-  kind: 'interior',
-  spawn: { x: 950, y: 880, facing: 'up' },
-  bounds: { x1: 300, y1: 45, x2: 1528, y2: 962 },
-  extraWalk: [],
-  blocked: [
-    { x: 295, y: 35, w: 545, h: 290 }, // bedroom, shelves and table
-    { x: 840, y: 35, w: 700, h: 170 }, // top wall
-    { x: 900, y: 205, w: 630, h: 185 }, // armour racks and top workbench
-    { x: 1340, y: 390, w: 195, h: 420 }, // forge
-    { x: 1080, y: 430, w: 260, h: 240 }, // anvil and tools
-    { x: 295, y: 325, w: 130, h: 290 }, // left weapon racks
-    { x: 295, y: 615, w: 365, h: 180 }, // counter and shelves
-    { x: 295, y: 795, w: 190, h: 170 }, // barrels
-    { x: 525, y: 825, w: 125, h: 130 }, // weapon rack
-    { x: 770, y: 545, w: 140, h: 200 }, // crates and sacks
-    { x: 665, y: 785, w: 95, h: 90 }, // stool and display
-  ],
-  npcs: [{ id: 'sella', name: 'Sella', x: 1010, y: 756, facing: 'down', sprite: 'sella' }],
-  hotspots: [
-    {
-      id: 'exit-blacksmith',
-      kind: 'exit',
-      label: 'Leave the blacksmith',
-      x: 950,
-      y: 950,
-      radius: 54,
-      to: 'outskirts',
-      toX: 1220,
-      toY: 406,
-      toFacing: 'down',
-      closeDoor: { x: 1220, y: 338 },
-      useDoor: 'smith-door',
-    },
-  ],
-  fires: [{ x: 1452, y: 536, size: 124, period: 140 }],
-  lanterns: [
-    { x: 1120, y: 404, size: 38, offset: 60 },
-    { x: 760, y: 460, size: 34, offset: 0 },
-  ],
-};
-
-const MAP_INN = {
-  id: 'inn',
-  name: 'The Roadside Inn',
-  image: 'inn',
-  kind: 'interior',
-  spawn: { x: 950, y: 830, facing: 'up' },
-  bounds: { x1: 190, y1: 110, x2: 1720, y2: 925 },
-  extraWalk: [{ x1: 820, y1: 860, x2: 1075, y2: 1060 }],
-  blocked: [
-    { x: 190, y: 105, w: 610, h: 270 }, // counter and shelves
-    { x: 815, y: 105, w: 300, h: 240 }, // beds
-    { x: 1315, y: 105, w: 315, h: 375 }, // staircase
-    { x: 1240, y: 490, w: 360, h: 350 }, // fireplace
-    { x: 1600, y: 480, w: 120, h: 440 }, // right wall
-    { x: 190, y: 610, w: 170, h: 320 }, // barrels and crates
-    { x: 450, y: 470, w: 130, h: 120 }, // table 1
-    { x: 620, y: 470, w: 130, h: 120 }, // table 2
-    { x: 520, y: 690, w: 140, h: 130 }, // table 3
-  ],
-  npcs: [
-    { id: 'innkeeper', name: 'Innkeeper', x: 440, y: 398, facing: 'down', sprite: 'innkeeper' },
-    { id: 'guest1', name: 'Guest', x: 700, y: 620, facing: 'up', sprite: 'guest1' },
-    { id: 'guest2', name: 'Guest', x: 1200, y: 660, facing: 'right', sprite: 'guest2' },
-  ],
-  hotspots: [
-    {
-      id: 'exit-inn',
-      kind: 'exit',
-      label: 'Leave the inn',
-      x: 950,
-      y: 1025,
-      radius: 58,
-      to: 'outskirts',
-      toX: 455,
-      toY: 1018,
-      toFacing: 'down',
-      closeDoor: { x: 455, y: 985 },
-      useDoor: 'inn-door',
-    },
-  ],
-  fires: [{ x: 1420, y: 690, size: 128, period: 140 }],
-  lanterns: [
-    { x: 300, y: 480, size: 36, offset: 0 },
-    { x: 780, y: 448, size: 34, offset: 80 },
-    { x: 1180, y: 470, size: 34, offset: 140 },
-  ],
-};
-
-const MAP_STABLE = {
-  id: 'stable',
-  name: 'Roadside Stable',
-  image: 'stable',
-  kind: 'interior',
-  spawn: { x: 955, y: 900, facing: 'up' },
-  bounds: { x1: 175, y1: 85, x2: 1680, y2: 985 },
-  extraWalk: [{ x1: 840, y1: 900, x2: 1070, y2: 1225 }],
-  blocked: [
-    { x: 175, y: 85, w: 475, h: 900 }, // left stalls
-    { x: 1140, y: 85, w: 540, h: 900 }, // right stalls, workbench and cot
-    { x: 650, y: 85, w: 490, h: 140 }, // back wall
-  ],
-  npcs: [
-    { id: 'stablehand', name: 'Stablehand', x: 1100, y: 392, facing: 'left', sprite: 'stablehand' },
-    { id: 'groom', name: 'Groom', x: 690, y: 690, facing: 'left', sprite: 'groom' },
-  ],
-  hotspots: [
-    {
-      id: 'exit-stable',
-      kind: 'exit',
-      label: 'Leave the stable',
-      x: 955,
-      y: 1052,
+      id: 'portal-light',
+      kind: 'portal',
+      label: 'Enter the dark portal',
+      x: 864,
+      y: 1056,
       radius: 56,
-      to: 'outskirts',
-      toX: 675,
-      toY: 386,
+      requiresFlag: 'portal_open',
+      to: 'world-dark',
+      toX: 864,
+      toY: 1140,
       toFacing: 'down',
-      closeDoor: { x: 675, y: 312 },
-      useDoor: 'stable-door',
     },
   ],
   fires: [],
-  lanterns: [
-    { x: 760, y: 420, size: 36, offset: 0 },
-    { x: 1040, y: 420, size: 36, offset: 80 },
-    { x: 955, y: 720, size: 36, offset: 40 },
+  lanterns: [],
+  portal: { x: 864, y: 1056, dark: false },
+  mageSpot: { x: 864, y: 1128, radius: 62 },
+};
+
+const MAP_WORLD_DARK = {
+  id: 'world-dark',
+  name: 'Dark World',
+  image: 'worldDark',
+  imageWalk: true,
+  dark: true,
+  grid: true,
+  worldW: 1920,
+  worldH: 1920,
+  spawn: { x: 864, y: 1140, facing: 'down' },
+  bounds: { x1: 0, y1: 0, x2: 1920, y2: 1920 },
+  extraWalk: [],
+  blocked: [],
+  blockedCircles: [],
+  npcs: [],
+  hotspots: [
+    {
+      id: 'portal-dark',
+      kind: 'portal',
+      label: 'Return to the light world',
+      x: 864,
+      y: 1056,
+      radius: 56,
+      to: 'world-light',
+      toX: 864,
+      toY: 1140,
+      toFacing: 'down',
+    },
   ],
+  fires: [],
+  lanterns: [],
+  portal: { x: 864, y: 1056, dark: true },
 };
 
 export const MAPS = {
+  'world-light': MAP_WORLD_LIGHT,
+  'world-dark': MAP_WORLD_DARK,
   encampment: MAP_ENCAMPMENT,
   'elder-tent': MAP_ELDER_TENT,
-  fallowmere: MAP_FALLOWMERE,
-  outskirts: MAP_OUTSKIRTS,
-  blacksmith: MAP_BLACKSMITH,
-  inn: MAP_INN,
-  stable: MAP_STABLE,
 };
 
 export const NPC_PLACEHOLDER_LINES = {
@@ -797,6 +586,8 @@ export const NPC_PLACEHOLDER_LINES = {
   innkeeper: '[Draft placeholder — Innkeeper dialogue pending.]',
   guest1: '[Draft placeholder — Guest dialogue pending.]',
   guest2: '[Draft placeholder — Guest dialogue pending.]',
+  tatl: 'Hey! Keep up, hero. The mage clearing is north of camp — and it feels wrong.',
+  tael: '...The portal hums. I can hear it from here.',
 };
 
 export const HOTSPOT_HINTS = {
@@ -811,6 +602,9 @@ export const HOTSPOT_HINTS = {
   'exit-blacksmith': 'Leave the blacksmith',
   'exit-inn': 'Leave the inn',
   'exit-stable': 'Leave the stable',
+  'camp-gate': 'Enter the Forest Encampment',
+  'portal-light': 'Enter the dark portal',
+  'portal-dark': 'Return to the light world',
   spring: 'Spring',
 };
 

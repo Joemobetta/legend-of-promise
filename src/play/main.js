@@ -5,6 +5,7 @@ import { clamp } from './engine/gfx.js';
 import {
   WORLD_W,
   WORLD_H,
+  MAPS,
   TEXT,
   createState,
   normalizeState,
@@ -48,7 +49,7 @@ export class LegendOfPromiseGame {
     this.root.innerHTML = '';
     const loading = document.createElement('div');
     loading.className = 'lop-loading';
-    loading.textContent = 'Loading the encampment…';
+    loading.textContent = 'Loading the world…';
     this.root.appendChild(loading);
     try {
       await loadArt();
@@ -292,7 +293,10 @@ export class LegendOfPromiseGame {
         this.state.companion.hp = Math.max(1, Math.floor(this.state.companion.maxHp * 0.25));
       }
       this.state.flags.husk_first_battle_done = true;
-      this.state.map = 'outskirts';
+      this.state.map = 'encampment';
+      this.state.x = 950;
+      this.state.y = 1120;
+      this.state.facing = 'up';
       this.world.enter();
       sfx('confirm');
       this.ui.toast('Husk defeated. Dry Husk added.');
@@ -300,21 +304,21 @@ export class LegendOfPromiseGame {
       this.state.hp = this.state.maxHp;
       this.state.pp = this.state.maxPp;
       this.state.companion.hp = this.state.companion.maxHp;
-      this.state.map = 'outskirts';
-      this.state.x = 965;
-      this.state.y = 178;
-      this.state.facing = 'down';
+      this.state.map = 'encampment';
+      this.state.x = 950;
+      this.state.y = 1120;
+      this.state.facing = 'up';
       this.world.enter();
       this.world.guard = 1.2;
-      this.ui.toast('You wake at the north gate.');
+      this.ui.toast('You wake at the forest camp.');
     } else {
-      this.state.map = 'outskirts';
+      this.state.map = 'encampment';
       this.state.x = 950;
-      this.state.y = 940;
+      this.state.y = 1120;
       this.state.facing = 'up';
       this.world.enter();
       this.world.guard = 1.1;
-      this.ui.toast('You slip back to the road.');
+      this.ui.toast('You slip back to the camp.');
     }
     this.battle = null;
     this.ui.hideBattle();
@@ -361,12 +365,15 @@ export class LegendOfPromiseGame {
 
   computeView(camX, camY, w, h) {
     // Keep the hero readable: about 15 tiles wide on phones, 30 on wide screens.
-    // Small interiors zoom out so the whole room reads.
-    const viewW = this.state.map === 'elder-tent' ? (w >= 700 ? 1500 : 760) : (w >= 700 ? 960 : 480);
-    const minScale = Math.max(w / WORLD_W, h / WORLD_H) * 0.82;
+    // Each map can set its own size; small interiors show the whole room.
+    const map = MAPS[this.state.map] || MAPS.encampment;
+    const mw = map.worldW || WORLD_W;
+    const mh = map.worldH || WORLD_H;
+    const viewW = w >= 700 ? 960 : 480;
+    const minScale = map.kind === 'interior' ? 0 : Math.max(w / mw, h / mh) * 0.82;
     const scale = Math.max(w / viewW, minScale);
-    const worldW = WORLD_W * scale;
-    const worldH = WORLD_H * scale;
+    const worldW = mw * scale;
+    const worldH = mh * scale;
     let ox;
     let oy;
     if (worldW <= w + 0.5) ox = (w - worldW) / 2;

@@ -580,21 +580,20 @@ export class GameUI {
     } else if (this.panelKind === 'map') {
       const map = MAPS[state.map] || MAPS.encampment;
       title = 'Map';
-      const left = `${Math.max(0, Math.min(100, (state.x / 1920) * 100)).toFixed(1)}%`;
-      const top = `${Math.max(0, Math.min(100, (state.y / 1280) * 100)).toFixed(1)}%`;
+      const mw = map.worldW || 1920;
+      const mh = map.worldH || 1280;
+      const left = `${Math.max(0, Math.min(100, (state.x / mw) * 100)).toFixed(1)}%`;
+      const top = `${Math.max(0, Math.min(100, (state.y / mh) * 100)).toFixed(1)}%`;
       body = `
         <p class="panel-lead">You are in <strong>${esc(map.name)}</strong>.</p>
         <div class="minimap" style="background-image:url('${ART[map.image]}')">
           <span class="minimap__dot" style="left:${left};top:${top}" aria-hidden="true"></span>
         </div>
         <ul class="map-list">
+          <li class="${state.map === 'world-light' ? 'is-current' : ''}">Light World</li>
+          <li class="${state.map === 'world-dark' ? 'is-current' : ''}">Dark World</li>
           <li class="${state.map === 'encampment' ? 'is-current' : ''}">Forest Encampment</li>
           <li class="${state.map === 'elder-tent' ? 'is-current' : ''}">Elder Tent</li>
-          <li class="${state.map === 'outskirts' ? 'is-current' : ''}">Old Forest Road</li>
-          <li class="${state.map === 'fallowmere' ? 'is-current' : ''}">Fallowmere</li>
-          <li class="${state.map === 'blacksmith' ? 'is-current' : ''}">Blacksmith</li>
-          <li class="${state.map === 'inn' ? 'is-current' : ''}">The Roadside Inn</li>
-          <li class="${state.map === 'stable' ? 'is-current' : ''}">Roadside Stable</li>
         </ul>
         <div class="panel-actions"><button type="button" class="panel-btn panel-btn--primary" data-panel-action="close">Close</button></div>
       `;

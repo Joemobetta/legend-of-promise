@@ -685,7 +685,7 @@ export class BattleScene {
 
     // Clean forest-edge backdrop from Navi (2048x1152). Cover-fit crop keeps a
     // center clearing on portrait screens so both staging zones stay readable.
-    const bg = images.battleBackdrop || images.outskirts;
+    const bg = images.battleBackdrop || images.encampment;
     if (bg) {
       const aspect = w / h;
       const bgAspect = bg.width / bg.height;
