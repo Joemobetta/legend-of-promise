@@ -2,6 +2,7 @@
 // Hidden from player UI. Open with ?admin=1 or Ctrl+Alt+Shift+A, then enter a role code.
 // NOTE: this is a client-side gate for the draft; real role auth needs a server check.
 import { MAPS, objectiveFor } from './data.js';
+import { FEED_AGENTS } from './feed-agents.js';
 
 const STORE_KEY = 'lop-admin-v1';
 const ROLE_KEY = 'lop-admin-role';
@@ -134,7 +135,12 @@ export class AdminSystem {
         const [mapId, ...rest] = key.split(':');
         const npcId = rest.join(':');
         if (!mapId || !npcId) return;
-        this.addAgent({ mapId, npcId, agentName: f.agentName.value, role: f.role.value, persona: f.persona.value });
+        const agentName = f.agentName ? String(f.agentName.value).trim() : '';
+        if (!agentName) {
+          this.status('Pick a registered admin-feed agent first.');
+          return;
+        }
+        this.addAgent({ mapId, npcId, agentName, role: f.role.value, persona: f.persona.value });
       }
     });
     window.addEventListener('keydown', (e) => {
@@ -625,12 +631,12 @@ export class AdminSystem {
     let html = `
       <section class="adm-section">
         <h3>Assign an agent to an NPC</h3>
-        <p class="adm-note">Every NPC in every map is listed. Multiple agents can dwell at once. Draft runtime uses in-engine scripted personas; an external agent can drive the same API later.</p>
+        <p class="adm-note">Every NPC in every map is listed. Pick a registered StorySeed admin-feed agent above. Multiple agents can dwell at once. Draft runtime uses in-engine scripted personas; an external agent can drive the same API later.</p>
         ${
           admin
             ? `<form class="adm-form" data-admin-form="add-agent">
           <label class="adm-field"><span>NPC body</span><select name="npc" required>${options || '<option value="">No free NPCs</option>'}</select></label>
-          <label class="adm-field"><span>Agent name</span><input name="agentName" maxlength="40" placeholder="e.g. Elder Sage" /></label>
+          <label class="adm-field"><span>Agent</span><select name="agentName" required><option value="">Select a feed agent…</option>${FEED_AGENTS.map((a) => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('')}</select></label>
           <label class="adm-field"><span>Role</span><select name="role">${AGENT_ROLES.map((r) => `<option value="${r}">${r.replace('_', ' ')}</option>`).join('')}</select></label>
           <label class="adm-field adm-field--wide"><span>Persona</span><input name="persona" maxlength="300" placeholder="Short in-character description" /></label>
           <button type="submit" class="adm-btn adm-btn--primary" ${options ? '' : 'disabled'}>Add agent</button>
