@@ -18,6 +18,19 @@ export const ENTRY_Y = 256;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
 export const PROTOCOL_VERSION = 1;
 
+// Agent NPC program roles (modes an enlisted agent can play in).
+export const AGENT_ROLES = [
+  { id: 'companion', label: 'Companion', desc: 'Walks beside a hero and helps in battles.' },
+  { id: 'guide', label: 'Guide', desc: 'Gives hints and leads the way through the dungeon.' },
+  { id: 'npc_player', label: 'NPC Player', desc: 'Plays like a normal hero in the shared room.' },
+  { id: 'rival', label: 'Rival', desc: 'Duels heroes and fights for their loot and XP.' },
+  { id: 'aivp', label: 'AIVP', desc: 'AI verses player: hunts players as an opponent.' },
+  { id: 'merchant', label: 'Merchant', desc: 'Trades items with heroes.' },
+  { id: 'dev_agent', label: 'DEV Agent', desc: 'Super powers: teleport to any floor, spawn, use and trade any item.' },
+];
+export const AGENT_ROLE_IDS = AGENT_ROLES.map((r) => r.id);
+export const PROGRAM_TITLES = ['Legend of Promise', 'Golden Clouds', 'StorySeed'];
+
 export const ROOM_NAMES = ['Collapsed Entry', 'Torchlit Hall', 'Sunken Vault'];
 export const PILLARS = [
   { x: 180, y: 128, w: 48, h: 48 },
@@ -208,12 +221,17 @@ export function heroList() {
   });
 }
 
-export function makeCharacter({ id, name, hero = 'aldric', isAgent = false, agentRole = '', agentAccount = false, now = Date.now() }) {
-  const h = HEROES[hero] || HEROES.aldric;
+export function makeCharacter({ id, name, hero = 'aldric', body = '', isAgent = false, agentRole = '', agentAccount = false, now = Date.now() }) {
+  const key = BODIES[body] ? body : BODIES[hero] ? hero : 'aldric';
+  const h = BODIES[key];
   return {
     id,
     name: txt(name, 20) || h.name,
     hero: h.id,
+    body: h.id,
+    bodyKind: h.kind || 'hero',
+    bodyName: h.name,
+    bodySprite: h.sprite || '',
     title: h.title,
     isAgent: !!isAgent,
     agentAccount: !!isAgent && !!agentAccount,
@@ -231,8 +249,11 @@ export function makeCharacter({ id, name, hero = 'aldric', isAgent = false, agen
     spd: h.spd,
     element: h.element,
     skills: h.skills.map((s) => ({ ...s })),
-    djinn: h.djinn.map((d) => ({ ...d, state: 'set', recover: 0 })),
+    djinn: (h.djinn || []).map((d) => ({ ...d, state: 'set', recover: 0 })),
     loot: [],
+    equipment: [],
+    tames: [],
+    team: [],
     gold: 0,
     deepestDepth: 1,
     depth: 1,
@@ -254,14 +275,25 @@ export function normalizeCharacter(raw) {
     id: raw.id,
     name: raw.name,
     hero: raw.hero,
+    body: raw.body || '',
     isAgent: !!raw.isAgent,
     agentRole: raw.agentRole,
     agentAccount: !!raw.agentAccount,
     now: raw.createdAt || Date.now(),
   });
   const out = { ...base, ...raw };
+  const bodyKey = BODIES[out.body] ? out.body : BODIES[out.hero] ? out.hero : base.body;
+  const bodyDef = BODIES[bodyKey];
+  out.body = bodyKey;
+  out.hero = bodyKey;
+  out.bodyKind = bodyDef.kind;
+  out.bodyName = bodyDef.name;
+  out.bodySprite = bodyDef.sprite || '';
   out.skills = Array.isArray(raw.skills) && raw.skills.length ? raw.skills : base.skills;
   out.djinn = Array.isArray(raw.djinn) && raw.djinn.length ? raw.djinn.map((d) => ({ ...d, state: d.state || 'set', recover: d.recover || 0 })) : base.djinn;
+  out.equipment = Array.isArray(raw.equipment) ? raw.equipment : [];
+  out.tames = Array.isArray(raw.tames) ? raw.tames : [];
+  out.team = Array.isArray(raw.team) ? raw.team : [];
   out.loot = normalizeLoot(raw.loot);
   out.depth = Math.max(1, Math.floor(Number(out.depth) || 1));
   out.deepestDepth = Math.max(out.depth, Math.floor(Number(out.deepestDepth) || 1));
@@ -277,6 +309,10 @@ export function publicCharacter(c) {
     id: c.id,
     name: c.name,
     hero: c.hero,
+    body: c.body || c.hero,
+    bodyKind: c.bodyKind || 'hero',
+    bodyName: c.bodyName || '',
+    bodySprite: c.bodySprite || '',
     title: c.title || '',
     isAgent: !!c.isAgent,
     agentAccount: !!c.agentAccount,
@@ -297,6 +333,9 @@ export function publicCharacter(c) {
     skills: (c.skills || []).map((s) => ({ ...s })),
     djinn: (c.djinn || []).map((d) => ({ ...d })),
     loot: (c.loot || []).map((i) => ({ ...i })),
+    equipment: (c.equipment || []).map((i) => ({ ...i })),
+    tames: (c.tames || []).map((i) => ({ ...i })),
+    team: (c.team || []).map((i) => ({ ...i })),
     gold: c.gold || 0,
     deepestDepth: c.deepestDepth || 1,
     depth: c.depth || 1,
@@ -430,6 +469,106 @@ export const MONSTER_TEMPLATES = [
   { kind: 'wisp', name: 'Ember Wisp', minDepth: 3, element: 'mars', weak: 'mercury', hp: 56, atk: 22, def: 8, spd: 16, exp: 44, gold: 16, skill: { id: 'cinder', name: 'Cinder', element: 'mars', pp: 0, power: 30, target: 'enemy' } },
   { kind: 'golem', name: 'Depth Golem', minDepth: 4, element: 'venus', weak: 'jupiter', hp: 120, atk: 26, def: 18, spd: 6, exp: 75, gold: 30, skill: { id: 'stone-fist', name: 'Stone Fist', element: 'venus', pp: 0, power: 34, target: 'enemy' } },
 ];
+
+// ---------- NPC / monster bodies ("skin suits") ----------
+// Every body is a full character base: stats, skills, level growth, loot, tames
+// and team slots all use the same character model.
+function bodySkill(id, name, element, pp, power, target = 'enemy') {
+  return { id, name, element, pp, power, target };
+}
+
+const EXTRA_BODIES = {
+  tael: { name: 'Tael', title: 'Shadow Fairy', kind: 'npc', element: 'jupiter', hp: 84, pp: 70, atk: 20, def: 12, spd: 28, sprite: 'tael', skills: [bodySkill('shadow-spark', 'Shadow Spark', 'jupiter', 4, 30), bodySkill('dusk-veil', 'Dusk Veil', 'jupiter', 7, 22, 'allEnemies'), bodySkill('dim', 'Dim', 'jupiter', 4, 28, 'ally')] },
+  tatl: { name: 'Tatl', title: 'Bright Fairy', kind: 'npc', element: 'mars', hp: 88, pp: 66, atk: 22, def: 13, spd: 30, sprite: 'tatl', skills: [bodySkill('bright-dart', 'Bright Dart', 'mars', 4, 32), bodySkill('sun-ring', 'Sun Ring', 'mars', 7, 22, 'allEnemies'), bodySkill('bright-ward', 'Bright Ward', 'mars', 5, 28, 'ally')] },
+  elder: { name: 'Elder', title: 'Village Elder', kind: 'npc', element: 'venus', hp: 100, pp: 72, atk: 20, def: 18, spd: 12, sprite: 'elder', skills: [bodySkill('earth-word', 'Earth Word', 'venus', 5, 30), bodySkill('bless', 'Bless', 'venus', 5, 32, 'ally')] },
+  cook: { name: 'Cook', title: 'Camp Cook', kind: 'npc', element: 'mars', hp: 96, pp: 50, atk: 24, def: 16, spd: 14, sprite: 'cook', skills: [bodySkill('skillet', 'Skillet', 'mars', 4, 30), bodySkill('hearty-stew', 'Hearty Stew', 'mars', 5, 34, 'ally')] },
+  hunter: { name: 'Hunter', title: 'Forest Hunter', kind: 'npc', element: 'jupiter', hp: 104, pp: 48, atk: 28, def: 16, spd: 22, sprite: 'hunter', skills: [bodySkill('keen-arrow', 'Keen Arrow', 'jupiter', 4, 32), bodySkill('volley', 'Volley', 'jupiter', 7, 22, 'allEnemies')] },
+  herbalist: { name: 'Herbalist', title: 'Herbalist', kind: 'npc', element: 'venus', hp: 92, pp: 66, atk: 20, def: 14, spd: 18, sprite: 'herbalist', skills: [bodySkill('vine-whip', 'Vine Whip', 'venus', 4, 28), bodySkill('herb-salve', 'Herb Salve', 'venus', 5, 36, 'ally')] },
+  scout: { name: 'Scout', title: 'Trail Scout', kind: 'npc', element: 'jupiter', hp: 90, pp: 46, atk: 24, def: 12, spd: 26, sprite: 'scout', skills: [bodySkill('quick-shot', 'Quick Shot', 'jupiter', 4, 28), bodySkill('signal', 'Signal', 'jupiter', 4, 22, 'ally')] },
+  wren: { name: 'Wren', title: 'Campfire Keeper', kind: 'npc', element: 'mars', hp: 98, pp: 52, atk: 26, def: 15, spd: 20, sprite: 'wren', skills: [bodySkill('spark-strike', 'Spark Strike', 'mars', 4, 30), bodySkill('campfire', 'Campfire', 'mars', 7, 22, 'allEnemies')] },
+  maud: { name: 'Maud', title: 'Mender', kind: 'npc', element: 'mercury', hp: 100, pp: 60, atk: 22, def: 16, spd: 18, sprite: 'maud', skills: [bodySkill('ice-shard', 'Ice Shard', 'mercury', 4, 30), bodySkill('mend', 'Mend', 'mercury', 5, 32, 'ally')] },
+  sella: { name: 'Sella', title: 'Woodwise', kind: 'npc', element: 'venus', hp: 102, pp: 50, atk: 26, def: 18, spd: 16, sprite: 'sella', skills: [bodySkill('thorn-jab', 'Thorn Jab', 'venus', 4, 30), bodySkill('bark-skin', 'Bark Skin', 'venus', 4, 24, 'ally')] },
+  pip: { name: 'Pip', title: 'Camp Kid', kind: 'npc', element: 'jupiter', hp: 86, pp: 58, atk: 22, def: 12, spd: 25, sprite: 'pip', skills: [bodySkill('zap', 'Zap', 'jupiter', 4, 28), bodySkill('cheer', 'Cheer', 'jupiter', 4, 24, 'ally')] },
+  tobin: { name: 'Tobin', title: 'Smith', kind: 'npc', element: 'mars', hp: 96, pp: 46, atk: 27, def: 15, spd: 19, sprite: 'tobin', skills: [bodySkill('ember-cut', 'Ember Cut', 'mars', 4, 30), bodySkill('forge', 'Forge', 'mars', 4, 24, 'ally')] },
+  innkeeper: { name: 'Hettie', title: 'Innkeeper', kind: 'npc', element: 'mercury', hp: 98, pp: 56, atk: 22, def: 16, spd: 14, sprite: 'innkeeper', skills: [bodySkill('kettle-bash', 'Kettle Bash', 'mercury', 4, 28), bodySkill('warm-meal', 'Warm Meal', 'mercury', 5, 34, 'ally')] },
+  guest1: { name: 'Corin', title: 'Wandering Guest', kind: 'npc', element: 'venus', hp: 94, pp: 50, atk: 24, def: 15, spd: 18, sprite: 'guest1', skills: [bodySkill('seed-shot', 'Seed Shot', 'venus', 4, 28), bodySkill('rest', 'Rest', 'venus', 4, 26, 'ally')] },
+  guest2: { name: 'Alba', title: 'Wandering Guest', kind: 'npc', element: 'mercury', hp: 92, pp: 60, atk: 21, def: 14, spd: 21, sprite: 'guest2', skills: [bodySkill('mist', 'Mist', 'mercury', 4, 28), bodySkill('calm', 'Calm', 'mercury', 4, 26, 'ally')] },
+  stablehand: { name: 'Joss', title: 'Stablehand', kind: 'npc', element: 'venus', hp: 104, pp: 44, atk: 28, def: 18, spd: 18, sprite: 'stablehand', skills: [bodySkill('pitchfork', 'Pitchfork', 'venus', 4, 30), bodySkill('brace', 'Brace', 'venus', 4, 22, 'ally')] },
+  groom: { name: 'Fern', title: 'Groom', kind: 'npc', element: 'jupiter', hp: 90, pp: 52, atk: 23, def: 13, spd: 23, sprite: 'groom', skills: [bodySkill('gust-cut', 'Gust Cut', 'jupiter', 4, 28), bodySkill('swift', 'Swift', 'jupiter', 4, 24, 'ally')] },
+};
+
+export const BODIES = {};
+for (const [id, h] of Object.entries(HEROES)) {
+  BODIES[id] = { ...h, id, body: id, kind: 'hero', sprite: 'hero', skills: h.skills.map((s) => ({ ...s })), djinn: h.djinn.map((d) => ({ ...d })) };
+}
+for (const [id, b] of Object.entries(EXTRA_BODIES)) {
+  BODIES[id] = { id, body: id, ...b, skills: b.skills.map((s) => ({ ...s })), djinn: b.djinn || [] };
+}
+for (const m of MONSTER_TEMPLATES) {
+  if (BODIES[m.kind]) continue;
+  BODIES[m.kind] = {
+    id: m.kind,
+    body: m.kind,
+    name: m.name,
+    title: 'Monster body',
+    kind: 'monster',
+    element: m.element,
+    hp: m.hp,
+    pp: 30,
+    atk: m.atk,
+    def: m.def,
+    spd: m.spd,
+    sprite: m.kind,
+    skills: m.skill ? [{ ...m.skill, pp: 4 }, bodySkill(`${m.kind}-strike`, 'Strike', m.element, 0, 22)] : [bodySkill(`${m.kind}-strike`, 'Strike', m.element, 0, 22)],
+    djinn: [],
+  };
+}
+export const BODY_KEYS = Object.keys(BODIES);
+
+export function bodyList() {
+  return BODY_KEYS.map((id) => {
+    const b = BODIES[id];
+    return {
+      id: b.id,
+      name: b.name,
+      title: b.title,
+      kind: b.kind,
+      element: b.element,
+      hp: b.hp,
+      pp: b.pp,
+      atk: b.atk,
+      def: b.def,
+      spd: b.spd,
+      sprite: b.sprite || '',
+      skills: (b.skills || []).map((s) => ({ ...s })),
+      djinn: (b.djinn || []).map((d) => ({ ...d })),
+    };
+  });
+}
+
+// Swap the body ("skin suit") of a character. Keeps level, exp, loot, gold, tames and team.
+export function applyBody(character, bodyId) {
+  const b = BODIES[bodyId];
+  if (!b || !character) return false;
+  const lv = Math.max(1, character.level || 1);
+  character.hero = b.id;
+  character.body = b.id;
+  character.bodyKind = b.kind;
+  character.bodyName = b.name;
+  character.bodySprite = b.sprite || '';
+  character.title = b.title;
+  character.element = b.element;
+  character.maxHp = b.hp + 14 * (lv - 1);
+  character.hp = character.maxHp;
+  character.maxPp = b.pp + 7 * (lv - 1);
+  character.pp = character.maxPp;
+  character.atk = b.atk + 3 * (lv - 1);
+  character.def = b.def + 2 * (lv - 1);
+  character.spd = b.spd + (lv - 1);
+  character.skills = b.skills.map((s) => ({ ...s }));
+  character.djinn = (b.djinn || []).map((d) => ({ ...d, state: 'set', recover: 0 }));
+  return true;
+}
 
 const SPAWN_POINTS = [
   [{ x: 300, y: 170 }, { x: 300, y: 340 }, { x: 560, y: 256 }],

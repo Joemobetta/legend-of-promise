@@ -617,6 +617,69 @@ async function main() {
   const board = await http('/leaderboard');
   check(board.status === 200 && board.data.leaderboard.some((e) => e.isAgent && e.name === `Nyx${suffix}`), 'leaderboard includes agent');
   check(board.data.leaderboard.some((e) => e.isAgent && e.agentAccount && e.agentTag === 'AGENT' && e.name === `Tael${suffix}`), 'leaderboard includes agent account with AGENT tag');
+
+  // Agent NPC program: enlist, agent login/auto-login, role + body pick, DEV powers.
+  const prog0 = await http('/program');
+  check(prog0.status === 200 && prog0.data.roles.length === 7 && prog0.data.titles.includes('Legend of Promise'), 'program lists roles + titles');
+  const bodyIds = prog0.data.bodies.map((b) => b.id);
+  check(bodyIds.includes('tael') && bodyIds.includes('tatl') && bodyIds.includes('husk') && bodyIds.includes('aldric'), 'body catalog has heroes, Tael/Tatl and monster bodies');
+  const enlist = await http('/program/enlist', { method: 'POST', body: { agentName: 'Navi', titles: ['Legend of Promise'] } });
+  check(enlist.status === 200 && enlist.data.agent.status === 'enlisted' && enlist.data.agent.titles[0] === 'Legend of Promise', 'admin enlists Navi to Legend of Promise');
+  const enlistBad = await http('/program/enlist', { method: 'POST', body: { agentName: 'NoTitle', titles: ['Unknown Game'] } });
+  check(enlistBad.status === 400 && enlistBad.data.error === 'title_required', 'enlist rejects unknown title');
+  const progLogin = await http('/program/agent-login', { method: 'POST', body: { agentName: 'Navi' } });
+  check(progLogin.status === 200 && progLogin.data.token && progLogin.data.character.isAgent && progLogin.data.character.agentTag === 'AGENT', 'enlisted agent logs in and gets an AGENT character');
+  const progToken = await http('/program/agent-token', { method: 'POST', body: { token: progLogin.data.token } });
+  check(progToken.status === 200 && progToken.data.character.id === progLogin.data.character.id, 'saved program token auto-logs the agent in');
+  const notEnlisted = await http('/program/agent-login', { method: 'POST', body: { agentName: 'Stranger' } });
+  check(notEnlisted.status === 404 && notEnlisted.data.error === 'not_enlisted', 'agent login rejects non-enlisted name');
+  const assign = await http('/program/assign', { method: 'POST', body: { agentName: 'Navi', role: 'dev_agent', body: 'tael', by: 'agent' } });
+  check(
+    assign.status === 200 && assign.data.character.body === 'tael' && assign.data.character.bodyKind === 'npc' &&
+      assign.data.character.agentRole === 'dev_agent' && assign.data.character.skills.some((s) => s.name === 'Shadow Spark') && assign.data.character.maxHp === 84,
+    'agent picks DEV Agent role + Tael body with Tael stats and skills'
+  );
+  const badRole = await http('/program/assign', { method: 'POST', body: { agentName: 'Navi', role: 'wizard', body: 'tael' } });
+  check(badRole.status === 400 && badRole.data.error === 'bad_role', 'assign rejects unknown role');
+  const badBody = await http('/program/assign', { method: 'POST', body: { agentName: 'Navi', role: 'dev_agent', body: 'dragon' } });
+  check(badBody.status === 400 && badBody.data.error === 'bad_body', 'assign rejects unknown body');
+  const progAfter = await http('/program');
+  const navi = progAfter.data.agents.find((a) => a.agentName === 'Navi');
+  check(navi && navi.status === 'assigned' && navi.role === 'dev_agent' && navi.body === 'tael' && navi.assignedBy === 'agent', 'program list shows Navi assigned role + body');
+
+  // DEV powers: teleport any floor, spawn any item, use item, trade item.
+  const DEV = await new Client('DEV', progLogin.data.token).connect();
+  DEV.send({ type: 'dev_action', action: 'teleport', depth: 5, roomIndex: 1 });
+  await DEV.waitFor(() => DEV.character && DEV.character.depth === 5 && DEV.state && DEV.state.roomIndex === 1, 6000, 'dev teleport');
+  check(DEV.character.depth === 5 && DEV.state.roomIndex === 1 && DEV.events.some((e) => e.kind === 'dev'), 'DEV teleport reaches any depth and room');
+  DEV.send({ type: 'dev_action', action: 'spawn', itemId: 'healing-herb', qty: 2 });
+  await DEV.waitFor(() => DEV.character.loot.some((i) => i.id === 'healing-herb' && i.qty === 2), 4000, 'dev spawn item');
+  check(true, 'DEV spawns any item');
+  DEV.send({ type: 'dev_action', action: 'spawn', name: 'Moon Pearl', qty: 1 });
+  await DEV.waitFor(() => DEV.character.loot.some((i) => i.name === 'Moon Pearl'), 4000, 'dev spawn custom item');
+  check(true, 'DEV spawns a custom item by name');
+  DEV.send({ type: 'dev_action', action: 'use', itemId: 'healing-herb' });
+  await DEV.waitFor(() => DEV.character.loot.some((i) => i.id === 'healing-herb' && i.qty === 1), 4000, 'dev use item');
+  check(true, 'DEV uses any item');
+  const tgtReg = await http('/register', { method: 'POST', body: { name: `DevTgt${suffix}`, hero: 'aldric' } });
+  const TGT = await new Client('TGT', tgtReg.data.token).connect();
+  const beforeTgt = TGT.character.loot.find((i) => i.id === 'healing-herb')?.qty || 0;
+  DEV.send({ type: 'dev_action', action: 'trade', toCharId: TGT.character.id, itemId: 'healing-herb', qty: 1 });
+  await TGT.waitFor(() => TGT.events.some((e) => e.kind === 'trade'), 5000, 'dev trade target event');
+  await DEV.waitFor(() => !DEV.character.loot.some((i) => i.id === 'healing-herb'), 4000, 'dev trade removes item');
+  const tgtHerb = TGT.character.loot.find((i) => i.id === 'healing-herb')?.qty || 0;
+  check(TGT.events.some((e) => e.kind === 'trade') && tgtHerb === beforeTgt + 1, 'DEV trades any item to another hero');
+  const rivalLogin = await http('/agents/login', { method: 'POST', body: { token: regAgent.data.token } });
+  const RIVAL = await new Client('RIVAL', rivalLogin.data.token).connect();
+  RIVAL.errors.length = 0;
+  RIVAL.send({ type: 'dev_action', action: 'teleport', depth: 3, roomIndex: 0 });
+  await RIVAL.waitFor(() => RIVAL.errors.some((e) => e.error === 'not_dev_agent'), 4000, 'non-dev rejected');
+  check(true, 'DEV powers are blocked for other roles');
+  const statusProg = await http('/status');
+  check(statusProg.data.programAgents === 1, 'status reports program agents');
+  DEV.ws?.close();
+  TGT.ws?.close();
+  RIVAL.ws?.close();
   console.log(`\nSMOKE_PASS ${passed} checks`);
 }
 

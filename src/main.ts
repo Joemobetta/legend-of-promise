@@ -10,6 +10,7 @@ import { getAdminSession, renderAdminGate } from './platform/admin';
 import { ADMIN_STORAGE_KEY } from './platform/admin';
 import { renderAdminScreen } from './platform/adminScreen';
 import { PLAYER_STORAGE_KEYS } from './platform/playerAccounts';
+import { renderAgentNpc } from './screens/agentNpc';
 import { renderAccountScreen } from './screens/account';
 import { renderHeroScreen } from './screens/hero';
 import { renderHome } from './screens/home';
@@ -78,6 +79,10 @@ function render(): void {
     case '/hero':
       disposeScreen = renderHeroScreen(root, ctx);
       title = 'Hero animator · Legend of Promise';
+      break;
+    case '/agent-npc':
+      renderAgentNpc(root, ctx);
+      title = 'Agent NPC program · Legend of Promise';
       break;
     case '/admin':
       if (getAdminSession()) {

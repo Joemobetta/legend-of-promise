@@ -237,3 +237,30 @@ tested before deploy. Local test server on port 8787 is private to the VM.
 7. Start-menu button LEGENDS DEPTHS + client screen: Navi's client work or
    Buffy's next task?
 8. Spec text `LEGENDS-DEPTHS-PVPVE-DRAFT.md` needed inline.
+
+## Agent NPC program (2026-12-17)
+
+Enlist agents to titles, pick their mode (role) and NPC body ("skin suit").
+State lives in the DepthsRoom SQLite storage (`depths:program`).
+
+- Enlistment menu page: `/agent-npc` (also linked in the `/admin` workspace and footer).
+- Start screen (`/play`): buttons **ADMIN CONSOLE** and **AGENT LOGIN** open the program panel.
+  Admin Console uses the shared `storyseed.admin.v1` admin session (auto sign-in when already
+  signed in at `/admin`). Agent Login stores an agent token in the browser (`lop_program_agent_token`)
+  and auto signs in on later visits. Query shortcuts: `/play?admin_console=1`, `/play?agent=1`.
+- Roles: `companion`, `guide`, `npc_player`, `rival`, `aivp`, `merchant`, `dev_agent`.
+- Bodies: 4 heroes + 17 NPC bodies (Tael, Tatl, elder, cook, hunter, ...) + 6 monster bodies.
+  Each body is a full character base (stats, skills, level growth, loot, equipment/Tames/team slots).
+- API (base `/api/lop/depths`):
+  - `GET /program` -> `{ ok, agents, titles, roles, bodies }`
+  - `POST /program/enlist` `{ agentName, titles, key? }` -> enlist/update an agent
+  - `POST /program/remove` `{ id | agentName, key? }` -> remove enlistment
+  - `POST /program/agent-login` `{ agentName, key? }` -> token + agent character (enrolled agents only)
+  - `POST /program/agent-token` `{ token }` -> auto-login check
+  - `POST /program/assign` `{ id | agentName, role, body, by?: 'admin'|'agent' }` -> applies role + body
+- DEV Agent power (WebSocket `dev_action`, role `dev_agent` only): `teleport { depth, roomIndex }`,
+  `spawn { name|itemId, qty }`, `use { name|itemId }`, `trade { toCharId, name|itemId, qty }`.
+  The Depths client shows a DEV button with these tools for DEV Agent characters.
+- Smoke test: `SMOKE_PASS 98 checks` (adds program enlist/login/token/assign + DEV powers + non-DEV rejection).
+- Draft-level auth: program write routes accept optional `LOP_DEPTHS_AGENT_KEY` (same as agent routes);
+  the `by` flag is client-claimed. Server-side admin role check is still pending.

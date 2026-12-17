@@ -152,6 +152,8 @@ export class GameUI {
             <button type="button" class="title-btn${hasSave ? '' : ' is-empty'}" data-title="load">LOAD</button>
             <button type="button" class="title-btn title-btn--primary" data-title="new">NEW</button>
             <button type="button" class="title-btn title-btn--depths" data-title="depths">LEGENDS DEPTHS</button>
+            <button type="button" class="title-btn title-btn--admin" data-title="admin-console">ADMIN CONSOLE</button>
+            <button type="button" class="title-btn title-btn--agent" data-title="agent-login">AGENT LOGIN</button>
             <button type="button" class="title-btn" data-title="options">OPTIONS</button>
           </nav>
           <div class="title-foot">
@@ -679,6 +681,8 @@ export class GameUI {
       sfx('confirm');
       if (action === 'new') this.api.newGame();
       else if (action === 'depths') this.api.openDepths?.();
+      else if (action === 'admin-console') this.api.openProgram?.('admin');
+      else if (action === 'agent-login') this.api.openProgram?.('agent');
       else if (action === 'load') {
         if (this.api.hasSave()) this.api.loadGame();
         else this.openPanel('info', { title: 'LOAD', text: TEXT.loadEmpty });

@@ -34,6 +34,7 @@ export function siteFooter(): string {
         <a href="/play">Play</a>
         <a href="/hero">Hero animator</a>
         <a href="/account">Player account</a>
+        <a href="/agent-npc">Agent NPC</a>
         <a href="/admin">Admin</a>
       </nav>
     </footer>

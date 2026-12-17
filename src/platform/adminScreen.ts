@@ -31,7 +31,10 @@ export function renderAdminScreen(root: HTMLElement, ctx: ScreenContext): void {
             <h1 class="admin-title">Admin workspace</h1>
             <p class="admin-sub">${escapeHtml('Legend of Promise')}</p>
           </div>
-          <a class="btn btn-secondary btn-small" href="/">View site</a>
+          <div class="button-row">
+            <a class="btn btn-primary btn-small" href="/agent-npc">Agent NPC</a>
+            <a class="btn btn-secondary btn-small" href="/">View site</a>
+          </div>
         </div>
         <nav class="tabs admin-tabs" aria-label="Admin sections">
           <a class="tab" href="/admin?tab=studio" ${tab === 'studio' ? 'aria-current="page"' : ''}>Studio</a>

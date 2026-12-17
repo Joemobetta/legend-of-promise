@@ -152,6 +152,37 @@ export class DepthsClient {
           </div>
         </div>
 
+        <button type="button" class="dp-btn dp-btn--ghost dp-dev-toggle" id="dp-dev-toggle" data-dp="dev" hidden>DEV</button>
+        <div class="dp-dev" id="dp-dev" hidden>
+          <div class="dp-dev__card">
+            <header class="dp-dev__head"><strong>DEV Agent powers</strong><button type="button" class="dp-dev__x" data-dp="dev-close" aria-label="Close DEV panel">&#10005;</button></header>
+            <div class="dp-dev__row">
+              <span>Teleport</span>
+              <input id="dp-dev-depth" type="number" min="1" max="999" value="1" aria-label="Depth" />
+              <select id="dp-dev-room" aria-label="Room"><option value="0">Collapsed Entry</option><option value="1">Torchlit Hall</option><option value="2">Sunken Vault</option></select>
+              <button type="button" class="dp-cmd" data-dp="dev-teleport">Go</button>
+            </div>
+            <div class="dp-dev__row">
+              <span>Spawn item</span>
+              <input id="dp-dev-spawn-item" type="text" placeholder="Healing Herb" maxlength="60" />
+              <input id="dp-dev-spawn-qty" type="number" min="1" max="99" value="1" aria-label="Quantity" />
+              <button type="button" class="dp-cmd" data-dp="dev-spawn">Spawn</button>
+            </div>
+            <div class="dp-dev__row">
+              <span>Use item</span>
+              <input id="dp-dev-use-item" type="text" placeholder="healing-herb" maxlength="60" />
+              <button type="button" class="dp-cmd" data-dp="dev-use">Use</button>
+            </div>
+            <div class="dp-dev__row">
+              <span>Trade item</span>
+              <select id="dp-dev-trade-to" aria-label="Trade to"></select>
+              <input id="dp-dev-trade-item" type="text" placeholder="healing-herb" maxlength="60" />
+              <input id="dp-dev-trade-qty" type="number" min="1" max="99" value="1" aria-label="Quantity" />
+              <button type="button" class="dp-cmd" data-dp="dev-trade">Trade</button>
+            </div>
+          </div>
+        </div>
+
         <div class="dp-battle" id="dp-battle" hidden>
           <div class="dp-battle__card">
             <header class="dp-battle__head">
@@ -190,6 +221,9 @@ export class DepthsClient {
     this.battleResultEl = this.el.querySelector('#dp-battle-result');
     this.battleMsgEl = this.el.querySelector('#dp-battle-msg');
     this.battleCmdsEl = this.el.querySelector('#dp-battle-cmds');
+    this.devToggleEl = this.el.querySelector('#dp-dev-toggle');
+    this.devEl = this.el.querySelector('#dp-dev');
+    this.devTradeToEl = this.el.querySelector('#dp-dev-trade-to');
 
     this.onClick = this.onClick.bind(this);
     this.onKeyDown = this.onKeyDown.bind(this);
@@ -201,8 +235,9 @@ export class DepthsClient {
 
   // ---------- Open / close ----------
 
-  async open() {
+  async open(autoContinue = false) {
     this.closed = false;
+    this.autoContinue = !!autoContinue;
     this.el.hidden = false;
     this.el.addEventListener('click', this.onClick);
     window.addEventListener('keydown', this.onKeyDown);
@@ -216,7 +251,8 @@ export class DepthsClient {
     this.raf = requestAnimationFrame(this.frame);
     await this.loadHeroes();
     this.renderHeroes();
-    this.checkSavedLogin();
+    await this.checkSavedLogin();
+    if (this.autoContinue && this.token && this.savedCharacter) this.continueHero();
   }
 
   close() {
@@ -725,9 +761,25 @@ export class DepthsClient {
     this.logEl.innerHTML = this.logLines.map((l) => `<p>${esc(l)}</p>`).join('');
   }
 
+  updateDevTools() {
+    const isDev = !!(this.character && this.character.agentRole === 'dev_agent');
+    if (this.devToggleEl) this.devToggleEl.hidden = !isDev;
+    if (!isDev && this.devEl) this.devEl.hidden = true;
+    if (isDev && this.devTradeToEl) {
+      const room = this.room;
+      const others = [...(room?.players || []), ...(room?.agents || [])].filter((a) => a.id !== this.myId);
+      const prev = this.devTradeToEl.value;
+      this.devTradeToEl.innerHTML = others.length
+        ? others.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}${a.agentTag ? ' [AGENT]' : ''}</option>`).join('')
+        : '<option value="">No one in room</option>';
+      if (others.some((a) => a.id === prev)) this.devTradeToEl.value = prev;
+    }
+  }
+
   refreshStatus() {
     const c = this.character;
     if (!c) return;
+    this.updateDevTools();
     const roomIdx = this.room?.roomIndex ?? c.roomIndex ?? 0;
     const roomInfo = this.floor?.rooms?.[roomIdx];
     const roomName = roomInfo?.name || `Depth ${c.depth} · Room ${roomIdx + 1}`;
@@ -1005,6 +1057,41 @@ export class DepthsClient {
       else if (action === 'interact') this.doInteract();
       else if (action === 'challenge') {
         if (this.challengeTarget) this.send({ type: 'challenge', targetId: this.challengeTarget });
+      } else if (action === 'dev') {
+        if (this.devEl) this.devEl.hidden = !this.devEl.hidden;
+      } else if (action === 'dev-close') {
+        if (this.devEl) this.devEl.hidden = true;
+      } else if (action === 'dev-teleport') {
+        const depth = Math.max(1, Math.floor(Number(this.el.querySelector('#dp-dev-depth')?.value) || 1));
+        const roomIndex = Math.max(0, Math.min(2, Math.floor(Number(this.el.querySelector('#dp-dev-room')?.value) || 0)));
+        this.send({ type: 'dev_action', action: 'teleport', depth, roomIndex });
+        if (this.devEl) this.devEl.hidden = true;
+      } else if (action === 'dev-spawn') {
+        const name = String(this.el.querySelector('#dp-dev-spawn-item')?.value || '').trim();
+        const qty = Math.max(1, Math.floor(Number(this.el.querySelector('#dp-dev-spawn-qty')?.value) || 1));
+        if (!name) {
+          this.addLog('Enter an item name to spawn.');
+        } else {
+          this.send({ type: 'dev_action', action: 'spawn', name, qty });
+        }
+      } else if (action === 'dev-use') {
+        const name = String(this.el.querySelector('#dp-dev-use-item')?.value || '').trim();
+        if (!name) {
+          this.addLog('Enter an item name or id to use.');
+        } else {
+          this.send({ type: 'dev_action', action: 'use', name });
+        }
+      } else if (action === 'dev-trade') {
+        const toCharId = this.devTradeToEl ? this.devTradeToEl.value : '';
+        const name = String(this.el.querySelector('#dp-dev-trade-item')?.value || '').trim();
+        const qty = Math.max(1, Math.floor(Number(this.el.querySelector('#dp-dev-trade-qty')?.value) || 1));
+        if (!toCharId) {
+          this.addLog('No one in the room to trade with.');
+        } else if (!name) {
+          this.addLog('Enter an item name to trade.');
+        } else {
+          this.send({ type: 'dev_action', action: 'trade', toCharId, name, qty });
+        }
       }
       return;
     }

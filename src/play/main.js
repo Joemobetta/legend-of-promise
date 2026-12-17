@@ -20,6 +20,7 @@ import { BattleScene } from './scenes/battle.js';
 import { AdminSystem } from './admin.js';
 import { RoomClient } from './room.js';
 import { DepthsClient } from './depths-client.js';
+import { AgentProgramPanel } from './agent-program.js';
 
 export class LegendOfPromiseGame {
   constructor(root) {
@@ -79,6 +80,7 @@ export class LegendOfPromiseGame {
       saveNow: () => this.saveNow(),
       returnToTitle: () => this.returnToTitle(),
       openDepths: () => this.openDepths(),
+      openProgram: (mode) => this.openProgram(mode),
       talk: () => {
         if (this.mode === 'field') this.world.talk();
       },
@@ -107,6 +109,13 @@ export class LegendOfPromiseGame {
     this.ui.showTitle(hasSavedGame());
     this.admin = new AdminSystem(this);
     this.room = new RoomClient(this);
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('admin_console') === '1') this.openProgram('admin');
+      else if (q.get('agent') === '1') this.openProgram('agent');
+    } catch {
+      /* ignore */
+    }
 
     this.debug = {
       game: this,
@@ -175,6 +184,8 @@ export class LegendOfPromiseGame {
     this.battle = null;
     if (this.depths) this.depths.close();
     this.depths = null;
+    if (this.program) this.program.close();
+    this.program = null;
     if (this.room) this.room.destroy();
     if (this.admin) this.admin.destroy();
     if (this.input) this.input.dispose?.();
@@ -253,18 +264,45 @@ export class LegendOfPromiseGame {
     this.ui.toast('Journey loaded.');
   }
 
-  openDepths() {
+  openDepths(autoContinue = false) {
     if (this.depths) return;
     if (this.mode !== 'title') return;
+    if (this.program) {
+      this.program.close();
+      this.program = null;
+    }
     this.ui.closePanel();
     this.depths = new DepthsClient(this);
-    void this.depths.open();
+    void this.depths.open(autoContinue);
   }
 
   closeDepths() {
     if (this.depths) {
       this.depths.close();
       this.depths = null;
+    }
+    if (this.mode === 'title') this.ui.showTitle(hasSavedGame());
+  }
+
+  openProgram(mode = 'admin') {
+    if (this.mode !== 'title') return;
+    if (this.depths) {
+      this.depths.close();
+      this.depths = null;
+    }
+    if (this.program) {
+      this.program.close();
+      this.program = null;
+    }
+    this.ui.closePanel();
+    this.program = new AgentProgramPanel(this, mode);
+    void this.program.open();
+  }
+
+  closeProgram() {
+    if (this.program) {
+      this.program.close();
+      this.program = null;
     }
     if (this.mode === 'title') this.ui.showTitle(hasSavedGame());
   }

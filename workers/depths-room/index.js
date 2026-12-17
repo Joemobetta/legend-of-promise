@@ -14,6 +14,14 @@ import {
   DEPTHS_WORLD_SEED,
   PROTOCOL_VERSION,
   HEROES,
+  BODIES,
+  bodyList,
+  applyBody,
+  AGENT_ROLES,
+  AGENT_ROLE_IDS,
+  PROGRAM_TITLES,
+  LOOT_TABLE,
+  addLoot,
   DIR_VEC,
   heroList,
   makeCharacter,
@@ -50,6 +58,7 @@ const KEY = {
   agent: (id) => `depths:agent:${id}`,
   token: (hash) => `depths:token:${hash}`,
   floor: (depth) => `depths:floor:${depth}`,
+  program: 'depths:program',
 };
 
 function json(data, status = 200) {
@@ -102,6 +111,10 @@ function publicActor(c) {
     id: c.id,
     name: c.name,
     hero: c.hero,
+    body: c.body || c.hero,
+    bodyKind: c.bodyKind || 'hero',
+    bodyName: c.bodyName || '',
+    bodySprite: c.bodySprite || '',
     isAgent: !!c.isAgent,
     agentAccount: !!c.agentAccount,
     agentRole: c.agentRole || '',
@@ -135,6 +148,7 @@ export class DepthsRoom {
     this.characters = new Map();
     this.agents = new Map();
     this.floors = new Map();
+    this.program = { agents: [] };
     this.online = new Map(); // charId -> { ws, input, moving, ... }
     this.battles = new Map();
     this.lockedEnemies = new Set(); // `${depth}:${enemyId}`
@@ -179,7 +193,14 @@ export class DepthsRoom {
         this.agents.set(c.id, c);
       }
     }
+    const program = await this.storage.get(KEY.program);
+    this.program = program && typeof program === 'object' ? program : { agents: [] };
+    if (!Array.isArray(this.program.agents)) this.program.agents = [];
     this._loaded = true;
+  }
+
+  async saveProgram() {
+    await this.storage.put(KEY.program, this.program);
   }
 
   async saveMeta() {
@@ -437,6 +458,12 @@ export class DepthsRoom {
       if (path === '/agents/register' && method === 'POST') return await this.handleAgentRegister(request);
       if (path === '/agents/login' && method === 'POST') return await this.handleAgentLogin(request);
       if (path === '/agent-login' && method === 'GET') return html(this.agentLoginPage(url));
+      if (path === '/program' && method === 'GET') return this.handleProgramList();
+      if (path === '/program/enlist' && method === 'POST') return await this.handleProgramEnlist(request);
+      if (path === '/program/remove' && method === 'POST') return await this.handleProgramRemove(request);
+      if (path === '/program/agent-login' && method === 'POST') return await this.handleProgramAgentLogin(request);
+      if (path === '/program/agent-token' && method === 'POST') return await this.handleProgramAgentToken(request);
+      if (path === '/program/assign' && method === 'POST') return await this.handleProgramAssign(request);
       if (path === '/admin/agents' && method === 'GET') return this.handleAdminAgents(url, request);
       if (path === '/admin/agents/kill-switch' && method === 'POST') return await this.handleAgentKillSwitch(request);
       if (path === '/admin/agents/kick' && method === 'POST') return await this.handleAgentKick(request);
@@ -458,6 +485,7 @@ export class DepthsRoom {
       characters: this.characters.size,
       agents: this.agents.size,
       agentAccounts: [...this.agents.values()].filter((a) => a.agentAccount).length,
+      programAgents: this.program.agents.length,
       online: this.onlineList().length,
       activeBattles: this.battles.size,
       floorsVisited: this.meta.floors.length,
@@ -708,6 +736,227 @@ export class DepthsRoom {
       this.online.delete(id);
     }
     return json({ ok: true, kicked });
+  }
+
+  // ---------- Agent NPC program (enlist agents, pick role + body) ----------
+
+  publicProgramAgent(a) {
+    const body = a.body && BODIES[a.body] ? BODIES[a.body] : null;
+    return {
+      id: a.id,
+      agentName: a.agentName,
+      titles: Array.isArray(a.titles) ? a.titles.slice() : [],
+      role: a.role || '',
+      body: a.body || '',
+      bodyName: body ? body.name : '',
+      bodyKind: body ? body.kind : '',
+      characterId: a.characterId || '',
+      status: a.role && a.body ? 'assigned' : 'enlisted',
+      assignedBy: a.assignedBy || '',
+      assignedAt: a.assignedAt || 0,
+      updatedAt: a.updatedAt || 0,
+    };
+  }
+
+  findProgramAgent(idOrName) {
+    const raw = clean(idOrName, 60);
+    if (!raw) return null;
+    const lower = raw.toLowerCase();
+    return this.program.agents.find((a) => a.id === raw || a.agentName.toLowerCase() === lower) || null;
+  }
+
+  programListPayload() {
+    return {
+      ok: true,
+      agents: this.program.agents.map((a) => this.publicProgramAgent(a)),
+      titles: PROGRAM_TITLES.slice(),
+      roles: AGENT_ROLES.map((r) => ({ ...r })),
+      bodies: bodyList(),
+    };
+  }
+
+  handleProgramList() {
+    return json(this.programListPayload());
+  }
+
+  async handleProgramEnlist(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const agentName = clean(body.agentName, 40);
+    if (agentName.length < 2) return json({ ok: false, error: 'agent_name_required' }, 400);
+    const wanted = Array.isArray(body.titles) ? body.titles : ['Legend of Promise'];
+    const titles = [...new Set(wanted.map((t) => clean(t, 40)).filter((t) => PROGRAM_TITLES.includes(t)))];
+    if (!titles.length) return json({ ok: false, error: 'title_required' }, 400);
+    let entry = this.program.agents.find((a) => a.agentName.toLowerCase() === agentName.toLowerCase());
+    const now = Date.now();
+    if (entry) {
+      entry.titles = titles;
+      entry.updatedAt = now;
+    } else {
+      entry = {
+        id: newId('pa'),
+        agentName,
+        titles,
+        role: '',
+        body: '',
+        characterId: '',
+        tokenHash: '',
+        assignedBy: '',
+        assignedAt: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.program.agents.push(entry);
+    }
+    await this.saveProgram();
+    return json({ ok: true, agent: this.publicProgramAgent(entry), agents: this.program.agents.map((a) => this.publicProgramAgent(a)) });
+  }
+
+  async handleProgramRemove(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const entry = this.findProgramAgent(body.id || body.agentName);
+    if (!entry) return json({ ok: false, error: 'not_enlisted' }, 404);
+    this.program.agents = this.program.agents.filter((a) => a !== entry);
+    await this.saveProgram();
+    return json({ ok: true, removed: entry.agentName, agents: this.program.agents.map((a) => this.publicProgramAgent(a)) });
+  }
+
+  // One server-side agent hero per enlisted agent. It uses the same character model
+  // as players: stats, skills, level, loot, tames, team, equipment slots.
+  async ensureProgramCharacter(entry) {
+    let char = entry.characterId ? this.agents.get(entry.characterId) : null;
+    if (char) return char;
+    char = [...this.agents.values()].find((a) => a.agentAccount && a.programAgentId === entry.id) || null;
+    if (char) {
+      entry.characterId = char.id;
+      return char;
+    }
+    const base = clean(entry.agentName, 20) || 'Agent';
+    let name = base;
+    if (this.nameTaken(name)) {
+      name = `${base}-NPC`.slice(0, 20);
+      let n = 2;
+      while (this.nameTaken(name) && n < 20) {
+        name = `${base}-${n}`.slice(0, 20);
+        n += 1;
+      }
+    }
+    const id = newId('pa');
+    char = makeCharacter({
+      id,
+      name,
+      body: entry.body || 'tael',
+      isAgent: true,
+      agentRole: entry.role || 'guide',
+      agentAccount: true,
+    });
+    char.isAgent = true;
+    char.agentAccount = true;
+    char.agentRole = entry.role || 'guide';
+    char.agentTag = 'AGENT';
+    char.autonomy = 'external';
+    char.programAgentId = entry.id;
+    this.meta.agentIds.push(id);
+    await this.saveMeta();
+    this.agents.set(id, char);
+    entry.characterId = id;
+    await this.saveAgent(char);
+    return char;
+  }
+
+  async handleProgramAgentLogin(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (this.agentPaused()) return json({ ok: false, error: 'agents_paused' }, 423);
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const entry = this.findProgramAgent(body.agentName);
+    if (!entry || !entry.titles.includes('Legend of Promise')) return json({ ok: false, error: 'not_enlisted' }, 404);
+    const char = await this.ensureProgramCharacter(entry);
+    const token = randomToken();
+    const hash = await sha256Hex(token);
+    entry.tokenHash = hash;
+    entry.updatedAt = Date.now();
+    await this.saveProgram();
+    await this.storage.put(KEY.token(hash), char.id);
+    return json({ ok: true, token, agent: this.publicProgramAgent(entry), character: publicCharacter(char) });
+  }
+
+  async handleProgramAgentToken(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (this.agentPaused()) return json({ ok: false, error: 'agents_paused' }, 423);
+    const token = clean(body.token, 200);
+    if (!token) return json({ ok: false, error: 'token_required' }, 400);
+    const hash = await sha256Hex(token);
+    const entry = this.program.agents.find((a) => a.tokenHash && a.tokenHash === hash) || null;
+    if (!entry) return json({ ok: false, error: 'invalid_token' }, 401);
+    const char = await this.ensureProgramCharacter(entry);
+    return json({ ok: true, token, agent: this.publicProgramAgent(entry), character: publicCharacter(char) });
+  }
+
+  async handleProgramAssign(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const entry = this.findProgramAgent(body.id || body.agentName);
+    if (!entry || !entry.titles.includes('Legend of Promise')) return json({ ok: false, error: 'not_enlisted' }, 404);
+    const role = clean(body.role, 30);
+    if (!AGENT_ROLE_IDS.includes(role)) return json({ ok: false, error: 'bad_role' }, 400);
+    const bodyId = clean(body.body, 40);
+    if (!BODIES[bodyId]) return json({ ok: false, error: 'bad_body' }, 400);
+    const char = await this.ensureProgramCharacter(entry);
+    applyBody(char, bodyId);
+    char.agentRole = role;
+    char.isAgent = true;
+    char.agentAccount = true;
+    char.agentTag = 'AGENT';
+    char.autonomy = 'external';
+    char.programAgentId = entry.id;
+    entry.role = role;
+    entry.body = bodyId;
+    entry.assignedBy = body.by === 'agent' ? 'agent' : 'admin';
+    entry.assignedAt = Date.now();
+    entry.updatedAt = Date.now();
+    await this.saveProgram();
+    await this.saveAgent(char);
+    this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+    this.sendToChar(char.id, {
+      type: 'event',
+      kind: 'program',
+      text: `Agent NPC program: role ${role}, body ${BODIES[bodyId].name}.`,
+    });
+    const roleDef = AGENT_ROLES.find((r) => r.id === role);
+    const bodyDef = bodyList().find((b) => b.id === bodyId);
+    await this.broadcastState(true);
+    return json({ ok: true, agent: this.publicProgramAgent(entry), character: publicCharacter(char), role: roleDef, body: bodyDef });
   }
 
   // ---------- WebSocket ----------
@@ -988,6 +1237,10 @@ if (token) { $('token').value = token; $('outToken').textContent = token; }
       }
       if (type === 'battle_action') {
         await this.handleBattleAction(char, msg);
+        return;
+      }
+      if (type === 'dev_action') {
+        await this.handleDevAction(char, msg, rt);
         return;
       }
       if (['save', 'state', 'set_stats', 'set_loot', 'set_level', 'teleport'].includes(type)) {
@@ -1295,6 +1548,120 @@ if (token) { $('token').value = token; $('outToken').textContent = token; }
         }
       }
     }
+  }
+
+  // ---------- DEV Agent super powers ----------
+
+  async handleDevAction(char, msg, rt) {
+    if (char.agentRole !== 'dev_agent') {
+      this.sendError(char.id, 'not_dev_agent');
+      return;
+    }
+    const action = clean(msg.action, 30).toLowerCase();
+    if (action === 'teleport') {
+      const depth = Math.floor(clampNum(msg.depth, 1, 999, char.depth || 1));
+      const roomIndex = Math.floor(clampNum(msg.roomIndex, 0, ROOM_COUNT - 1, 0));
+      const floor = await this.getFloor(depth);
+      char.depth = floor.depth;
+      char.roomIndex = roomIndex;
+      const room = floor.rooms[roomIndex];
+      char.x = room.entry.x;
+      char.y = room.entry.y;
+      char.facing = 'right';
+      char.moving = false;
+      if (!char.deepestDepth || char.deepestDepth < floor.depth) char.deepestDepth = floor.depth;
+      if (rt) {
+        rt.input = { dir: null, moving: false };
+        rt.lastSentState = '';
+      }
+      await this.saveAgent(char);
+      this.sendToChar(char.id, { type: 'room', character: publicCharacter(char), floor: this.floorShell(floor), room: this.roomStateFor(floor, roomIndex) });
+      this.sendToChar(char.id, { type: 'event', kind: 'dev', text: `DEV teleport to Depth ${floor.depth}, ${room.name}.` });
+      await this.broadcastState(true);
+      await this.ensureTick();
+      return;
+    }
+    if (action === 'spawn') {
+      const qty = Math.floor(clampNum(msg.qty, 1, 99, 1));
+      const rawName = clean(msg.name, 60);
+      const rawId = clean(msg.itemId, 40);
+      const known = LOOT_TABLE.find((t) => t.id === rawId || t.id === rawName.toLowerCase() || t.name.toLowerCase() === rawName.toLowerCase());
+      const item = known
+        ? { ...known }
+        : {
+            id: rawId || rawName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40),
+            name: rawName || rawId,
+            rarity: 'custom',
+            value: 0,
+          };
+      if (!item.id || !item.name) {
+        this.sendError(char.id, 'item_required');
+        return;
+      }
+      addLoot(char.loot, item, qty);
+      await this.saveAgent(char);
+      this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+      this.sendToChar(char.id, { type: 'event', kind: 'dev', text: `DEV spawned ${item.name} x${qty}.` });
+      await this.broadcastState(true);
+      return;
+    }
+    if (action === 'use') {
+      const rawId = clean(msg.itemId, 40);
+      const rawName = clean(msg.name, 60).toLowerCase();
+      const owned = (char.loot || []).find((i) => i.id === rawId || i.name.toLowerCase() === rawName);
+      const known = owned || LOOT_TABLE.find((t) => t.id === rawId || t.id === rawName || t.name.toLowerCase() === rawName);
+      if (!known) {
+        this.sendError(char.id, 'item_not_found');
+        return;
+      }
+      if (owned) {
+        owned.qty = (owned.qty || 1) - 1;
+        if (owned.qty <= 0) char.loot = char.loot.filter((i) => i !== owned);
+      }
+      char.hp = Math.min(char.maxHp, char.hp + 40);
+      char.pp = Math.min(char.maxPp, char.pp + 20);
+      await this.saveAgent(char);
+      this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+      this.sendToChar(char.id, { type: 'event', kind: 'dev', text: `DEV used ${known.name}. +40 HP, +20 PP.` });
+      return;
+    }
+    if (action === 'trade') {
+      const targetId = clean(msg.toCharId, 60);
+      const target = targetId ? this.getCharacter(targetId) : null;
+      if (!target || target.id === char.id) {
+        this.sendError(char.id, 'invalid_target');
+        return;
+      }
+      const rawId = clean(msg.itemId, 40);
+      const rawName = clean(msg.name, 60).toLowerCase();
+      const wantedQty = Math.floor(clampNum(msg.qty, 1, 99, 1));
+      const owned = (char.loot || []).find((i) => i.id === rawId || i.name.toLowerCase() === rawName);
+      let item = null;
+      let qty = wantedQty;
+      if (owned) {
+        qty = Math.min(wantedQty, owned.qty || 1);
+        item = { ...owned };
+        owned.qty = (owned.qty || 1) - qty;
+        if (owned.qty <= 0) char.loot = char.loot.filter((i) => i !== owned);
+      } else {
+        const known = LOOT_TABLE.find((t) => t.id === rawId || t.id === rawName || t.name.toLowerCase() === rawName);
+        if (!known) {
+          this.sendError(char.id, 'item_not_found');
+          return;
+        }
+        item = { ...known };
+      }
+      addLoot(target.loot, item, qty);
+      await this.saveAgent(char);
+      await this.saveCharacterLike(target);
+      this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+      this.sendToChar(char.id, { type: 'event', kind: 'dev', text: `DEV traded ${item.name} x${qty} to ${target.name}.` });
+      this.sendToChar(target.id, { type: 'character', character: publicCharacter(target) });
+      this.sendToChar(target.id, { type: 'event', kind: 'trade', text: `DEV ${char.name} traded you ${item.name} x${qty}.` });
+      await this.broadcastState(true);
+      return;
+    }
+    this.sendError(char.id, 'unknown_dev_action');
   }
 
   // ---------- interactions ----------
