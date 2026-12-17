@@ -257,9 +257,11 @@ async function main() {
 
   // Pure collision rules: chest, locked ladder and open ladder are solid for agents too.
   const pureFloor = generateFloor(1);
-  const vault = pureFloor.rooms[2];
+  // Floor 1 is now a 5-room layout from Navi JSON: chest (room 4) and ladder (room 5) live in separate rooms.
+  const vault = pureFloor.rooms[pureFloor.ladder.roomIndex ?? 2];
+  const chestVault = pureFloor.rooms[pureFloor.chest.roomIndex ?? 2];
   check(
-    blockedAt(vault, pureFloor.chest.x, pureFloor.chest.y, HERO_RADIUS, pureFloor) &&
+    blockedAt(chestVault, pureFloor.chest.x, pureFloor.chest.y, HERO_RADIUS, pureFloor) &&
       blockedAt(vault, pureFloor.ladder.x, pureFloor.ladder.y, HERO_RADIUS, pureFloor),
     'collision: chest and locked ladder block their centers'
   );
@@ -279,10 +281,10 @@ async function main() {
     `collision: agent stops at open ladder (x=${agentOpen.x})`
   );
   const agentNorth = { x: pureFloor.chest.x, y: pureFloor.chest.y - 100 };
-  for (let i = 0; i < 40; i += 1) tryMove(agentNorth, 0, 8, vault, pureFloor);
+  for (let i = 0; i < 40; i += 1) tryMove(agentNorth, 0, 8, chestVault, pureFloor);
   check(
     agentNorth.y <= pureFloor.chest.y - CHEST_HALF - HERO_RADIUS + 0.01 &&
-      blockedAt(vault, pureFloor.chest.x, pureFloor.chest.y, HERO_RADIUS, pureFloor),
+      blockedAt(chestVault, pureFloor.chest.x, pureFloor.chest.y, HERO_RADIUS, pureFloor),
     `collision: agent stops at chest (y=${agentNorth.y})`
   );
 
