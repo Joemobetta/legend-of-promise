@@ -17,7 +17,7 @@ export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
-export const LAYOUT_REV = 2;
+export const LAYOUT_REV = 3;
 export const ENTRY_X = 96;
 export const ENTRY_Y = 256;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
@@ -712,9 +712,11 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     });
     roomSolids.push(lr ? lr.solids || [] : []);
   }
-  // Keep the entry point (96,256) clear on every floor: drop JSON solids that cover it.
-  if (layout && roomSolids[0]) {
-    roomSolids[0] = roomSolids[0].filter((s) => !(s.x < ENTRY_X + 44 && s.x + s.w > ENTRY_X - 44 && s.y < ENTRY_Y + 44 && s.y + s.h > ENTRY_Y - 44));
+  // Keep the entry point (96,256) clear in every room: drop JSON solids that cover it.
+  if (layout) {
+    for (let i = 0; i < roomSolids.length; i += 1) {
+      roomSolids[i] = roomSolids[i].filter((s) => !(s.x < ENTRY_X + 44 && s.x + s.w > ENTRY_X - 44 && s.y < ENTRY_Y + 44 && s.y + s.h > ENTRY_Y - 44));
+    }
   }
   // Chest and ladder must stay reachable: drop JSON solids that cover their points.
   if (layout) {
