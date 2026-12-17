@@ -1328,11 +1328,13 @@ export class DepthsClient {
     // DRAFT formation: Tames in a front row (max 4, centered, backs to camera) shielding the party.
     const { tameRow } = this.formationSlots(mySide);
     const heroRow = allies.length || 1;
-    const heroGap = Math.min(74, 300 / Math.max(1, heroRow));
-    const heroXs = allies.map((_, i) => W * 0.56 - ((heroRow - 1) * heroGap) / 2 + i * heroGap);
+    // DRAFT: keep the party/Tame rows left of the mobile command column so 4 slots never sit under the buttons.
+    const rowCx = W * 0.40;
+    const heroGap = Math.min(64, 236 / Math.max(1, heroRow));
+    const heroXs = allies.map((_, i) => rowCx - ((heroRow - 1) * heroGap) / 2 + i * heroGap);
     const tameN = tameRow.length;
-    const tameGap = Math.min(68, 280 / Math.max(1, tameN));
-    const tameXs = tameRow.map((_, i) => W * 0.56 - ((tameN - 1) * tameGap) / 2 + i * tameGap);
+    const tameGap = Math.min(60, 232 / Math.max(1, tameN));
+    const tameXs = tameRow.map((_, i) => rowCx - ((tameN - 1) * tameGap) / 2 + i * tameGap);
     tameRow.forEach((tm, i) => {
       // One front slot per Tame, side by side, centered in front of the party row (never stacked).
       const x = tameXs[i] + Math.sin(t * 2.4 + i) * 3;
