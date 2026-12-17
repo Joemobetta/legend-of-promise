@@ -563,6 +563,7 @@ export class BattleScene {
     });
     if (!this.active) return;
     this.compAnim = { mode: 'victory', t0: performance.now(), duration: 0 };
+    this.heroAnim = { mode: 'victory', t0: performance.now(), duration: 0 };
     sfx('confirm');
     this.setMsg(BATTLE_TEXT.victory);
     this.levelMessages = [];
@@ -592,6 +593,7 @@ export class BattleScene {
   async handleDefeat() {
     sfx('cancel');
     this.setMsg(BATTLE_TEXT.heroDown);
+    this.heroAnim = { mode: 'death', t0: performance.now(), duration: 900 };
     await wait(900);
     if (!this.active) return;
     this.continueOutcome = 'lose';
@@ -789,6 +791,11 @@ export class BattleScene {
   }
 
   drawHero(ctx, L, now) {
+    // Bright chibi hero battle sheet (Navi approved 06:36 UTC): 256x320,
+    // 4x5 grid of 64x64, feet baseline y=60. Back view (teammate slot) faces
+    // the enemy upper-left; no horizontal flip so the staff slash leads left.
+    // Row 0 idle sway, row 1 attack (windup/lunge/slash/recover),
+    // row 2 cast glow, row 3 hurt x2 + defend x2, row 4 victory x2 + death x2.
     const img = images.heroBattle;
     if (!img) return;
     const { x, y, size } = L.hero;
@@ -799,32 +806,45 @@ export class BattleScene {
     let alpha = 1;
     const a = this.heroAnim;
     if (a.mode === 'idle') {
-      col = SHEET_SEQ[Math.floor((now - a.t0) / 180) % SHEET_SEQ.length];
+      const seq = [0, 1, 2, 1];
+      row = 0;
+      col = seq[Math.floor((now - a.t0) / 200) % seq.length];
     } else if (a.mode === 'attack') {
       const p = clamp((now - a.t0) / a.duration, 0, 1);
       row = 1;
       col = Math.min(3, Math.floor(p * 4));
       const lunge = Math.sin(p * Math.PI);
-      dx = -lunge * size * 0.62;
-      dy = -lunge * size * 0.1;
+      dx = -lunge * size * 0.52;
+      dy = -lunge * size * 0.08;
     } else if (a.mode === 'cast') {
       const p = clamp((now - a.t0) / a.duration, 0, 1);
       row = 2;
-      col = Math.floor(p * 2) % 2;
-      dy = -Math.sin(p * Math.PI) * size * 0.04;
+      col = Math.min(3, Math.floor(p * 4));
+      dy = -Math.sin(p * Math.PI) * size * 0.03;
     } else if (a.mode === 'defend') {
-      col = 0;
-      dy = -2;
+      row = 3;
+      col = 2 + (Math.floor((now - a.t0) / 140) % 2);
     } else if (a.mode === 'hurt') {
-      row = 2;
-      col = 2 + (Math.floor((now - a.t0) / 85) % 2);
+      row = 3;
+      col = Math.floor((now - a.t0) / 85) % 2;
       dx = Math.sin((now - a.t0) / 20) * 4;
+    } else if (a.mode === 'victory') {
+      const p2 = Math.floor((now - a.t0) / 220) % 2;
+      row = 4;
+      col = p2;
+      dy = -Math.abs(Math.sin((now - a.t0) / 220)) * size * 0.04;
+    } else if (a.mode === 'death') {
+      const p = clamp((now - a.t0) / (a.duration || 900), 0, 1);
+      row = 4;
+      col = 2 + Math.min(1, Math.floor(p * 2));
+      alpha = 0.35 + 0.65 * (1 - p);
+      dy = p * size * 0.05;
     }
     ctx.save();
     ctx.globalAlpha = alpha;
     const draw = (extraAlpha = 1) => {
       ctx.globalAlpha = alpha * extraAlpha;
-      drawCell(ctx, img, col, row, 64, 64, x - size / 2 + dx, y - size * 0.94 + dy, size, size, true);
+      drawCell(ctx, img, col, row, 64, 64, x - size / 2 + dx, y - size * 0.94 + dy, size, size, false);
     };
     draw(1);
     if (now - this.heroFlash < 110) {
