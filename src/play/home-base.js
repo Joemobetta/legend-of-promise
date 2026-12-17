@@ -449,7 +449,7 @@ export class HomeBaseClient {
   nearMarket() {
     if (this.scene !== 'town') return false;
     const p = this.player;
-    return p.x > 840 && p.x < 1370 && p.y > 640 && p.y < 800;
+    return p.x > 740 && p.x < 1400 && p.y > 560 && p.y < 880;
   }
 
   nearChest() {
