@@ -17,7 +17,7 @@ export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
-export const LAYOUT_REV = 4;
+export const LAYOUT_REV = 5;
 export const ENTRY_X = 96;
 export const ENTRY_Y = 256;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
@@ -745,7 +745,15 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
       const template = isVaultGuard ? pool[pool.length - 1] : pool[Math.floor(rand() * pool.length)];
       const roomSpawns = layout && layout.rooms[r].spawns && layout.rooms[r].spawns.length ? layout.rooms[r].spawns : null;
       const base = SPAWN_POINTS[r % SPAWN_POINTS.length];
-      const point = roomSpawns ? roomSpawns[c % roomSpawns.length] : base[c % base.length];
+      // DRAFT: on layout floors without JSON spawn points, keep default spawns out of room solids
+      // (Floor 11 center arena has a large kiln pillar; an enemy inside it blocked floor clear).
+      const safeSpawn = () => {
+        const solids = roomSolids[r] || [];
+        const free = (p) => p.x >= 96 && p.x <= ROOM_W - 96 && p.y >= 96 && p.y <= ROOM_H - 96 && !solids.some((s) => p.x > s.x - 28 && p.x < s.x + s.w + 28 && p.y > s.y - 28 && p.y < s.y + s.h + 28);
+        const opts = [...base, { x: 130, y: 150 }, { x: 638, y: 150 }, { x: 130, y: 362 }, { x: 638, y: 362 }, { x: 130, y: 256 }, { x: 638, y: 256 }, { x: 384, y: 106 }, { x: 384, y: 410 }].filter(free);
+        return opts.length ? opts[c % opts.length] : base[c % base.length];
+      };
+      const point = roomSpawns ? roomSpawns[c % roomSpawns.length] : layout ? safeSpawn() : base[c % base.length];
       const jx = layout ? 0 : Math.round((rand() - 0.5) * 24);
       const jy = layout ? 0 : Math.round((rand() - 0.5) * 24);
       const hp = Math.round(template.hp * hpScale);
