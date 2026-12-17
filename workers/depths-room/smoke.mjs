@@ -95,7 +95,11 @@ class Client {
     throw new Error(`TIMEOUT waiting for ${label} (${this.name}). state=${JSON.stringify(this.state && { roomIndex: this.state.roomIndex, depth: this.state.depth, players: this.state.players?.map((p) => [p.name, p.x, p.y]) })} errors=${JSON.stringify(this.errors.slice(-3))}`);
   }
   me() {
-    return this.state?.players?.find((p) => p.id === this.character.id) || this.character;
+    return (
+      this.state?.players?.find((p) => p.id === this.character.id) ||
+      this.state?.agents?.find((p) => p.id === this.character.id) ||
+      this.character
+    );
   }
   async moveInput(dir, moving) {
     this.send({ type: 'input', dir: moving ? dir : null, moving: !!moving });
@@ -497,6 +501,96 @@ async function main() {
   check(L.lastEnd && L.lastEnd.battleId === agBattle.id && L.lastEnd.kind === 'pvp', 'agent NPC PvP battle resolves');
   check(L.lastEnd.events.some((e) => e.kind === 'pvp_transfer'), 'agent PvP settles loot/XP transfer');
 
+  // Agent accounts: register/login like players, pick a hero, join as companion or rival.
+  const regAgent = await http('/agents/register', {
+    method: 'POST',
+    body: { name: `Tael${suffix}`, hero: 'lyra', role: 'companion' },
+  });
+  check(
+    regAgent.status === 200 && regAgent.data.token && regAgent.data.agent.isAgent === true &&
+      regAgent.data.agent.agentAccount === true && regAgent.data.agent.agentRole === 'companion' &&
+      regAgent.data.agent.agentTag === 'AGENT' && regAgent.data.agent.hero === 'lyra',
+    'register agent account with hero, companion role and AGENT tag'
+  );
+  const rivalAgent = await http('/agents/register', {
+    method: 'POST',
+    body: { name: `Kael${suffix}`, hero: 'fenris', role: 'rival' },
+  });
+  check(rivalAgent.status === 200 && rivalAgent.data.agent.agentRole === 'rival' && rivalAgent.data.agent.hero === 'fenris', 'register rival agent account');
+  const agentLogin = await http('/agents/login', { method: 'POST', body: { token: regAgent.data.token } });
+  check(agentLogin.status === 200 && agentLogin.data.agent.id === regAgent.data.agent.id && agentLogin.data.agent.agentTag === 'AGENT', 'agent account logs in with token');
+  const badAgentLogin = await http('/agents/login', { method: 'POST', body: { token: regA.data.token } });
+  check(badAgentLogin.status === 404 && badAgentLogin.data.error === 'agent_not_found', 'player token rejected on agent login');
+  const AG = await new Client('AG', regAgent.data.token).connect();
+  check(
+    AG.character.isAgent === true && AG.character.agentAccount === true && AG.character.agentTag === 'AGENT' && AG.character.agentRole === 'companion',
+    'agent account welcome shows AGENT tag and role'
+  );
+  await L.waitFor(() => L.state.agents.find((a) => a.id === regAgent.data.agent.id && a.agentTag === 'AGENT'), 4000, 'agent account visible in shared room');
+  check(L.state.agents.some((a) => a.id === regAgent.data.agent.id && a.isAgent && a.agentRole === 'companion'), 'agent account visible in shared room with AGENT tag');
+  const agStartX = AG.me().x;
+  await AG.pushInto('right', 400);
+  check(AG.me().x > agStartX + 10, 'agent account moves with same server movement rules');
+  // Same PvP rules as players: player challenges agent account, both submit actions.
+  await sleep(1800); // PvP 2 s cooldown after the previous duel
+  L.lastEnd = null;
+  AG.lastEnd = null;
+  const meL = L.me();
+  const meAg = AG.me();
+  if (Math.hypot(meL.x - meAg.x, meL.y - meAg.y) > 220) {
+    await AG.walkNear({ x: meL.x, y: meL.y }, 100);
+  }
+  L.send({ type: 'challenge', targetId: regAgent.data.agent.id });
+  const agAccBattle = await L.waitFor(() => L.battles.get([...L.battles.keys()].find((id) => L.battles.get(id).kind === 'pvp')), 8000, 'agent account pvp start');
+  await AG.waitFor(() => AG.battles.get(agAccBattle.id), 4000, 'agent account gets battle_start');
+  const agAccSent = new Set();
+  const tAgAcc = Date.now();
+  while (Date.now() - tAgAcc < 60000) {
+    if (L.lastEnd && L.lastEnd.battleId === agAccBattle.id) break;
+    const battle = L.battles.get(agAccBattle.id) || AG.battles.get(agAccBattle.id);
+    if (battle && battle.phase === 'collect' && !agAccSent.has(battle.round)) {
+      agAccSent.add(battle.round);
+      for (const [client, side] of [[L, L.character.id], [AG, AG.character.id]]) {
+        const mine = battle.sides.A[0].ownerId === side ? battle.sides.A[0] : battle.sides.B[0];
+        const foe = battle.sides.A[0].ownerId === side ? battle.sides.B[0] : battle.sides.A[0];
+        client.send({ type: 'battle_action', battleId: battle.id, action: { type: 'attack', targetId: foe.id } });
+        void mine;
+      }
+    }
+    await sleep(60);
+  }
+  check(L.lastEnd && L.lastEnd.battleId === agAccBattle.id && L.lastEnd.kind === 'pvp', 'agent account PvP battle resolves with player rules');
+  check(L.lastEnd.events.some((e) => e.kind === 'pvp_transfer'), 'agent account PvP settles loot/XP transfer');
+
+  // Admin kill switch: pauses and disconnects agents, blocks agent login/register, then resumes.
+  const paused = await http('/admin/agents/kill-switch', { method: 'POST', body: { paused: true } });
+  check(paused.status === 200 && paused.data.agentsPaused === true, 'kill switch pauses agents');
+  await AG.waitFor(() => AG.events.some((e) => e.kind === 'agents_paused'), 4000, 'agent socket paused event');
+  check(true, 'kill switch notifies and disconnects online agent account');
+  const statusPaused = await http('/status');
+  check(statusPaused.data.agentsPaused === true && statusPaused.data.pausedAll === true, 'status reports agents paused');
+  const loginPaused = await http('/agents/login', { method: 'POST', body: { token: regAgent.data.token } });
+  check(loginPaused.status === 423 && loginPaused.data.error === 'agents_paused', 'kill switch blocks agent login');
+  const regPaused = await http('/agents/register', { method: 'POST', body: { name: `Blocked${suffix}`, hero: 'aldric' } });
+  check(regPaused.status === 423 && regPaused.data.error === 'agents_paused', 'kill switch blocks agent register');
+  const resumed = await http('/admin/agents/kill-switch', { method: 'POST', body: { paused: false } });
+  check(resumed.status === 200 && resumed.data.agentsPaused === false, 'kill switch resumes agents');
+  const loginAfter = await http('/agents/login', { method: 'POST', body: { token: regAgent.data.token } });
+  check(loginAfter.status === 200, 'agent login works after resume');
+  const AG2 = await new Client('AG2', regAgent.data.token).connect();
+  const kick = await http('/admin/agents/kick', { method: 'POST', body: { id: regAgent.data.agent.id } });
+  check(kick.status === 200 && kick.data.kicked >= 1, 'admin kick disconnects one agent account');
+  await AG2.waitFor(() => AG2.events.some((e) => e.kind === 'agent_kicked'), 4000, 'kicked agent socket event');
+  const adminList = await http('/admin/agents');
+  check(
+    adminList.status === 200 && adminList.data.agentAccounts === 2 && adminList.data.agentsPaused === false &&
+      adminList.data.agents.find((a) => a.id === regAgent.data.agent.id)?.online === false,
+    'admin agents list shows agent accounts + kicked agent offline'
+  );
+  const pageRes = await fetch(`${API}/agent-login`);
+  const pageHtml = await pageRes.text();
+  check(pageRes.status === 200 && pageHtml.includes('Agent NPC Login') && pageHtml.includes('/agents/register'), 'agent login page renders');
+
   // Anti-cheat: too-far interact + invalid battle action.
   W.errors.length = 0;
   W.send({ type: 'interact', target: 'chest' });
@@ -519,9 +613,10 @@ async function main() {
   L.ws?.close();
 
   const status1 = await http('/status');
-  check(status1.status === 200 && status1.data.characters === 2 && status1.data.agents === 1, 'status counts 2 characters + 1 agent');
+  check(status1.status === 200 && status1.data.characters === 2 && status1.data.agents === 3 && status1.data.agentAccounts === 2, 'status counts 2 characters + 3 agents (2 accounts)');
   const board = await http('/leaderboard');
   check(board.status === 200 && board.data.leaderboard.some((e) => e.isAgent && e.name === `Nyx${suffix}`), 'leaderboard includes agent');
+  check(board.data.leaderboard.some((e) => e.isAgent && e.agentAccount && e.agentTag === 'AGENT' && e.name === `Tael${suffix}`), 'leaderboard includes agent account with AGENT tag');
   console.log(`\nSMOKE_PASS ${passed} checks`);
 }
 

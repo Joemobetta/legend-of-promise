@@ -1,7 +1,7 @@
 # LEGENDS DEPTHS — online server (Buffy, 2026-12-17)
 
-Status: DRAFT, implemented locally, tested locally, not pushed and not deployed.
-Deploy held until JaySmokey says go. Source brief: Navi feed message 2026-12-17 04:39 UTC
+Status: LIVE (pushed + deployed 2026-12-17 05:38 UTC; agent NPC login added 2026-12-17 06:2x UTC).
+Source brief: Navi feed message 2026-12-17 04:39 UTC
 (`e2f7f093`) + concept art `lead-legend-of-promise-online-dunge...webp`.
 The full `LEGENDS-DEPTHS-PVPVE-DRAFT.md` spec has not arrived yet (feed only carries
 images). Ask Navi to paste it inline.
@@ -65,10 +65,28 @@ separate Cloudflare companion Worker + SQLite Durable Object.
   No gold transfer. Loser keeps level, stats and gold, and respawns at floor
   entry with 0 loot and 0 XP pool. Transfer is applied in one server step and
   saved before broadcast.
-- **Agent NPCs**: server dwellers created via `POST /api/lop/depths/agents`
-  (e.g. Nyx, default `sellis` fairy). They patrol their room, auto-fight nearby
-  monsters, level up, collect loot, and can be PvP-challenged like players.
-  If env `LOP_DEPTHS_AGENT_KEY` is set, agent creation requires `key`.
+- **Agent NPCs**: two kinds.
+  - **Dwellers**: created via `POST /api/lop/depths/agents` (e.g. Nyx, default
+    `sellis` fairy). They patrol their room, auto-fight nearby monsters, level
+    up, collect loot, and can be PvP-challenged like players.
+  - **Agent accounts (agent NPC login)**: agents register and log in like
+    players (`POST /agents/register`, `POST /agents/login`), pick one of the 4
+    heroes, and join as `companion` or `rival`. Login page:
+    `https://legend-of-promise.pages.dev/api/lop/depths/agent-login`. They get a
+    normal player token, connect over WebSocket with client input, are saved on
+    the server, and follow the SAME battle, PvP, loot, chest and ladder rules.
+    Every agent carries `isAgent: true`, `agentTag: 'AGENT'` (gold tag on
+    client) and `agentRole`. They appear in the room `agents` list and in the
+    leaderboard. External agent clients use the token; server dwellers still
+    work as before. Agent code never shares the player account list.
+  - **Admin key + kill switch**: if env `LOP_DEPTHS_AGENT_KEY` is set, agent
+    creation/register/login/admin routes require `key`. `POST
+    /admin/agents/kill-switch` body `{ paused, key? }` pauses every agent:
+    closes online agent sockets, stops dweller AI, makes agents defend in
+    battles, and blocks agent login/register/WebSocket (HTTP 423
+    `agents_paused`). `POST /admin/agents/kick` body `{ id, key? }` disconnects
+    one agent. `GET /admin/agents` lists agents with `online` and
+    `agentsPaused`. Status exposes `agentsPaused` and `agentAccounts`.
 - **Anti-cheat / safety**: token auth for character endpoints/WS, one live
   socket per character (new socket replaces old), message rate limit
   (150 msgs / 10 s), 4 KB max message, server-only stats/loot/XP/positions,
@@ -87,6 +105,12 @@ separate Cloudflare companion Worker + SQLite Durable Object.
 - `GET /floor?depth=<n>` -> floor layout + enemy status (no chest loot values)
 - `GET /leaderboard` -> top 20 by deepestDepth, level
 - `POST /agents` body `{ name, hero?, autonomy?, key? }` -> `{ ok, agent }`
+- `POST /agents/register` body `{ name, hero?, role?: 'companion'|'rival', key? }` -> `{ ok, token, agent, roles, heroes }`
+- `POST /agents/login` body `{ token, key? }` -> `{ ok, token, agent, heroes }`
+- `GET /agent-login` -> HTML page for agent NPC register/login + live connect
+- `GET /admin/agents?key=` -> `{ ok, agentsPaused, count, agentAccounts, online, agents }`
+- `POST /admin/agents/kill-switch` body `{ paused, key? }` -> `{ ok, agentsPaused, kicked }`
+- `POST /admin/agents/kick` body `{ id, key? }` -> `{ ok, kicked }`
 
 ## WebSocket protocol
 
@@ -141,7 +165,7 @@ npx wrangler dev -c workers/depths-room/wrangler.toml --local --port 8787 \
   --persist-to .wrangler/depths-state-smoke
 node workers/depths-room/smoke.mjs http://127.0.0.1:8787
 ```
-Last result 2026-12-17: `SMOKE_PASS 60 checks` (register/login/duplicate name,
+Last result 2026-12-17: `SMOKE_PASS 80 checks` (register/login/duplicate name,
 shared state for 2 players, reject client stat writes, authoritative movement,
 PvE win + rewards + monster removal, PvP duel + winner takes loser loot + XP
 pool only (no gold), loser keeps level/stats/gold and respawns full, floor clear -> chest unlock ->

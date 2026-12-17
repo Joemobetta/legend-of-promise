@@ -208,7 +208,7 @@ export function heroList() {
   });
 }
 
-export function makeCharacter({ id, name, hero = 'aldric', isAgent = false, now = Date.now() }) {
+export function makeCharacter({ id, name, hero = 'aldric', isAgent = false, agentRole = '', agentAccount = false, now = Date.now() }) {
   const h = HEROES[hero] || HEROES.aldric;
   return {
     id,
@@ -216,6 +216,9 @@ export function makeCharacter({ id, name, hero = 'aldric', isAgent = false, now 
     hero: h.id,
     title: h.title,
     isAgent: !!isAgent,
+    agentAccount: !!isAgent && !!agentAccount,
+    agentRole: isAgent ? txt(agentRole, 20) || (agentAccount ? 'rival' : 'dweller') : '',
+    agentTag: isAgent ? 'AGENT' : '',
     level: 1,
     exp: 0,
     lifetimeExp: 0,
@@ -247,7 +250,15 @@ export function makeCharacter({ id, name, hero = 'aldric', isAgent = false, now 
 
 export function normalizeCharacter(raw) {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
-  const base = makeCharacter({ id: raw.id, name: raw.name, hero: raw.hero, isAgent: !!raw.isAgent, now: raw.createdAt || Date.now() });
+  const base = makeCharacter({
+    id: raw.id,
+    name: raw.name,
+    hero: raw.hero,
+    isAgent: !!raw.isAgent,
+    agentRole: raw.agentRole,
+    agentAccount: !!raw.agentAccount,
+    now: raw.createdAt || Date.now(),
+  });
   const out = { ...base, ...raw };
   out.skills = Array.isArray(raw.skills) && raw.skills.length ? raw.skills : base.skills;
   out.djinn = Array.isArray(raw.djinn) && raw.djinn.length ? raw.djinn.map((d) => ({ ...d, state: d.state || 'set', recover: d.recover || 0 })) : base.djinn;
@@ -268,6 +279,9 @@ export function publicCharacter(c) {
     hero: c.hero,
     title: c.title || '',
     isAgent: !!c.isAgent,
+    agentAccount: !!c.agentAccount,
+    agentRole: c.agentRole || '',
+    agentTag: c.isAgent ? 'AGENT' : '',
     level: c.level,
     exp: c.exp,
     expToNext: expToNext(c.level),
@@ -638,6 +652,8 @@ export function makeHeroCombatant(c, side) {
     name: c.name,
     isMonster: false,
     isAgent: !!c.isAgent,
+    agentAccount: !!c.agentAccount,
+    agentRole: c.agentRole || '',
     hero: c.hero,
     element: c.element,
     weak: null,

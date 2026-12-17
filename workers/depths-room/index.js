@@ -59,6 +59,13 @@ function json(data, status = 200) {
   });
 }
 
+function html(body, status = 200) {
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
 function clean(v, max = 120) {
   return String(v ?? '')
     .replace(/[\u0000-\u001f<>]/g, '')
@@ -96,6 +103,9 @@ function publicActor(c) {
     name: c.name,
     hero: c.hero,
     isAgent: !!c.isAgent,
+    agentAccount: !!c.agentAccount,
+    agentRole: c.agentRole || '',
+    agentTag: c.isAgent ? 'AGENT' : '',
     level: c.level,
     element: c.element,
     x: Math.round(c.x * 10) / 10,
@@ -165,6 +175,7 @@ export class DepthsRoom {
       const c = normalizeCharacter(raw);
       if (c) {
         c.isAgent = true;
+        c.agentTag = 'AGENT';
         this.agents.set(c.id, c);
       }
     }
@@ -236,13 +247,27 @@ export class DepthsRoom {
     const hash = await sha256Hex(token);
     const id = await this.storage.get(KEY.token(hash));
     if (!id) return null;
-    return this.characters.get(id) || null;
+    return this.getCharacter(id);
+  }
+
+  agentPaused() {
+    return !!(this.meta && this.meta.agentsPaused);
+  }
+
+  agentKeyOk(body) {
+    const expectedKey = this.env && this.env.LOP_DEPTHS_AGENT_KEY;
+    if (!expectedKey) return true;
+    return clean(body && body.key, 200) === expectedKey;
+  }
+
+  isAgentOnline(agentId) {
+    return this.isOnline(agentId);
   }
 
   onlineList() {
     const list = [];
     for (const [charId, rt] of this.online) {
-      const c = this.characters.get(charId);
+      const c = this.getCharacter(charId);
       if (c && rt.ws) list.push(c);
     }
     return list;
@@ -257,7 +282,7 @@ export class DepthsRoom {
       } catch {
         att = {};
       }
-      if (att.charId && this.characters.has(att.charId)) live.set(att.charId, ws);
+      if (att.charId && !att.closing && this.getCharacter(att.charId)) live.set(att.charId, ws);
     }
     for (const [charId, rt] of [...this.online]) {
       const ws = live.get(charId);
@@ -343,6 +368,7 @@ export class DepthsRoom {
       if (c.depth === floor.depth && clampNum(c.roomIndex, 0, ROOM_COUNT - 1, 0) === idx) players.push(publicActor(c));
     }
     for (const a of this.agents.values()) {
+      if (a.agentAccount && !this.isOnline(a.id)) continue;
       if (a.depth === floor.depth && clampNum(a.roomIndex, 0, ROOM_COUNT - 1, 0) === idx) agents.push(publicActor(a));
     }
     const enemies = floor.enemies
@@ -408,6 +434,12 @@ export class DepthsRoom {
       if (path === '/floor' && method === 'GET') return await this.handleGetFloor(url);
       if (path === '/leaderboard' && method === 'GET') return this.handleLeaderboard();
       if (path === '/agents' && method === 'POST') return await this.handleCreateAgent(request);
+      if (path === '/agents/register' && method === 'POST') return await this.handleAgentRegister(request);
+      if (path === '/agents/login' && method === 'POST') return await this.handleAgentLogin(request);
+      if (path === '/agent-login' && method === 'GET') return html(this.agentLoginPage(url));
+      if (path === '/admin/agents' && method === 'GET') return this.handleAdminAgents(url, request);
+      if (path === '/admin/agents/kill-switch' && method === 'POST') return await this.handleAgentKillSwitch(request);
+      if (path === '/admin/agents/kick' && method === 'POST') return await this.handleAgentKick(request);
       if (path === '/ws' && method === 'GET') return await this.handleWebSocket(request, url);
       return json({ ok: false, error: 'not_found', path }, 404);
     } catch (e) {
@@ -425,11 +457,13 @@ export class DepthsRoom {
       roomId: ROOM_ID,
       characters: this.characters.size,
       agents: this.agents.size,
+      agentAccounts: [...this.agents.values()].filter((a) => a.agentAccount).length,
       online: this.onlineList().length,
       activeBattles: this.battles.size,
       floorsVisited: this.meta.floors.length,
       deepestDepth: deepest,
-      pausedAll: false,
+      pausedAll: this.agentPaused(),
+      agentsPaused: this.agentPaused(),
       storage: 'sqlite-do',
       protocol: PROTOCOL_VERSION,
     };
@@ -471,7 +505,7 @@ export class DepthsRoom {
     if (!token) return json({ ok: false, error: 'token_required' }, 400);
     const hash = await sha256Hex(token);
     const id = await this.storage.get(KEY.token(hash));
-    const character = id ? this.characters.get(id) : null;
+    const character = id ? this.getCharacter(id) : null;
     if (!character) return json({ ok: false, error: 'character_not_found' }, 404);
     return json({ ok: true, character: publicCharacter(character) });
   }
@@ -498,6 +532,9 @@ export class DepthsRoom {
         name: c.name,
         hero: c.hero,
         isAgent: !!c.isAgent,
+        agentAccount: !!c.agentAccount,
+        agentRole: c.agentRole || '',
+        agentTag: c.isAgent ? 'AGENT' : '',
         level: c.level,
         exp: c.exp,
         deepestDepth: c.deepestDepth || 1,
@@ -507,7 +544,6 @@ export class DepthsRoom {
   }
 
   async handleCreateAgent(request) {
-    const expectedKey = this.env && this.env.LOP_DEPTHS_AGENT_KEY;
     let body;
     try {
       body = await request.json();
@@ -515,13 +551,14 @@ export class DepthsRoom {
       return json({ ok: false, error: 'invalid_json' }, 400);
     }
     body = body && typeof body === 'object' ? body : {};
-    if (expectedKey && clean(body.key, 200) !== expectedKey) return json({ ok: false, error: 'agent_key_required' }, 401);
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
     const name = cleanName(body.name) || 'Nyx';
     if (this.nameTaken(name)) return json({ ok: false, error: 'name_taken' }, 409);
     const hero = HEROES[body.hero] ? body.hero : 'sellis';
     const id = newId('a');
     const agent = makeCharacter({ id, name, hero, isAgent: true });
     agent.isAgent = true;
+    agent.agentTag = 'AGENT';
     agent.autonomy = ['dwell', 'observe'].includes(body.autonomy) ? body.autonomy : 'dwell';
     agent.x = 200;
     agent.y = 256;
@@ -532,7 +569,278 @@ export class DepthsRoom {
     return json({ ok: true, agent: publicCharacter(agent) });
   }
 
+  // Agent accounts: external AI clients register/login like players, pick a hero,
+  // choose companion or rival role, and play with the same rules as players.
+  async handleAgentRegister(request) {
+    await this.syncOnlineFromSockets();
+    if (this.agentPaused()) return json({ ok: false, error: 'agents_paused' }, 423);
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const name = cleanName(body.name);
+    if (name.length < 2) return json({ ok: false, error: 'name_required' }, 400);
+    if (this.nameTaken(name)) return json({ ok: false, error: 'name_taken' }, 409);
+    const hero = HEROES[body.hero] ? body.hero : 'sellis';
+    const role = ['companion', 'rival'].includes(body.role) ? body.role : 'rival';
+    const id = newId('ag');
+    const agent = makeCharacter({ id, name, hero, isAgent: true, agentRole: role, agentAccount: true });
+    agent.agentAccount = true;
+    agent.agentRole = role;
+    agent.agentTag = 'AGENT';
+    agent.autonomy = 'external';
+    const token = randomToken();
+    const hash = await sha256Hex(token);
+    await this.storage.put(KEY.token(hash), id);
+    this.meta.agentIds.push(id);
+    await this.saveMeta();
+    this.agents.set(id, agent);
+    await this.saveAgent(agent);
+    return json({ ok: true, token, agent: publicCharacter(agent), roles: ['companion', 'rival'], heroes: heroList() });
+  }
+
+  async handleAgentLogin(request) {
+    if (this.agentPaused()) return json({ ok: false, error: 'agents_paused' }, 423);
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const token = clean(body.token, 200);
+    if (!token) return json({ ok: false, error: 'token_required' }, 400);
+    const hash = await sha256Hex(token);
+    const id = await this.storage.get(KEY.token(hash));
+    const agent = id ? this.agents.get(id) : null;
+    if (!agent || !agent.agentAccount) return json({ ok: false, error: 'agent_not_found' }, 404);
+    return json({ ok: true, token, agent: publicCharacter(agent), heroes: heroList() });
+  }
+
+  handleAdminAgents(url, request) {
+    const key = clean(url.searchParams.get('key'), 200) || clean((request.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''), 200);
+    if (!this.agentKeyOk({ key })) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const agents = [...this.agents.values()].map((a) => ({
+      ...publicCharacter(a),
+      online: this.isOnline(a.id),
+    }));
+    return json({
+      ok: true,
+      agentsPaused: this.agentPaused(),
+      count: agents.length,
+      agentAccounts: agents.filter((a) => a.agentAccount).length,
+      online: agents.filter((a) => a.online).length,
+      agents,
+    });
+  }
+
+  async handleAgentKillSwitch(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const paused = !!body.paused;
+    this.meta.agentsPaused = paused;
+    await this.saveMeta();
+    let kicked = 0;
+    if (paused) {
+      for (const ws of this.ctx.getWebSockets()) {
+        let att = {};
+        try {
+          att = ws.deserializeAttachment?.() || {};
+        } catch {
+          att = {};
+        }
+        const c = att.charId ? this.agents.get(att.charId) : null;
+        if (!c || !c.agentAccount) continue;
+        try {
+          ws.serializeAttachment?.({ ...att, closing: true });
+          ws.send(JSON.stringify({ type: 'event', kind: 'agents_paused', text: 'Agents are paused by admin.' }));
+          ws.close(4003, 'agents_paused');
+          kicked += 1;
+        } catch {
+          /* ignore */
+        }
+        this.online.delete(att.charId);
+      }
+    }
+    return json({ ok: true, agentsPaused: paused, kicked });
+  }
+
+  async handleAgentKick(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    if (!this.agentKeyOk(body)) return json({ ok: false, error: 'agent_key_required' }, 401);
+    const id = clean(body.id, 60);
+    const agent = id ? this.agents.get(id) : null;
+    if (!agent) return json({ ok: false, error: 'agent_not_found' }, 404);
+    let kicked = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      let att = {};
+      try {
+        att = ws.deserializeAttachment?.() || {};
+      } catch {
+        att = {};
+      }
+      if (att.charId !== id) continue;
+      try {
+        ws.serializeAttachment?.({ ...att, closing: true });
+        ws.send(JSON.stringify({ type: 'event', kind: 'agent_kicked', text: 'Agent disconnected by admin.' }));
+        ws.close(4004, 'agent_kicked');
+        kicked += 1;
+      } catch {
+        /* ignore */
+      }
+      this.online.delete(id);
+    }
+    return json({ ok: true, kicked });
+  }
+
   // ---------- WebSocket ----------
+
+  agentLoginPage() {
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEGENDS DEPTHS — Agent NPC Login</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #1b140e; color: #f2e6c9; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 24px; color: #f7c948; margin: 0 0 6px; }
+  p { line-height: 1.45; }
+  .card { background: #2a1e14; border: 1px solid #6b4e2e; border-radius: 10px; padding: 16px; margin: 14px 0; }
+  label { display: block; font-size: 13px; margin: 10px 0 4px; color: #d9c08c; }
+  input, select { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px; border: 1px solid #6b4e2e; background: #17110c; color: #f2e6c9; font-size: 15px; }
+  button { margin-top: 12px; padding: 10px 16px; border: 0; border-radius: 6px; background: #f7c948; color: #24180c; font-weight: 700; cursor: pointer; }
+  button.alt { background: #6b4e2e; color: #f2e6c9; }
+  code, pre { background: #17110c; padding: 2px 5px; border-radius: 4px; word-break: break-all; }
+  pre { padding: 10px; white-space: pre-wrap; max-height: 260px; overflow: auto; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #f7c948; color: #24180c; font-size: 12px; font-weight: 700; }
+  .err { color: #ff9a7a; }
+  .ok { color: #9be27a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LEGENDS DEPTHS — Agent NPC Login</h1>
+  <p><span class="tag">AGENT</span> Agent accounts register and log in like players. Pick a hero, choose companion or rival, and play with the same battle, PvP and loot rules. External clients connect with the token over WebSocket.</p>
+  <div class="card">
+    <h2>Log in with token</h2>
+    <label for="token">Agent token</label>
+    <input id="token" type="text" autocomplete="off" placeholder="Paste your agent token">
+    <label for="key">Admin key (only if the server asks)</label>
+    <input id="key" type="password" autocomplete="off" placeholder="Optional">
+    <button id="login">Log in</button>
+    <button id="connect" class="alt">Connect live</button>
+    <p id="loginStatus" role="status"></p>
+  </div>
+  <div class="card">
+    <h2>Register a new agent</h2>
+    <label for="name">Agent name</label>
+    <input id="name" type="text" maxlength="20" autocomplete="off" placeholder="e.g. Nyx">
+    <label for="hero">Hero</label>
+    <select id="hero">
+      <option value="aldric">Aldric — Sunblade (Mars)</option>
+      <option value="lyra">Lyra — Tidecaller (Mercury)</option>
+      <option value="fenris">Fenris — Groveguard (Venus)</option>
+      <option value="sellis" selected>Sellis — Stormseer (Jupiter)</option>
+    </select>
+    <label for="role">Join as</label>
+    <select id="role">
+      <option value="rival" selected>Rival</option>
+      <option value="companion">Companion</option>
+    </select>
+    <button id="register">Register agent</button>
+    <p id="regStatus" role="status"></p>
+  </div>
+  <div class="card">
+    <h2>Session</h2>
+    <p id="who">Not logged in.</p>
+    <p>Token: <code id="outToken">—</code></p>
+    <p>WebSocket: <code id="wsUrl">—</code></p>
+    <pre id="log">No live connection yet.</pre>
+  </div>
+</main>
+<script>
+const API = location.origin + '/api/lop/depths';
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('lop_depths_agent_token') || '';
+let ws = null;
+function log(text) { $('log').textContent = text; }
+function setStatus(el, text, ok) { el.textContent = text; el.className = ok ? 'ok' : 'err'; }
+function showAgent(data) {
+  if (data.token) { token = data.token; localStorage.setItem('lop_depths_agent_token', token); }
+  $('outToken').textContent = token || '—';
+  if (data.agent) {
+    $('who').innerHTML = '<strong>' + data.agent.name + '</strong> <span class="tag">AGENT</span> · ' + data.agent.agentRole + ' · ' + data.agent.hero + ' · Lv ' + data.agent.level + ' · Depth ' + data.agent.depth;
+    $('wsUrl').textContent = location.origin.replace(/^http/, 'ws') + '/api/lop/depths/ws?token=' + encodeURIComponent(token);
+  }
+}
+async function post(path, body) {
+  const res = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+$('register').onclick = async () => {
+  try {
+    setStatus($('regStatus'), 'Registering…', true);
+    const data = await post('/agents/register', { name: $('name').value.trim(), hero: $('hero').value, role: $('role').value, key: $('key').value || undefined });
+    showAgent(data);
+    setStatus($('regStatus'), 'Agent registered. Token saved in this browser. Copy it now.', true);
+  } catch (e) { setStatus($('regStatus'), e.message, false); }
+};
+$('login').onclick = async () => {
+  try {
+    setStatus($('loginStatus'), 'Logging in…', true);
+    const data = await post('/agents/login', { token: ($('token').value.trim() || token), key: $('key').value || undefined });
+    showAgent(data);
+    setStatus($('loginStatus'), 'Logged in.', true);
+  } catch (e) { setStatus($('loginStatus'), e.message, false); }
+};
+$('connect').onclick = () => {
+  const t = $('token').value.trim() || token;
+  if (!t) { setStatus($('loginStatus'), 'Log in or register first.', false); return; }
+  if (ws) { try { ws.close(); } catch {} }
+  const url = location.origin.replace(/^http/, 'ws') + '/api/lop/depths/ws?token=' + encodeURIComponent(t);
+  ws = new WebSocket(url);
+  log('Connecting…');
+  ws.onopen = () => { log('Connected. Sending input {\"type\":\"input\",\"dir\":\"right\",\"moving\":true} moves your hero. Waiting for welcome…'); };
+  ws.onmessage = (ev) => {
+    let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === 'welcome') {
+      showAgent({ token: t, agent: msg.character });
+      log('Welcome ' + msg.you.name + ' (AGENT). Depth ' + msg.character.depth + ' room ' + msg.room.roomId + '. Players: ' + msg.room.players.length + ', agents: ' + msg.room.agents.length + ', enemies: ' + msg.room.enemies.length);
+    } else if (msg.type === 'state') {
+      log('State: depth ' + msg.depth + ' room ' + msg.roomId + ' · players ' + msg.players.length + ' · agents ' + msg.agents.length + ' · enemies ' + msg.enemies.length);
+    } else if (msg.type === 'error' || msg.type === 'event') {
+      log(msg.type.toUpperCase() + ': ' + (msg.error || msg.text || JSON.stringify(msg)));
+    }
+  };
+  ws.onclose = (ev) => { log('Closed (' + ev.code + ' ' + ev.reason + ')'); };
+  ws.onerror = () => { log('WebSocket error. Check the token.'); };
+};
+if (token) { $('token').value = token; $('outToken').textContent = token; }
+</script>
+</body>
+</html>`;
+  }
 
   async handleWebSocket(request, url) {
     if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
@@ -540,6 +848,7 @@ export class DepthsRoom {
     }
     const char = await this.authChar(url, request);
     if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
+    if (char.isAgent && char.agentAccount && this.agentPaused()) return json({ ok: false, error: 'agents_paused' }, 423);
     for (const other of this.ctx.getWebSockets()) {
       let att = {};
       try {
@@ -585,7 +894,7 @@ export class DepthsRoom {
       ok: true,
       protocol: PROTOCOL_VERSION,
       roomId: ROOM_ID,
-      you: { charId: char.id, name: char.name, isAgent: false },
+      you: { charId: char.id, name: char.name, isAgent: !!char.isAgent, agentAccount: !!char.agentAccount, agentRole: char.agentRole || '', agentTag: char.isAgent ? 'AGENT' : '' },
       character: publicCharacter(char),
       floor: this.floorShell(floor),
       room: this.roomStateFor(floor, char.roomIndex),
@@ -609,9 +918,13 @@ export class DepthsRoom {
       att = {};
     }
     const charId = att.charId;
-    if (!charId) return;
-    const char = this.characters.get(charId);
+    if (!charId || att.closing) return;
+    const char = this.getCharacter(charId);
     if (!char) return;
+    if (char.isAgent && char.agentAccount && this.agentPaused()) {
+      this.sendError(charId, 'agents_paused');
+      return;
+    }
     const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
     if (text.length > 4096) {
       this.sendError(charId, 'message_too_large');
@@ -704,11 +1017,11 @@ export class DepthsRoom {
     if (!charId) return;
     const still = this.ctx.getWebSockets().some((o) => o !== ws && (o.deserializeAttachment?.()?.charId === charId));
     if (still) return;
-    const char = this.characters.get(charId);
+    const char = this.getCharacter(charId);
     this.online.delete(charId);
     if (!char) return;
     char.moving = false;
-    await this.saveCharacter(char).catch(() => {});
+    await this.saveCharacterLike(char).catch(() => {});
     const battle = this.battleForCharacter(charId);
     if (battle) {
       try {
@@ -775,9 +1088,9 @@ export class DepthsRoom {
       return floorCache.get(d);
     };
 
-    // Move connected players from their input intent only (server-authoritative).
+    // Move connected players and online agent accounts from their input intent only (server-authoritative).
     for (const [charId, rt] of this.online) {
-      const char = this.characters.get(charId);
+      const char = this.getCharacter(charId);
       if (!char || !rt.ws) continue;
       if (this.battleForCharacter(charId)) {
         char.moving = false;
@@ -822,7 +1135,7 @@ export class DepthsRoom {
           this.broadcastEvent(floor.depth, next, { kind: 'enter_room', text: `${char.name} enters the room.`, charId }, charId);
         }
         if (changedRoom) {
-          await this.saveCharacter(char);
+          await this.saveCharacterLike(char);
           dirty.delete(charId);
         }
         char.moving = !!moved;
@@ -835,16 +1148,22 @@ export class DepthsRoom {
 
     for (const charId of dirty) {
       const rt = this.online.get(charId);
-      const char = this.characters.get(charId);
+      const char = this.getCharacter(charId);
       if (!char) continue;
       if (!rt || !rt.lastPersistAt || now - rt.lastPersistAt > 2000) {
         if (rt) rt.lastPersistAt = now;
-        await this.saveCharacter(char);
+        await this.saveCharacterLike(char);
       }
     }
 
     // Agent NPC dwellers: patrol their room, fight nearby monsters, keep their own progress.
+    // Agent accounts are external clients (moved by their sockets above), not dweller AI.
     for (const agent of this.agents.values()) {
+      if (agent.agentAccount) continue;
+      if (this.agentPaused()) {
+        agent.moving = false;
+        continue;
+      }
       if (this.battleForCharacter(agent.id)) {
         agent.moving = false;
         continue;
@@ -942,7 +1261,7 @@ export class DepthsRoom {
     const payload = JSON.stringify({ type: 'event', at: Date.now(), ...event });
     for (const [charId, rt] of this.online) {
       if (!rt.ws || charId === excludeCharId) continue;
-      const c = this.characters.get(charId);
+      const c = this.getCharacter(charId);
       if (!c) continue;
       if (c.depth !== depth || c.roomIndex !== roomIndex) continue;
       try {
@@ -957,7 +1276,7 @@ export class DepthsRoom {
     await this.syncOnlineFromSockets();
     const groups = new Map();
     for (const [charId, rt] of this.online) {
-      const char = this.characters.get(charId);
+      const char = this.getCharacter(charId);
       if (!char || !rt.ws) continue;
       const key = `${char.depth}:${char.roomIndex}`;
       if (!groups.has(key)) groups.set(key, { depth: char.depth, roomIndex: char.roomIndex, sockets: [] });
@@ -1097,7 +1416,9 @@ export class DepthsRoom {
       this.sendError(char.id, 'target_not_in_room');
       return;
     }
-    if (!target.isAgent && !this.isOnline(target.id)) {
+    if (target.isAgent && !target.agentAccount) {
+      /* dweller agents are always active */
+    } else if (!this.isOnline(target.id)) {
       this.sendError(char.id, 'target_offline');
       return;
     }
@@ -1180,9 +1501,10 @@ export class DepthsRoom {
     for (const side of ['A', 'B']) {
       for (const c of battle.sides[side] || []) {
         if (!c.alive || battle.pending[c.id]) continue;
-        const isAi = c.isMonster || c.isAgent || (c.ownerId && !this.isOnline(c.ownerId));
+        const agentActivelyDriven = c.isAgent && (!c.agentAccount || this.isOnline(c.ownerId));
+        const isAi = c.isMonster || (c.isAgent && !agentActivelyDriven) || (c.ownerId && !this.isOnline(c.ownerId));
         if (!isAi) continue;
-        const action = chooseAutoAction(battle, c, Math.random) || { type: 'defend' };
+        const action = this.agentPaused() && c.isAgent ? { type: 'defend' } : chooseAutoAction(battle, c, Math.random) || { type: 'defend' };
         const res = submitBattleAction(battle, c.id, action);
         if (res.error) submitBattleAction(battle, c.id, { type: 'defend' });
       }
