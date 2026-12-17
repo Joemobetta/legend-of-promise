@@ -1130,6 +1130,12 @@ export class DepthsClient {
         // DRAFT: Navi Bone Sentry battle animation sheet (64px frames, row 0).
         const bf = Math.floor(t * 5 + i) % 4;
         ctx.drawImage(images.boneSentry, bf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
+      } else if (c.kind === 'wisp' && images.emberWisp) {
+        const wf = Math.floor(t * 6 + i) % 4;
+        ctx.drawImage(images.emberWisp, wf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
+      } else if (c.kind === 'bat' && images.caveBat) {
+        const cf = Math.floor(t * 8 + i) % 4;
+        ctx.drawImage(images.caveBat, cf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
       } else if (c.kind === 'slime' && images.gloomSlime) {
         // DRAFT: Navi Gloom Slime battle animation sheet (256x384, 64px frames, row 0).
         const frame = Math.floor(t * 5 + i) % 4;
@@ -1649,7 +1655,7 @@ export class DepthsClient {
       ctx.fillText(text, x, y);
     };
     // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
-    const lush = depth === 1 ? images.floorLush1 : depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : depth === 14 ? images.floorLush14 : depth === 15 ? images.floorLush15 : depth === 16 ? images.floorLush16 : depth === 17 ? images.floorLush17 : depth === 18 ? images.floorLush18 : depth === 19 ? images.floorLush19 : depth === 20 ? images.floorLush20 : depth === 21 ? images.floorLush21 : depth === 22 ? images.floorLush22 : depth === 23 ? images.floorLush23 : depth === 24 ? images.floorLush24 : depth === 25 ? images.floorLush25 : depth === 26 ? images.floorLush26 : depth === 27 ? images.floorLush27 : depth === 28 ? images.floorLush28 : depth === 29 ? images.floorLush29 : null;
+    const lush = depth === 1 ? images.floorLush1 : depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : depth === 14 ? images.floorLush14 : depth === 15 ? images.floorLush15 : depth === 16 ? images.floorLush16 : depth === 17 ? images.floorLush17 : depth === 18 ? images.floorLush18 : depth === 19 ? images.floorLush19 : depth === 20 ? images.floorLush20 : depth === 21 ? images.floorLush21 : depth === 22 ? images.floorLush22 : depth === 23 ? images.floorLush23 : depth === 24 ? images.floorLush24 : depth === 25 ? images.floorLush25 : depth === 26 ? images.floorLush26 : depth === 27 ? images.floorLush27 : depth === 28 ? images.floorLush28 : depth === 29 ? images.floorLush29 : depth === 30 ? images.floorLush30 : depth === 31 ? images.floorLush31 : depth === 32 ? images.floorLush32 : null;
     if (lush) {
       const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
       // DRAFT per-floor crops [x, y, w, h] in sheet pixels (sheets are 1792x1344).

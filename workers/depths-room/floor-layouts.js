@@ -1,5 +1,5 @@
 // DRAFT 5-room layouts generated from Navi's feed JSON (nothing final).
-// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
+// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
 // Floors without JSON data keep the 3-room layout.
 
 export const FLOOR_LAYOUTS = {
@@ -5970,6 +5970,501 @@ export const FLOOR_LAYOUTS = {
    "x": 384,
    "y": 241
   }
+ },
+ "30": {
+  "depth": 30,
+  "name": "The Promiseheart Reliquary",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.27,
+     0.6,
+     0.73,
+     0.99
+    ],
+    "solids": [
+     {
+      "x": 265,
+      "y": 348,
+      "w": 54,
+      "h": 36
+     },
+     {
+      "x": 449,
+      "y": 348,
+      "w": 54,
+      "h": 36
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_promiseheart_arena_boss",
+    "label": "Center Promiseheart Arena Boss",
+    "crop": [
+     0.26,
+     0.26,
+     0.74,
+     0.67
+    ],
+    "solids": [
+     {
+      "x": 265,
+      "y": 207,
+      "w": 54,
+      "h": 77
+     },
+     {
+      "x": 453,
+      "y": 207,
+      "w": 54,
+      "h": 77
+     },
+     {
+      "x": 250,
+      "y": 133,
+      "w": 65,
+      "h": 67
+     },
+     {
+      "x": 453,
+      "y": 133,
+      "w": 65,
+      "h": 67
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_store",
+    "label": "Store",
+    "crop": [
+     0,
+     0.3,
+     0.3,
+     0.66
+    ],
+    "solids": [
+     {
+      "x": 23,
+      "y": 225,
+      "w": 131,
+      "h": 72
+     },
+     {
+      "x": 19,
+      "y": 166,
+      "w": 81,
+      "h": 64
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0.7,
+     0.26,
+     1,
+     0.66
+    ],
+    "solids": [
+     {
+      "x": 626,
+      "y": 189,
+      "w": 115,
+      "h": 77
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "Ladder Star Pit",
+    "crop": [
+     0.31,
+     0.02,
+     0.69,
+     0.3
+    ],
+    "solids": [
+     {
+      "x": 307,
+      "y": 67,
+      "w": 58,
+      "h": 56
+     },
+     {
+      "x": 403,
+      "y": 67,
+      "w": 58,
+      "h": 56
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 691,
+   "y": 218
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 72
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
+ },
+ "31": {
+  "depth": 31,
+  "name": "The Porcelain Tea Garden Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.27,
+     0.62,
+     0.73,
+     0.99
+    ],
+    "solids": [
+     {
+      "x": 265,
+      "y": 348,
+      "w": 58,
+      "h": 36
+     },
+     {
+      "x": 445,
+      "y": 348,
+      "w": 58,
+      "h": 36
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_tea_terrace_arena",
+    "label": "Center Tea Terrace Arena",
+    "crop": [
+     0.27,
+     0.25,
+     0.73,
+     0.64
+    ],
+    "solids": [
+     {
+      "x": 292,
+      "y": 184,
+      "w": 100,
+      "h": 72
+     },
+     {
+      "x": 376,
+      "y": 225,
+      "w": 104,
+      "h": 74
+     },
+     {
+      "x": 261,
+      "y": 179,
+      "w": 46,
+      "h": 36
+     },
+     {
+      "x": 461,
+      "y": 179,
+      "w": 46,
+      "h": 36
+     },
+     {
+      "x": 261,
+      "y": 271,
+      "w": 54,
+      "h": 36
+     },
+     {
+      "x": 453,
+      "y": 271,
+      "w": 54,
+      "h": 36
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_store",
+    "label": "Store",
+    "crop": [
+     0.69,
+     0.27,
+     1,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 576,
+      "y": 174,
+      "w": 169,
+      "h": 108
+     },
+     {
+      "x": 645,
+      "y": 154,
+      "w": 96,
+      "h": 72
+     },
+     {
+      "x": 568,
+      "y": 266,
+      "w": 161,
+      "h": 41
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0,
+     0.29,
+     0.31,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 77,
+      "y": 169,
+      "w": 92,
+      "h": 46
+     },
+     {
+      "x": 15,
+      "y": 215,
+      "w": 54,
+      "h": 82
+     },
+     {
+      "x": 69,
+      "y": 256,
+      "w": 100,
+      "h": 41
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "Ladder Star Pit",
+    "crop": [
+     0.31,
+     0.01,
+     0.69,
+     0.27
+    ],
+    "solids": [
+     {
+      "x": 307,
+      "y": 56,
+      "w": 58,
+      "h": 61
+     },
+     {
+      "x": 403,
+      "y": 56,
+      "w": 58,
+      "h": 61
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 123,
+   "y": 184
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 67
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
+ },
+ "32": {
+  "depth": 32,
+  "name": "The Hollow Crown Banquet Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.27,
+     0.62,
+     0.73,
+     0.99
+    ],
+    "solids": [
+     {
+      "x": 276,
+      "y": 348,
+      "w": 54,
+      "h": 36
+     },
+     {
+      "x": 438,
+      "y": 348,
+      "w": 54,
+      "h": 36
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_banquet_arena",
+    "label": "Center Banquet Arena",
+    "crop": [
+     0.3,
+     0.27,
+     0.7,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 265,
+      "y": 182,
+      "w": 84,
+      "h": 128
+     },
+     {
+      "x": 419,
+      "y": 182,
+      "w": 84,
+      "h": 128
+     },
+     {
+      "x": 250,
+      "y": 164,
+      "w": 35,
+      "h": 41
+     },
+     {
+      "x": 484,
+      "y": 164,
+      "w": 35,
+      "h": 41
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_store",
+    "label": "Store",
+    "crop": [
+     0,
+     0.29,
+     0.31,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 38,
+      "y": 225,
+      "w": 169,
+      "h": 26
+     },
+     {
+      "x": 69,
+      "y": 161,
+      "w": 111,
+      "h": 54
+     },
+     {
+      "x": 15,
+      "y": 266,
+      "w": 46,
+      "h": 36
+     },
+     {
+      "x": 154,
+      "y": 266,
+      "w": 38,
+      "h": 31
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0.69,
+     0.27,
+     1,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 641,
+      "y": 192,
+      "w": 100,
+      "h": 82
+     },
+     {
+      "x": 553,
+      "y": 164,
+      "w": 54,
+      "h": 41
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "Ladder Star Pit",
+    "crop": [
+     0.31,
+     0.01,
+     0.69,
+     0.28
+    ],
+    "solids": [
+     {
+      "x": 303,
+      "y": 56,
+      "w": 61,
+      "h": 64
+     },
+     {
+      "x": 403,
+      "y": 56,
+      "w": 61,
+      "h": 64
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 691,
+   "y": 220
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 56
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
  }
 };
 
