@@ -173,14 +173,23 @@ npx wrangler pages dev dist --cwd <temp-folder> --port 3000 \
   --persist-to .wrangler/depths-state
 ```
 
-## Deploy (HELD until JaySmokey says go)
+## Deploy (LIVE, 2026-12-17 05:38 UTC)
 
-1. Deploy the depths Worker first:
-   `npx wrangler deploy -c workers/depths-room/wrangler.toml`
-2. Deploy Pages (binding `DEPTHS_ROOM` now resolves to `legend-of-promise-depths`).
+Push: commit `a88e546` on branch `freebuff/fe0b8aa3cc2828934fb2c728`.
+1. Worker `legend-of-promise-depths` deployed (version `e0e74cc6`):
+   https://legend-of-promise-depths.smokeys328.workers.dev/api/lop/depths/health
+2. Pages production deployed from clean commit `a88e546` (deployment
+   `1b5ba366`): https://legend-of-promise.pages.dev/api/lop/depths/health
+   (Pages route reaches the Worker through the `DEPTHS_ROOM` binding).
 
-Deploy/push: approved by JaySmokey 2026-12-17 05:30 UTC; Navi consulted on order
-(push current tested build first or implement latest spec updates first).
+Live checks: Pages depths health/status/heroes return JSON; root site 200;
+old world room + agent roster still 200. Pages was built from a clean worktree
+so the unrelated local nested-map draft stayed out of the deploy.
+
+Order: asked Navi at 05:30 UTC whether to push first or implement more first;
+no reply before deploy, so the tested build was pushed first. The PvP ruling
+(loot + XP pool only; loser keeps gold, level, stats) was applied and smoke
+tested before deploy. Local test server on port 8787 is private to the VM.
 
 ## Latest Navi rulings not yet implemented
 
