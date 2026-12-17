@@ -409,7 +409,7 @@ const MAP_ENCAMPMENT = {
       y: 330,
       radius: 54,
       to: 'elder-tent',
-      spawn: { x: 960, y: 1010, facing: 'up' },
+      spawn: { x: 224, y: 300, facing: 'up' },
       outside: { x: 975, y: 360, facing: 'down' },
       doorArt: { x: 975, y: 282 },
     },
