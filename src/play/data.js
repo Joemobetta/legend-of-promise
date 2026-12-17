@@ -28,6 +28,7 @@ export const ART = {
   compBattle: '/assets/play/companion-battle.png',
   huskBattle: '/assets/play/husk-battle.png',
   babyHusk: '/assets/play/lop-baby-husk-opponent-64.png',
+  gloomSlime: '/assets/play/lop-gloom-slime-sprite.png',
   huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
   battleBackdrop: '/assets/play/battle-backdrop.webp',
   bridgeTown: '/assets/play/lop-home-base-bridge-town.webp',
@@ -54,6 +55,7 @@ export const ART = {
   floorLush23: '/assets/play/lop-depths-floor-23.webp',
   floorLush24: '/assets/play/lop-depths-floor-24.webp',
   floorLush25: '/assets/play/lop-depths-floor-25.webp',
+  floorLush26: '/assets/play/lop-depths-floor-26.webp',
   fx: '/assets/play/fx.png',
 };
 

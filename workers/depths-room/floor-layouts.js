@@ -1,5 +1,5 @@
 // DRAFT 5-room layouts generated from Navi's feed JSON (nothing final).
-// Depths: 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
+// Depths: 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
 // Floors without JSON data keep the 3-room layout.
 
 export const FLOOR_LAYOUTS = {
@@ -5348,6 +5348,197 @@ export const FLOOR_LAYOUTS = {
    "x": 384,
    "y": 184
   }
+ },
+ "26": {
+  "depth": 26,
+  "name": "The Hollow-Moon Nightmarket Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.27,
+     0.63,
+     0.73,
+     0.99
+    ],
+    "solids": [
+     {
+      "x": 276,
+      "y": 348,
+      "w": 46,
+      "h": 56
+     },
+     {
+      "x": 445,
+      "y": 348,
+      "w": 46,
+      "h": 56
+     },
+     {
+      "x": 276,
+      "y": 440,
+      "w": 46,
+      "h": 46
+     },
+     {
+      "x": 445,
+      "y": 440,
+      "w": 46,
+      "h": 46
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_nightmarket_arena",
+    "label": "Center Nightmarket Arena",
+    "crop": [
+     0.24,
+     0.3,
+     0.76,
+     0.7
+    ],
+    "solids": [
+     {
+      "x": 315,
+      "y": 200,
+      "w": 138,
+      "h": 97
+     },
+     {
+      "x": 223,
+      "y": 236,
+      "w": 35,
+      "h": 82
+     },
+     {
+      "x": 511,
+      "y": 236,
+      "w": 35,
+      "h": 82
+     },
+     {
+      "x": 288,
+      "y": 102,
+      "w": 31,
+      "h": 82
+     },
+     {
+      "x": 449,
+      "y": 102,
+      "w": 31,
+      "h": 82
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_store",
+    "label": "Store",
+    "crop": [
+     0,
+     0.33,
+     0.27,
+     0.72
+    ],
+    "solids": [
+     {
+      "x": 0,
+      "y": 184,
+      "w": 161,
+      "h": 113
+     },
+     {
+      "x": 0,
+      "y": 338,
+      "w": 54,
+      "h": 31
+     },
+     {
+      "x": 115,
+      "y": 297,
+      "w": 54,
+      "h": 72
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0.73,
+     0.4,
+     1,
+     0.72
+    ],
+    "solids": [
+     {
+      "x": 653,
+      "y": 251,
+      "w": 61,
+      "h": 41
+     },
+     {
+      "x": 614,
+      "y": 225,
+      "w": 31,
+      "h": 36
+     },
+     {
+      "x": 722,
+      "y": 266,
+      "w": 31,
+      "h": 41
+     },
+     {
+      "x": 630,
+      "y": 338,
+      "w": 46,
+      "h": 41
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "Ladder Star Pit",
+    "crop": [
+     0.33,
+     0,
+     0.67,
+     0.3
+    ],
+    "solids": [
+     {
+      "x": 300,
+      "y": 61,
+      "w": 169,
+      "h": 61
+     },
+     {
+      "x": 338,
+      "y": 10,
+      "w": 92,
+      "h": 51
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 687,
+   "y": 271
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 330,
+   "y": 51
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
  }
 };
 
