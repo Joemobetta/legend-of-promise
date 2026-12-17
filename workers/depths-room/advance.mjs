@@ -108,7 +108,9 @@ class Bot {
     if (dist() <= reach) return;
     await this.walkAxis(point, range, 2500);
     if (dist() <= reach) return;
-    for (const lane of [point.y, 256, 180, 100, 430, 340]) {
+    // Back out to the entry-side corridor first (arena pillars can trap the hero in a side pocket).
+    await this.walkH(90, 20, 4500);
+    for (const lane of [430, point.y, 256, 100, 180, 340]) {
       const y = Math.max(90, Math.min(430, lane));
       await this.walkV(y, 14, 2500);
       await this.walkH(point.x, Math.max(24, range * 0.4), 6000);
@@ -146,6 +148,10 @@ class Bot {
         if (hurt && hurt.hp / hurt.maxHp < 0.55) {
           if (healSkill) action = { type: 'skill', skillId: healSkill.id, targetId: hurt.id };
           else if (herbs > 0) { action = { type: 'item', itemId: 'healing-herb', itemName: 'Healing Herb', targetId: hurt.id }; herbs -= 1; }
+        }
+        const ether = (this.character?.loot || []).find((i) => i.id === 'ether-drop');
+        if (meC.pp < 12 && ether && (ether.qty || 1) > 0) {
+          action = { type: 'item', itemId: 'ether-drop', itemName: 'Ether Drop', targetId: meC.id };
         }
         if (!action && foes.length >= 2 && aoe) action = { type: 'skill', skillId: aoe.id };
         if (!action && single) {
