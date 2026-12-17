@@ -39,7 +39,8 @@ export const PILLARS = [
   { x: 540, y: 336, w: 48, h: 48 },
 ];
 export const CHEST_POS = { x: 500, y: 360 };
-export const LADDER_POS = { x: 384, y: 250 };
+// Ladder sits on the upper side, opposite the vault door (never in a doorway).
+export const LADDER_POS = { x: 384, y: 108 };
 export const CHEST_HALF = 18;
 export const LADDER_HALF = 18;
 

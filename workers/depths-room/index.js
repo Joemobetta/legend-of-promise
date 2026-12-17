@@ -456,6 +456,7 @@ export class DepthsRoom {
       if (path === '/vault' && method === 'GET') return await this.handleVault(url, request, null);
       if (path === '/vault' && method === 'POST') return await this.handleVault(url, request, true);
       if (path === '/forge' && method === 'POST') return await this.handleForge(request);
+      if (path === '/shop' && method === 'POST') return await this.handleShop(request);
       if (path === '/floor' && method === 'GET') return await this.handleGetFloor(url);
       if (path === '/leaderboard' && method === 'GET') return this.handleLeaderboard();
       if (path === '/agents' && method === 'POST') return await this.handleCreateAgent(request);
@@ -638,6 +639,29 @@ export class DepthsRoom {
     await this.saveCharacterLike(char);
     this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
     return json({ ok: true, cost, weaponTier: char.weaponTier, character: publicCharacter(char) });
+  }
+
+  // Market vendor (DRAFT): buy a Healing Herb for gold.
+  async handleShop(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    const char = await this.authChar(new URL(`http://x/?token=${encodeURIComponent(clean(body.token, 200))}`), request);
+    if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
+    const catalogue = { 'healing-herb': { id: 'healing-herb', name: 'Healing Herb', rarity: 'common', value: 8, price: 5 } };
+    const item = catalogue[clean(body.itemId, 40)];
+    if (!item) return json({ ok: false, error: 'unknown_item' }, 400);
+    if ((char.gold || 0) < item.price) return json({ ok: false, error: 'not_enough_gold', price: item.price }, 400);
+    char.gold -= item.price;
+    addLoot(char.loot || (char.loot = []), { id: item.id, name: item.name, rarity: item.rarity, value: item.value }, 1);
+    char.updatedAt = Date.now();
+    await this.saveCharacterLike(char);
+    this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+    return json({ ok: true, price: item.price, character: publicCharacter(char), text: `Bought 1 ${item.name} for ${item.price} gold.` });
   }
 
   async handleGetFloor(url) {

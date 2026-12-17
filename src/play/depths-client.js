@@ -2,6 +2,7 @@
 // Talks to the companion Worker at /api/lop/depths (HTTP + WebSocket).
 import { FACE_ROW } from './data.js';
 import { images } from './art.js';
+import { playMusic, unlockAudio } from './audio.js';
 
 const API = '/api/lop/depths';
 const TOKEN_KEY = 'lop_depths_token';
@@ -304,6 +305,8 @@ export class DepthsClient {
     this.lobbyEl.hidden = true;
     this.playEl.hidden = false;
     this.el.classList.add('is-touch-style');
+    unlockAudio();
+    playMusic('dark');
     window.setTimeout(() => this.resizeCanvas(), 0);
   }
 
@@ -564,6 +567,8 @@ export class DepthsClient {
       this.battleEndInfo = null;
       this.battleLog = (msg.battle?.log || []).slice(-12);
       this.battleEl.hidden = false;
+      unlockAudio();
+      playMusic('battle');
       this.refreshActions();
       this.renderBattle();
       return;
@@ -1403,6 +1408,7 @@ export class DepthsClient {
         this.battle = null;
         this.battleEndInfo = null;
         this.battleEl.hidden = true;
+        playMusic('dark');
         this.refreshActions();
         return;
       }

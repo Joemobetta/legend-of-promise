@@ -12,8 +12,8 @@ const HEROES = [
   { id: 'fenris', name: 'Fenris', title: 'Groveguard' },
   { id: 'sellis', name: 'Sellis', title: 'Stormseer' },
 ];
-const TOWN_W = 480;
-const TOWN_H = 640;
+const TOWN_W = 1792;
+const TOWN_H = 1344;
 const HOUSE_W = 384;
 const HOUSE_H = 320;
 const TILE = 32;
@@ -62,6 +62,7 @@ export class HomeBaseClient {
     this.raf = 0;
     this.bgImg = null;
     this.chestImg = null;
+    this.townImg = null;
 
     this.el = document.createElement('div');
     this.el.className = 'lop-depths lop-home';
@@ -161,12 +162,14 @@ export class HomeBaseClient {
     window.addEventListener('keyup', this.onKeyUp);
     this.selectedHero = 'aldric';
     this.renderHeroes();
-    const [bg, chest] = await Promise.all([
+    const [bg, chest, town] = await Promise.all([
       loadSprite('/assets/play/lop-player-house-interior.png'),
       loadSprite('/assets/play/lop-magic-chest-32.png'),
+      loadSprite('/assets/play/lop-home-base-bridge-town.webp'),
     ]);
     this.bgImg = bg;
     this.chestImg = chest;
+    this.townImg = town;
     await this.trySaved();
     this.lastT = performance.now();
     this.raf = requestAnimationFrame(this.frame);
@@ -272,8 +275,8 @@ export class HomeBaseClient {
     this.el.querySelector('#hb-auth').hidden = true;
     this.el.querySelector('#hb-game').hidden = false;
     this.scene = 'town';
-    this.player = { x: 116, y: 200, facing: 'down', moving: false };
-    this.addLog('Welcome to the bridge camp. The house door is west of the path.');
+    this.player = { x: 480, y: 520, facing: 'down', moving: false };
+    this.addLog('Welcome to the bridge camp. The house door is north, market centre, forge east, Depths gate south.');
     this.updateHud();
     try {
       unlockAudio();
@@ -353,6 +356,30 @@ export class HomeBaseClient {
     }
   }
 
+  async buyHerb() {
+    if (!this.token || this.busy) return;
+    this.busy = true;
+    try {
+      const res = await fetch(`${API}/shop`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: this.token, itemId: 'healing-herb' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        this.addLog(data && data.error === 'not_enough_gold' ? 'The potion seller wants 5 gold for a Healing Herb.' : 'The market is closed right now.');
+        return;
+      }
+      this.character = data.character || this.character;
+      this.addLog(data.text || 'Bought 1 Healing Herb for 5 gold.');
+      this.updateHud();
+    } catch {
+      this.addLog('Cannot reach the server.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
   // ---------- UI helpers ----------
 
   addLog(text) {
@@ -399,9 +426,10 @@ export class HomeBaseClient {
       return 'Walk to the chest at the east end of the rug.';
     }
     if (this.nearHouseDoor()) return 'Interact or walk up: enter your house';
+    if (this.nearMarket()) return 'Interact: market — buy a Healing Herb (5 gold)';
     if (this.nearSmith()) return `Interact: forge weapon (+2 ATK, ${25 + 15 * (this.character.weaponTier || 0)} gold)`;
     if (this.nearGate()) return 'Interact: enter LEGENDS DEPTHS';
-    if (p.y < 46) return 'North path to the main world (opens in a later draft)';
+    if (p.y < 130) return 'North path to the main world (opens in a later draft)';
     return 'House NW · Market centre · Blacksmith NE · Depths gate south';
   }
 
@@ -415,7 +443,13 @@ export class HomeBaseClient {
   nearHouseDoor() {
     const p = this.player;
     if (this.scene === 'house') return Math.abs(p.x - 192) < 36 && p.y > 258 && p.y < 292;
-    return p.x > 92 && p.x < 142 && p.y > 160 && p.y < 212;
+    return p.x > 410 && p.x < 550 && p.y > 400 && p.y < 570;
+  }
+
+  nearMarket() {
+    if (this.scene !== 'town') return false;
+    const p = this.player;
+    return p.x > 840 && p.x < 1370 && p.y > 640 && p.y < 800;
   }
 
   nearChest() {
@@ -424,13 +458,15 @@ export class HomeBaseClient {
   }
 
   nearSmith() {
+    if (this.scene !== 'town') return false;
     const p = this.player;
-    return p.x > 336 && p.x < 456 && p.y > 156 && p.y < 228;
+    return p.x > 1120 && p.x < 1500 && p.y > 380 && p.y < 680;
   }
 
   nearGate() {
+    if (this.scene !== 'town') return false;
     const p = this.player;
-    return p.x > 180 && p.x < 300 && p.y > 532;
+    return p.x > 1000 && p.x < 1240 && p.y > 1150;
   }
 
   // ---------- Input ----------
@@ -497,6 +533,7 @@ export class HomeBaseClient {
     if (this.closed || !this.character || this.door || this.chestPanel) return;
     if (this.scene === 'town') {
       if (this.nearHouseDoor()) this.startDoor('enter-house');
+      else if (this.nearMarket()) this.buyHerb();
       else if (this.nearSmith()) this.forge();
       else if (this.nearGate()) {
         this.game.closeHomeBase();
@@ -542,7 +579,7 @@ export class HomeBaseClient {
         this.addLog('Inside your house. The magic chest is east of the rug.');
       } else {
         this.scene = 'town';
-        this.player = { x: 118, y: 194, facing: 'down', moving: false };
+        this.player = { x: 480, y: 520, facing: 'down', moving: false };
         this.addLog('Back outside in the bridge camp.');
       }
       this.updateHud();
@@ -552,16 +589,24 @@ export class HomeBaseClient {
   // ---------- Movement ----------
 
   solidTown(x, y) {
-    const r = 8;
-    if (x < 12 + r || x > TOWN_W - 12 - r || y < 20 + r || y > TOWN_H - 10 - r) return true;
+    const r = 16;
+    if (x < 40 + r || x > TOWN_W - 40 - r) return true;
+    const northPath = x > 720 && x < 1000;
+    if (y < (northPath ? 8 : 50) + r) return true;
+    if (y > TOWN_H - 40 - r) return true;
     const rects = [
-      { x: 36, y: 40, w: 170, h: 138 }, // house
-      { x: 330, y: 54, w: 120, h: 118 }, // blacksmith
-      { x: 206, y: 250, w: 92, h: 66 }, // market stall 1
-      { x: 310, y: 250, w: 92, h: 66 }, // market stall 2
-      { x: 196, y: 344, w: 80, h: 56 }, // fountain
-      { x: 30, y: 530, w: 70, h: 80 }, // crate stack SW
-      { x: 380, y: 530, w: 70, h: 80 }, // crates SE
+      { x: 120, y: 40, w: 560, h: 360 }, // house
+      { x: 640, y: 250, w: 130, h: 150 }, // garden fence
+      { x: 820, y: 440, w: 300, h: 200 }, // market stall 1
+      { x: 1120, y: 500, w: 240, h: 190 }, // market stall 2
+      { x: 1250, y: 30, w: 480, h: 330 }, // blacksmith workshop
+      { x: 1280, y: 350, w: 110, h: 70 }, // anvil
+      { x: 720, y: 640, w: 130, h: 130 }, // well
+      { x: 290, y: 760, w: 100, h: 120 }, // promise tree trunk
+      { x: 440, y: 1080, w: 150, h: 110 }, // campfire ring
+      { x: 980, y: 920, w: 360, h: 250 }, // depths gate wall
+      { x: 0, y: 1265, w: 1000, h: 80 }, // south-west hedges
+      { x: 1240, y: 1265, w: 560, h: 80 }, // south-east hedges
     ];
     for (const rc of rects) {
       if (x + r > rc.x && x - r < rc.x + rc.w && y + r > rc.y && y - r < rc.y + rc.h) return true;
@@ -604,7 +649,7 @@ export class HomeBaseClient {
       return;
     }
     p.facing = dir;
-    const speed = this.scene === 'house' ? 84 : 132;
+    const speed = this.scene === 'house' ? 84 : 220;
     const dx = dir === 'left' ? -speed * dt : dir === 'right' ? speed * dt : 0;
     const dy = dir === 'up' ? -speed * dt : dir === 'down' ? speed * dt : 0;
     const solid = this.scene === 'house' ? (x, y) => this.solidHouse(x, y) : (x, y) => this.solidTown(x, y);
@@ -620,7 +665,7 @@ export class HomeBaseClient {
     p.moving = moved;
     // Auto-trigger doors when walking into the trigger in front of them.
     if (this.scene === 'house' && dir === 'down' && this.nearHouseDoor() && p.y >= 276) this.startDoor('exit-house');
-    if (this.scene === 'town' && dir === 'up' && this.nearHouseDoor() && p.y <= 186) this.startDoor('enter-house');
+    if (this.scene === 'town' && dir === 'up' && this.nearHouseDoor() && p.y <= 470) this.startDoor('enter-house');
   }
 
   // ---------- Chest panel ----------
@@ -714,18 +759,31 @@ export class HomeBaseClient {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, rect.width, rect.height);
-    const worldW = this.scene === 'house' ? HOUSE_W : TOWN_W;
-    const worldH = this.scene === 'house' ? HOUSE_H : TOWN_H;
-    const scale = Math.min(rect.width / worldW, rect.height / worldH);
-    const offX = (rect.width - worldW * scale) / 2;
-    const offY = (rect.height - worldH * scale) / 2;
     ctx.save();
-    ctx.translate(offX, offY);
-    ctx.scale(scale, scale);
-    if (this.scene === 'house') this.drawHouse(ctx, t);
-    else this.drawTown(ctx, t);
-    this.drawPlayer(ctx, t);
-    if (this.door) this.drawDoorFade(ctx, worldW, worldH);
+    if (this.scene === 'town') {
+      const viewW = 760;
+      const viewH = 560;
+      const scale = Math.max(rect.width / viewW, rect.height / viewH);
+      const halfW = rect.width / 2 / scale;
+      const halfH = rect.height / 2 / scale;
+      const p = this.player;
+      const camX = Math.max(halfW - 24, Math.min(TOWN_W - halfW + 24, p.x));
+      const camY = Math.max(halfH - 24, Math.min(TOWN_H - halfH + 24, p.y));
+      ctx.translate(rect.width / 2 - camX * scale, rect.height / 2 - camY * scale);
+      ctx.scale(scale, scale);
+      this.drawTownScene(ctx, t);
+      this.drawPlayer(ctx, t);
+      if (this.door) this.drawDoorFade(ctx, TOWN_W, TOWN_H);
+    } else {
+      const scale = Math.min(rect.width / HOUSE_W, rect.height / HOUSE_H);
+      const offX = (rect.width - HOUSE_W * scale) / 2;
+      const offY = (rect.height - HOUSE_H * scale) / 2;
+      ctx.translate(offX, offY);
+      ctx.scale(scale, scale);
+      this.drawHouse(ctx, t);
+      this.drawPlayer(ctx, t);
+      if (this.door) this.drawDoorFade(ctx, HOUSE_W, HOUSE_H);
+    }
     ctx.restore();
   }
 
@@ -750,6 +808,74 @@ export class HomeBaseClient {
     const a = Math.max(0, Math.min(1, (d.t - 0.55) / 0.24));
     ctx.fillStyle = `rgba(5,4,8,${a})`;
     ctx.fillRect(0, 0, worldW, worldH);
+  }
+
+  drawTownScene(ctx, t) {
+    const tag = (x, y, text, color = '#fff3d6') => {
+      ctx.font = 'bold 22px sans-serif';
+      ctx.textAlign = 'center';
+      const tw = ctx.measureText(text).width + 22;
+      ctx.fillStyle = 'rgba(10,8,6,0.74)';
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(x - tw / 2, y - 22, tw, 32, 8);
+        ctx.fill();
+      } else ctx.fillRect(x - tw / 2, y - 22, tw, 32);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y + 2);
+    };
+    if (this.townImg) ctx.drawImage(this.townImg, 0, 0, TOWN_W, TOWN_H);
+    else {
+      ctx.fillStyle = '#2c3a27';
+      ctx.fillRect(0, 0, TOWN_W, TOWN_H);
+    }
+    const glow = (x, y, r, rgb, a) => {
+      const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+      g.addColorStop(0, `rgba(${rgb},${a})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    // One clock for all town motion: forge fire, campfire, gate portal, lantern, smoke.
+    glow(1455, 250, 130, '255,150,70', 0.18 + 0.1 * Math.sin(t * 8));
+    glow(510, 1110, 120, '255,160,80', 0.16 + 0.1 * Math.sin(t * 7 + 1));
+    glow(1120, 1120, 150, '130,170,255', 0.2 + 0.14 * Math.sin(t * 3));
+    glow(440, 350, 70, '255,220,140', 0.25 + 0.12 * Math.sin(t * 4));
+    for (let i = 0; i < 4; i += 1) {
+      const life = (((t * 0.25 + i * 0.25) % 1) + 1) % 1;
+      ctx.fillStyle = `rgba(230,230,235,${0.24 * (1 - life)})`;
+      ctx.beginPath();
+      ctx.arc(232 + life * 40, 74 - life * 90, 14 + life * 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Real animated sprite slots: two market vendors and a smith (placeholder names).
+    const sheet = images.heroDown;
+    const vendor = (x, y, frame, name) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 26, 26, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (sheet) {
+        const col = Math.floor(t * 2 + frame) % 2;
+        ctx.drawImage(sheet, col * 32, 0, 32, 32, x - 34, y - 46, 68, 68);
+      } else {
+        ctx.fillStyle = '#d9c7a3';
+        ctx.beginPath();
+        ctx.arc(x, y, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (this.nearMarket()) tag(x, y - 54, name, '#ffe3a8');
+    };
+    vendor(942, 500, 0, 'Produce Seller');
+    vendor(1232, 566, 1, 'Potion Seller');
+    vendor(1470, 400, 0, 'Blacksmith');
+    if (this.nearHouseDoor() && !this.door) tag(480, 420, 'Your House', '#ffe3a8');
+    if (this.nearMarket()) tag(1080, 770, 'Market · Interact: buy Healing Herb (5 gold)', '#ffe3a8');
+    if (this.nearSmith()) tag(1330, 670, 'Blacksmith · Interact: forge (+2 ATK)', '#ffcf9a');
+    if (this.nearGate()) tag(1120, 1030, 'LEGENDS DEPTHS Gate', '#e3ccff');
+    if (this.player.y < 140) tag(860, 100, 'To the main world (later)', '#cfd7e6');
   }
 
   drawTown(ctx, t) {
@@ -994,16 +1120,17 @@ export class HomeBaseClient {
     const sheet = images.heroDown;
     const row = FACE_ROW[p.facing] ?? 0;
     const col = p.moving ? Math.floor(t * 8 + Math.floor(p.x)) % 6 : 0;
+    const size = this.scene === 'town' ? 96 : 36;
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 10, 11, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + size * 0.2, size * 0.3, size * 0.11, 0, 0, Math.PI * 2);
     ctx.fill();
     if (sheet) {
-      ctx.drawImage(sheet, col * 32, row * 32, 32, 32, p.x - 16, p.y - 24, 34, 34);
+      ctx.drawImage(sheet, col * 32, row * 32, 32, 32, p.x - size / 2, p.y - size * 0.7, size, size);
     } else {
       ctx.fillStyle = '#f0cf7a';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, size * 0.3, 0, Math.PI * 2);
       ctx.fill();
     }
   }

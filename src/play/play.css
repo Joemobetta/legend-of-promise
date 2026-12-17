@@ -4219,3 +4219,33 @@
   gap: 8px;
   align-items: center;
 }
+
+/* DRAFT: battle enter animation (card rises, stage slides, HUD pops). */
+@keyframes dpBattleIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dpBattleSlideL {
+  from { opacity: 0; transform: translateX(-34px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes dpBattleSlideR {
+  from { opacity: 0; transform: translateX(34px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes dpBattleCmdIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.dp-battle:not([hidden]) .dp-battle__card {
+  animation: dpBattleIn 0.32s ease-out both;
+}
+.dp-battle:not([hidden]) .dp-battle__stage {
+  animation: dpBattleSlideL 0.4s ease-out both;
+}
+.dp-battle:not([hidden]) .dp-battle__side {
+  animation: dpBattleSlideR 0.4s ease-out both;
+}
+.dp-battle:not([hidden]) .dp-battle__cmds {
+  animation: dpBattleCmdIn 0.36s ease-out 0.12s both;
+}

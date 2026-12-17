@@ -30,6 +30,7 @@ export const ART = {
   babyHusk: '/assets/play/lop-baby-husk-opponent-64.png',
   huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
   battleBackdrop: '/assets/play/battle-backdrop.webp',
+  bridgeTown: '/assets/play/lop-home-base-bridge-town.webp',
   fx: '/assets/play/fx.png',
 };
 

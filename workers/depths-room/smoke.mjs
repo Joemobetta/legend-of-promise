@@ -406,9 +406,13 @@ async function main() {
     W.state.solids.some((s) => s.kind === 'chest') && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'locked'),
     'vault room state exposes solid chest + locked ladder boxes'
   );
-  await W.pushInto('right', 2400);
-  let me = W.me();
+  // Ladder sits on the upper side (opposite the vault door): approach from its left on the same line.
   const ladderLockedAt = W.state.ladder;
+  await W.walkVerticalTo(ladderLockedAt.y, 12);
+  await W.walkHorizontalTo(ladderLockedAt.x - 85, 14);
+  await W.walkVerticalTo(ladderLockedAt.y, 14);
+  await W.pushInto('right', 1400);
+  let me = W.me();
   check(
     me.x <= ladderLockedAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && me.x > ladderLockedAt.x - 80,
     `locked ladder blocks player (x=${Math.round(me.x)})`
@@ -458,7 +462,7 @@ async function main() {
   );
   await W.walkVerticalTo(204, 12);
   await W.walkHorizontalTo(W.state.ladder.x - 85, 14);
-  await W.walkVerticalTo(256, 14);
+  await W.walkVerticalTo(W.state.ladder.y, 14);
   await W.pushInto('right', 1500);
   me = W.me();
   const ladderOpenAt = W.state.ladder;
