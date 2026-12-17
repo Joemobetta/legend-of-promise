@@ -27,7 +27,7 @@ const NPC_SPEED = 44;
 const NPC_PACE = 28;
 const NPC_STRIDE = NPC_SPEED * 0.12;
 const HERO_STRIDE = SPEED * 0.12;
-const DOOR_ALIGN = 18;
+const DOOR_ALIGN = 26;
 const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const DIR_VEC = {
   up: { x: 0, y: -1 },
@@ -209,7 +209,7 @@ export class WorldScene {
   // ---------- Collision ----------
 
   // Feet-only box (12x8 px) against Navi instance grid cells (32px each).
-  gridClear(x, y, rx = 6, ry = 4) {
+  gridClear(x, y, rx = 8, ry = 5) {
     const g = this.map.gridWalk;
     if (!g) return true;
     const T = g.tile || 32;
@@ -229,26 +229,32 @@ export class WorldScene {
       if (!this.gridClear(x, y, 6, 4)) return false;
       for (const npc of map.npcs) {
         if (npc.fairy) continue;
-        if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 24) return false;
+        if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 30) return false;
       }
       return true;
     }
     const b = map.bounds;
-    const inBounds = x >= b.x1 + 10 && x <= b.x2 - 10 && y >= b.y1 + 10 && y <= b.y2 - 10;
-    const inExtra = (map.extraWalk || []).some(
-      (r) => x >= r.x1 + 5 && x <= r.x2 - 5 && y >= r.y1 + 5 && y <= r.y2 - 5
-    );
-    if (!inBounds && !inExtra) return false;
-    // Body margin (not just the centre point) so the hero cannot stand on prop art (Navi report #2).
-    for (const r of map.blocked) {
-      if (x > r.x - 14 && x < r.x + r.w + 14 && y > r.y - 14 && y < r.y + r.h + 14) return false;
-    }
-    for (const c of map.blockedCircles || []) {
-      if (Math.hypot(x - c.x, y - c.y) < c.r + 14) return false;
+    // DRAFT Navi report #9/#10: feet box (centre + 4 corners) so keyboard movement cannot clip
+    // water edges, tent canvas, campfire or prop art the way a single centre point allowed.
+    const feet = [[0, 0], [-8, -4], [8, -4], [-8, 4], [8, 4]];
+    for (const [fx, fy] of feet) {
+      const px = x + fx;
+      const py = y + fy;
+      const inBounds = px >= b.x1 + 10 && px <= b.x2 - 10 && py >= b.y1 + 10 && py <= b.y2 - 10;
+      const inExtra = (map.extraWalk || []).some(
+        (r) => px >= r.x1 + 5 && px <= r.x2 - 5 && py >= r.y1 + 5 && py <= r.y2 - 5
+      );
+      if (!inBounds && !inExtra) return false;
+      for (const r of map.blocked) {
+        if (px > r.x - 14 && px < r.x + r.w + 14 && py > r.y - 14 && py < r.y + r.h + 14) return false;
+      }
+      for (const c of map.blockedCircles || []) {
+        if (Math.hypot(px - c.x, py - c.y) < c.r + 12) return false;
+      }
     }
     for (const npc of map.npcs) {
       if (npc.fairy) continue;
-      if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 32) return false;
+      if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 34) return false;
     }
     // Door fronts are trigger zones, not floor. Stop the feet at the threshold
     // so the hero never walks over the door art or wall.
@@ -266,7 +272,7 @@ export class WorldScene {
       const t = this.terrainData();
       if (t) {
         // Feet box (centre + 4 corners) so keyboard movement cannot stand on water edges.
-        for (const [px, py] of [[x, y], [x - 5, y - 4], [x + 5, y - 4], [x - 5, y + 4], [x + 5, y + 4]]) {
+        for (const [px, py] of [[x, y], [x - 9, y - 5], [x + 9, y - 5], [x - 9, y + 5], [x + 9, y + 5], [x - 9, y], [x + 9, y], [x, y - 5], [x, y + 6]]) {
           const tx = Math.min(t.n - 1, Math.max(0, Math.floor((px / mw) * t.n)));
           const ty = Math.min(t.n - 1, Math.max(0, Math.floor((py / mh) * t.n)));
           if (t.blocked[ty * t.n + tx]) return false;
@@ -662,7 +668,8 @@ export class WorldScene {
         x,
         y,
         dist: Math.hypot(px - x, py - y),
-        threshold: INTERACT_DIST,
+        threshold: INTERACT_DIST + 8,
+        bias: 10,
         npc,
       });
     }
@@ -676,7 +683,8 @@ export class WorldScene {
         x: hs.x,
         y: hs.y,
         dist: Math.hypot(px - hs.x, py - hs.y),
-        threshold: (hs.radius || 44) + 18,
+        threshold: (hs.radius || 44) + 22,
+        bias: 0,
         hs,
       });
     }
@@ -690,7 +698,7 @@ export class WorldScene {
   nearestInRange(extra = 0) {
     let best = null;
     for (const t of this.interactables()) {
-      if (t.dist <= t.threshold + extra && (!best || t.dist < best.dist)) best = t;
+      if (t.dist <= t.threshold + extra && (!best || t.dist - (t.bias || 0) < best.dist - (best.bias || 0))) best = t;
     }
     return best;
   }
@@ -724,7 +732,7 @@ export class WorldScene {
     // 1. Did the player click a person or hotspot?
     let hit = null;
     for (const npc of this.map.npcs) {
-      if (Math.abs(wx - npc.x) <= 28 && wy >= npc.y - 50 && wy <= npc.y + 14) {
+      if (Math.abs(wx - npc.x) <= 36 && wy >= npc.y - 64 && wy <= npc.y + 20) {
         hit = { kind: 'npc', id: npc.id };
         break;
       }
@@ -769,7 +777,7 @@ export class WorldScene {
   talk() {
     if (this.busy || this.guard > 0 || this.ui.isDialogueActive() || this.ui.isPanelOpen()) return;
     if (this.game.transitioning || this.game.mode !== 'field') return;
-    const target = this.nearestInRange(14);
+    const target = this.nearestInRange(20);
     if (target) {
       this.interactWith(target);
     } else {
@@ -1573,7 +1581,9 @@ export class WorldScene {
           const walk = this.npcWalk[npc.id];
           const frame = walk && walk.moving ? Math.floor(walk.dist / NPC_STRIDE) % 6 : 0;
           drawNpc(ctx, npc.sprite, facing, x, y, npcSize * s, frame);
-          if (agent) this.drawAgentTag(ctx, x, y - npcSize * s * 0.98, this.agentLabel(agent), s);
+          // DRAFT Navi report #9/#10: every main-world NPC has a name plate.
+          this.drawNameTag(ctx, x, y - npcSize * s * 0.98, npc.name || npc.id, s, '#F6ECD8', 'rgba(246, 236, 216, 0.7)');
+          if (agent) this.drawAgentTag(ctx, x, y - npcSize * s * 0.98 - 16 * s, this.agentLabel(agent), s);
         },
       });
     }

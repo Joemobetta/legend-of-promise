@@ -30,6 +30,7 @@ export const ART = {
   babyHusk: '/assets/play/lop-baby-husk-opponent-64.png',
   gloomSlime: '/assets/play/lop-gloom-slime-sprite.png',
   boneSentry: '/assets/play/lop-bone-sentry-battle-anim-64.png',
+  depthGolem: '/assets/play/lop-depth-golem-battle-anim-64.png',
   emberWisp: '/assets/play/lop-ember-wisp-battle-anim-64.png',
   caveBat: '/assets/play/lop-cave-bat-battle-anim-64.png',
   huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
@@ -387,8 +388,8 @@ const MAP_ENCAMPMENT = {
   ],
   blocked: [
     { x: 700, y: 15, w: 530, h: 250 }, // elder tent upper canvas
-    { x: 700, y: 250, w: 244, h: 104 }, // elder tent canvas left of flap (Navi report #4)
-    { x: 1006, y: 250, w: 224, h: 104 }, // elder tent canvas right of flap (Navi report #4)
+    { x: 700, y: 250, w: 220, h: 104 }, // elder tent canvas left of flap (widened gap for walkable corridor)
+    { x: 1030, y: 250, w: 196, h: 104 }, // elder tent canvas right of flap (widened gap for walkable corridor)
     { x: 240, y: 232, w: 245, h: 170 }, // top-left hut
     { x: 500, y: 302, w: 245, h: 188 }, // mid-left tent (canvas to bottom, Navi report #2)
     { x: 122, y: 390, w: 290, h: 215 }, // far-left tent (canvas top + west, Navi report #2)
@@ -438,7 +439,7 @@ const MAP_ENCAMPMENT = {
       label: 'Enter the elder tent',
       x: 975,
       y: 330,
-      radius: 54,
+      radius: 64,
       to: 'elder-tent',
       spawn: { x: 224, y: 300, facing: 'up' },
       outside: { x: 975, y: 360, facing: 'down' },

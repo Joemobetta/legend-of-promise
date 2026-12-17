@@ -509,12 +509,19 @@ export class LegendOfPromiseGame {
     let insetTop = 0;
     let insetBottom = 0;
     try {
-      const topEl = document.querySelector('.lop-hud__top');
-      const botEl = document.querySelector('.lop-hud__bottom');
-      const tr = topEl ? topEl.getBoundingClientRect() : null;
-      const br = botEl ? botEl.getBoundingClientRect() : null;
-      if (tr && tr.height > 0) insetTop = Math.min(h * 0.3, Math.max(0, tr.bottom));
-      if (br && br.height > 0) insetBottom = Math.min(h * 0.3, Math.max(0, h - br.top));
+      // DRAFT Navi report #9/#10: clamp against every visible top piece (party card + objective card)
+      // and every bottom piece (desktop bar + mobile bar + hint) so the hero never hides behind HUD.
+      let topMax = 0;
+      let botMin = h;
+      document.querySelectorAll('.lop-hud__top, .hud-quest, .lop-hud__bottom, .hud-bar--mobile, .hud-hint--mobile').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (!r || r.height <= 0 || r.width <= 0) return;
+        const isBottom = el.closest('.lop-hud__bottom, .hud-bar--mobile, .hud-hint--mobile') || el.classList.contains('hud-bar--mobile') || el.classList.contains('hud-hint--mobile');
+        if (isBottom) botMin = Math.min(botMin, r.top);
+        else topMax = Math.max(topMax, r.bottom);
+      });
+      if (topMax > 0) insetTop = Math.min(h * 0.36, Math.max(0, topMax));
+      if (botMin < h) insetBottom = Math.min(h * 0.36, Math.max(0, h - botMin));
     } catch (e) { /* DOM not ready: no insets */ }
     const playH = Math.max(120, h - insetTop - insetBottom);
     if (worldH * scale <= playH + 0.5) oy = insetTop + (playH - worldH * scale) / 2;

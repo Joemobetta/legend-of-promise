@@ -103,6 +103,8 @@ export class DepthsClient {
     this.logLines = [];
     this.logTimer = null;
     this.battleLog = [];
+    this.battleFormation = false;
+    this.battleFloaters = [];
     this.inputSeq = 0;
 
     this.el = document.createElement('div');
@@ -566,6 +568,8 @@ export class DepthsClient {
       this.battleWaiting = false;
       this.battleEndInfo = null;
       this.battleLog = (msg.battle?.log || []).slice(-12);
+      this.battleFormation = false;
+      this.battleFloaters = [];
       this.battleEl.hidden = false;
       unlockAudio();
       playMusic('battle');
@@ -578,8 +582,10 @@ export class DepthsClient {
       this.battleWaiting = false;
       this.battlePending = null;
       this.battleSub = null;
+      this.battleFormation = false;
       for (const ev of msg.events || []) {
         if (ev && ev.text) this.battleLog.push(ev.text);
+        this.queueBattleFloater(ev);
       }
       this.battleLog = this.battleLog.slice(-14);
       this.renderBattle();
@@ -594,9 +600,11 @@ export class DepthsClient {
       this.battleWaiting = false;
       this.battlePending = null;
       this.battleSub = null;
+      this.battleFormation = false;
       if (msg.character) this.character = msg.character;
       for (const ev of msg.events || []) {
         if (ev && ev.text) this.battleLog.push(ev.text);
+        this.queueBattleFloater(ev);
       }
       this.battleLog = this.battleLog.slice(-14);
       this.battleEndInfo = msg;
@@ -866,6 +874,33 @@ export class DepthsClient {
     return (b.sides?.A || []).some((c) => c.id === actor.id) ? 'A' : 'B';
   }
 
+  // DRAFT: floating battle numbers from structured worker events (damage/heal).
+  queueBattleFloater(ev) {
+    if (!ev || !ev.targetId || !(ev.amount > 0)) return;
+    const now = performance.now() / 1000;
+    if (ev.kind === 'damage') this.battleFloaters.push({ id: ev.targetId, text: `-${Math.round(ev.amount)}`, color: '#ff6a5a', born: now, dx: ((this.battleFloaters.length % 3) - 1) * 16 });
+    else if (ev.kind === 'heal') this.battleFloaters.push({ id: ev.targetId, text: `+${Math.round(ev.amount)}`, color: '#86ff96', born: now, dx: ((this.battleFloaters.length % 3) - 1) * 16 });
+    this.battleFloaters = this.battleFloaters.slice(-16);
+  }
+
+  // DRAFT: formation slots (side by side). Front row = up to 4 Tames, back row = party side by side.
+  formationSlots(mySide) {
+    const b = this.battle;
+    const me = this.myCombatant();
+    const myChar = this.character || {};
+    const tameDefs = [];
+    if (me) for (const d of me.djinn || []) tameDefs.push({ name: d.name || 'Tame', element: d.element, state: d.state, id: `tame-${d.id || tameDefs.length}` });
+    for (const tm of myChar.tames || []) {
+      if (tameDefs.length >= 4) break;
+      tameDefs.push({ name: tm.name || 'Tame', element: tm.element || 'venus', state: 'set', id: `tame-${tm.id || ('joined' + tameDefs.length)}` });
+    }
+    // Fill empty/fallen slots: active ones first (set or joined), compacted left to right.
+    const active = tameDefs.filter((d) => d.state === 'set' || d.state === 'standby' || d.joined);
+    const tameRow = active.slice(0, 4);
+    const party = ((b?.sides?.[mySide] || []).filter((c) => !c.isMonster)).slice(0, 4);
+    return { tameRow, party };
+  }
+
   renderBattle() {
     const b = this.battle;
     if (!b) {
@@ -960,6 +995,12 @@ export class DepthsClient {
       this.battleCmdsEl.innerHTML = '';
       return;
     }
+    if (this.battleFormation) {
+      this.battleMsgEl.textContent = 'Formation (side by side). Front row: Tames. Back row: party side by side. Slot ids stay the same in battle.';
+      this.battleCmdsEl.innerHTML = '<button type="button" class="dp-cmd dp-cmd--cancel" data-bform="toggle">Back to battle</button>';
+      this.drawHudFaces();
+      return;
+    }
     if (this.battleSub === 'skill') {
       this.battleMsgEl.textContent = `Skills. PP ${Math.round(me.pp)}/${Math.round(me.maxPp)}.`;
       const cmds = [];
@@ -1020,6 +1061,7 @@ export class DepthsClient {
       `<button type="button" class="dp-cmd" data-bsub="tame">TAME <small>${(me.djinn || []).length}</small></button>`,
       '<button type="button" class="dp-cmd" data-bsub="item">ITEM</button>',
       '<button type="button" class="dp-cmd" data-bact="defend">DEFEND</button>',
+      '<button type="button" class="dp-cmd" data-bform="toggle">FORMATION</button>',
       `<button type="button" class="dp-cmd" data-bact="run" ${b.kind === 'pvp' ? 'disabled title="You cannot flee a duel"' : ''}>RUN</button>`,
     ];
     this.battleCmdsEl.innerHTML = cmds.join('');
@@ -1102,17 +1144,24 @@ export class DepthsClient {
     const me = this.myCombatant();
     const mySide = this.battleSideOf(me);
     const foeSide = mySide === 'A' ? 'B' : 'A';
-    const foes = (b.sides?.[foeSide] || []).slice(0, 6);
+    const foes = (b.sides?.[foeSide] || []).slice(0, 8);
     const allies = (b.sides?.[mySide] || []).filter((c) => !c.isMonster).slice(0, 4);
+    const slotPos = {};
     ctx.imageSmoothingEnabled = false;
+    if (this.battleFormation) {
+      this.drawFormationDiagram(ctx, W, viewH, mySide);
+      return;
+    }
     const husk = images.babyHusk || images.huskBattle;
     // Enemies in upper area
+    const foeFront = Math.min(4, foes.length);
     foes.forEach((c, i) => {
-      const cols = Math.min(3, foes.length);
-      const colI = i % cols;
-      const rowI = Math.floor(i / cols);
-      const x = W * 0.5 - (cols - 1) * 62 + colI * 124;
-      const y = 142 + rowI * 98 + Math.sin(t * 2 + i) * 4;
+      // DRAFT formation: diagonal rows (upper-left, facing down-right), max 2 rows x 4 slots.
+      const rowI = i < foeFront ? 0 : 1;
+      const colI = rowI === 0 ? i : i - foeFront;
+      const x = (foes.length === 1 ? 196 : 158 + colI * 58 - rowI * 30);
+      const y = (foes.length === 1 ? 148 : 130 + colI * 30 - rowI * 46) + Math.sin(t * 2 + i) * 4;
+      slotPos[c.id] = { x, y };
       const down = !c.alive;
       ctx.save();
       if (down) ctx.globalAlpha = 0.25;
@@ -1136,6 +1185,10 @@ export class DepthsClient {
       } else if (c.kind === 'bat' && images.caveBat) {
         const cf = Math.floor(t * 8 + i) % 4;
         ctx.drawImage(images.caveBat, cf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
+      } else if (c.kind === 'golem' && images.depthGolem) {
+        // DRAFT: Navi Depth Golem battle animation sheet (256x384, 64px frames, row 0).
+        const gf = Math.floor(t * 4 + i) % 4;
+        ctx.drawImage(images.depthGolem, gf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
       } else if (c.kind === 'slime' && images.gloomSlime) {
         // DRAFT: Navi Gloom Slime battle animation sheet (256x384, 64px frames, row 0).
         const frame = Math.floor(t * 5 + i) % 4;
@@ -1272,23 +1325,18 @@ export class DepthsClient {
         ctx.fillText('DOWN', x, y + 6);
       }
     });
-    // Tames: second row in front of each hero, facing the enemy.
-    const myChar = this.character || {};
-    const tameDefs = [];
-    if (me) {
-      for (const d of me.djinn || []) tameDefs.push({ name: d.name, element: d.element, state: d.state });
-    }
-    for (const tm of myChar.tames || []) {
-      if (tameDefs.length >= 4) break;
-      tameDefs.push({ name: tm.name || 'Tame', element: tm.element || 'venus', state: 'set', joined: true });
-    }
-    const tameRow = tameDefs.slice(0, 4);
+    // DRAFT formation: Tames in a front row (max 4, centered, backs to camera) shielding the party.
+    const { tameRow } = this.formationSlots(mySide);
     const heroRow = allies.length || 1;
-    const heroXs = allies.map((_, i) => W * 0.56 - (heroRow - 1) * 34 + i * 68);
+    const heroGap = Math.min(74, 300 / Math.max(1, heroRow));
+    const heroXs = allies.map((_, i) => W * 0.56 - ((heroRow - 1) * heroGap) / 2 + i * heroGap);
+    const tameN = tameRow.length;
+    const tameGap = Math.min(68, 280 / Math.max(1, tameN));
+    const tameXs = tameRow.map((_, i) => W * 0.56 - ((tameN - 1) * tameGap) / 2 + i * tameGap);
     tameRow.forEach((tm, i) => {
-      const hx = heroXs[Math.min(i, Math.max(0, heroXs.length - 1))] ?? W * 0.5;
-      const x = hx + Math.sin(t * 2.4 + i) * 3;
-      const y = 330 - Math.cos((t * 2.4 + i) * 0.9) * 5;
+      // One front slot per Tame, side by side, centered in front of the party row (never stacked).
+      const x = tameXs[i] + Math.sin(t * 2.4 + i) * 3;
+      const y = 306 - Math.cos((t * 2.4 + i) * 0.9) * 5;
       ctx.fillStyle = 'rgba(120,200,255,0.16)';
       ctx.beginPath();
       ctx.ellipse(x, y + 22, 26, 8, 0, 0, Math.PI * 2);
@@ -1311,10 +1359,11 @@ export class DepthsClient {
       ctx.fillStyle = tm.state === 'standby' ? '#ffe08a' : '#bfe4ff';
       ctx.fillText(tm.name, x, y + 36);
     });
-    // Heroes: bottom row, backs to camera, facing the enemy.
+    // Party: ONE horizontal row, side by side (never one behind another), backs to camera.
     allies.forEach((c, i) => {
       const x = heroXs[i] ?? W * 0.5;
-      const y = 418 + Math.sin(t * 2 + i) * 2;
+      const y = 404 + Math.sin(t * 2 + i) * 2;
+      slotPos[c.id] = { x, y };
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
       ctx.ellipse(x, y + 40, 28, 9, 0, 0, Math.PI * 2);
@@ -1344,12 +1393,96 @@ export class DepthsClient {
         ctx.fillText(c.name, x, y + 56);
       }
     });
+    // DRAFT: floating damage/heal numbers over the combatants (fade ~0.9s).
+    for (const f of this.battleFloaters || []) {
+      const age = t - f.born;
+      if (age < 0 || age > 0.9) continue;
+      const pos = slotPos[f.id];
+      if (!pos) continue;
+      const a = Math.max(0, 1 - age / 0.9);
+      const fy = pos.y - 52 - age * 42;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = 'bold 17px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(12,8,16,0.9)';
+      ctx.strokeText(f.text, pos.x + f.dx, fy);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, pos.x + f.dx, fy);
+      ctx.restore();
+    }
+  }
+
+  // DRAFT: side-by-side formation diagram (read-only; server has no formation-swap action yet).
+  drawFormationDiagram(ctx, W, viewH, mySide) {
+    const { tameRow, party } = this.formationSlots(mySide);
+    ctx.fillStyle = 'rgba(10,8,14,0.72)';
+    ctx.fillRect(0, 0, W, viewH + 10);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe08a';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('FORMATION (side by side)', W * 0.5, 86);
+    ctx.fillStyle = '#d9c9a6';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('Tames front row (max 4) · party back row · slot ids stay the same in battle', W * 0.5, 106);
+    const boxW = 96, boxH = 86;
+    const gap = 8;
+    const rowX = (n) => W * 0.5 - (n * boxW + (n - 1) * gap) / 2;
+    const drawRow = (label, items, y, kind) => {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#d9c9a6';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(label, 26, y - 12);
+      for (let i = 0; i < 4; i += 1) {
+        const x = rowX(4) + i * (boxW + gap);
+        const it = items[i];
+        ctx.fillStyle = it ? 'rgba(40,32,54,0.92)' : 'rgba(24,20,32,0.6)';
+        ctx.strokeStyle = it ? '#ffd27a' : 'rgba(160,140,110,0.35)';
+        ctx.lineWidth = 2;
+        ctx.fillRect(x, y, boxW, boxH);
+        ctx.strokeRect(x, y, boxW, boxH);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = it ? '#bfe4ff' : '#8a7f70';
+        ctx.font = 'bold 10px sans-serif';
+        const slotLabel = kind === 'tame' ? `TAME T${i + 1}` : `PLAYER P${i + 1}`;
+        ctx.fillText(slotLabel, x + boxW / 2, y + 16);
+        if (it) {
+          ctx.fillStyle = '#fff6dd';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillText(String(it.name || 'Tame').slice(0, 11), x + boxW / 2, y + 38);
+          ctx.fillStyle = it.state === 'standby' ? '#ffe08a' : '#a9d6ff';
+          ctx.font = '9px sans-serif';
+          ctx.fillText(kind === 'tame' ? (it.state || 'set') : (it.id ? String(it.id).slice(-10) : ''), x + boxW / 2, y + 54);
+          if (kind === 'tame') {
+            ctx.fillStyle = ELEMENT_COLOR[it.element] || '#b189e0';
+            ctx.beginPath();
+            ctx.arc(x + boxW / 2, y + 68, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = '#8a7f70';
+          ctx.font = '10px sans-serif';
+          ctx.fillText('empty', x + boxW / 2, y + 46);
+        }
+      }
+    };
+    drawRow('FRONT ROW — TAMES (backs to camera, shielding)', tameRow, 150, 'tame');
+    drawRow('BACK ROW — PARTY (side by side, never behind each other)', party, 290, 'party');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#bfb39c';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('Read-only diagram tonight: switching slots needs a server rule from Smokey.', W * 0.5, 420);
+    ctx.fillStyle = '#d9c9a6';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('Tap "Back to battle" to return to the diagonal battle view.', W * 0.5, 440);
   }
 
   sendBattleAction(action) {
     if (!this.battle) return;
     this.battlePending = null;
     this.battleSub = null;
+    this.battleFormation = false;
     const ok = this.send({ type: 'battle_action', battleId: this.battle.id, action });
     if (!ok) {
       this.battleWaiting = false;
@@ -1374,6 +1507,12 @@ export class DepthsClient {
     if (subBtn) {
       this.battleSub = subBtn.getAttribute('data-bsub') === 'main' ? null : subBtn.getAttribute('data-bsub');
       this.battlePending = null;
+      this.renderBattle();
+      return;
+    }
+    const formBtn = target.closest('[data-bform]');
+    if (formBtn) {
+      this.battleFormation = !this.battleFormation;
       this.renderBattle();
       return;
     }

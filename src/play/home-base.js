@@ -600,7 +600,7 @@ export class HomeBaseClient {
 
   nearHouseDoor() {
     const p = this.player;
-    if (this.scene === 'house') return p.x > 156 && p.x < 228 && p.y > 262 && p.y < 312;
+    if (this.scene === 'house') return p.x > 170 && p.x < 260 && p.y > 190 && p.y < 324;
     return this.nearPoint(TOWN_POINTS.houseDoor, 52);
   }
 
