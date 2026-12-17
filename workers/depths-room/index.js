@@ -31,6 +31,7 @@ import {
   publicBattle,
   generateFloor,
   layoutForDepth,
+  LAYOUT_REV,
   tryMove,
   blockedAt,
   solidRectsForRoom,
@@ -237,8 +238,8 @@ export class DepthsRoom {
       floor = generateFloor(d, this.meta.worldSeed || DEPTHS_WORLD_SEED);
       floor.createdAt = Date.now();
       await this.storage.put(KEY.floor(d), floor);
-    } else if (layoutForDepth(d) && (!floor.rooms || floor.rooms.length !== layoutForDepth(d).rooms.length)) {
-      // DRAFT: floor data upgraded to Navi's 5-room JSON layout; rebuild this floor once.
+    } else if (layoutForDepth(d) && (!floor.rooms || floor.rooms.length !== layoutForDepth(d).rooms.length || (floor.layoutRev || 1) !== LAYOUT_REV)) {
+      // DRAFT: floor data upgraded to Navi's 5-room JSON layout (or a newer revision); rebuild this floor once.
       floor = generateFloor(d, this.meta.worldSeed || DEPTHS_WORLD_SEED);
       floor.createdAt = Date.now();
       this.floors.set(d, floor);
@@ -1342,6 +1343,10 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     const floor = await this.getFloor(char.depth);
     char.roomIndex = clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
     const room = floor.rooms[char.roomIndex];
+    if (blockedAt(room, char.x, char.y, HERO_RADIUS, floor)) {
+      char.x = ENTRY_X;
+      char.y = ENTRY_Y;
+    }
     if (blockedAt(room, char.x, char.y, HERO_RADIUS, floor)) {
       char.x = room.entry.x;
       char.y = room.entry.y;

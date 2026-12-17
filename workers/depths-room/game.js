@@ -17,6 +17,7 @@ export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
+export const LAYOUT_REV = 2;
 export const ENTRY_X = 96;
 export const ENTRY_Y = 256;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
@@ -715,6 +716,12 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   if (layout && roomSolids[0]) {
     roomSolids[0] = roomSolids[0].filter((s) => !(s.x < ENTRY_X + 44 && s.x + s.w > ENTRY_X - 44 && s.y < ENTRY_Y + 44 && s.y + s.h > ENTRY_Y - 44));
   }
+  // Chest and ladder must stay reachable: drop JSON solids that cover their points.
+  if (layout) {
+    const nearPt = (s, p, pad = 46) => p && s.x < p.x + pad && s.x + s.w > p.x - pad && s.y < p.y + pad && s.y + s.h > p.y - pad;
+    if (layout.chest && roomSolids[layout.chestRoom]) roomSolids[layout.chestRoom] = roomSolids[layout.chestRoom].filter((s) => !nearPt(s, layout.chest));
+    if (layout.ladder && roomSolids[layout.ladderRoom]) roomSolids[layout.ladderRoom] = roomSolids[layout.ladderRoom].filter((s) => !nearPt(s, layout.ladder));
+  }
   const extra = d <= 2 ? 0 : Math.min(3, Math.floor((d - 1) / 2));
   const chestRoomIndex = layout ? layout.chestRoom : 2;
   const ladderRoomIndex = layout ? layout.ladderRoom : 2;
@@ -810,6 +817,7 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   return {
     depth: d,
     seed,
+    layoutRev: LAYOUT_REV,
     theme,
     npc,
     bossId,

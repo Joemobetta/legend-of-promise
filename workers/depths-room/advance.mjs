@@ -90,12 +90,12 @@ class Bot {
       if (cur === target) return;
       const dir = target > cur ? 'right' : 'left';
       let changed = false;
-      for (const lane of [256, 330, 180, 400]) {
+      for (const lane of [256, 430, 100, 340, 180]) {
         if (this.state.roomIndex !== cur) { changed = true; break; }
-        if (Math.abs(this.me().y - lane) > 16) await this.walkV(Math.max(90, Math.min(420, lane)), 16, 2500);
+        if (Math.abs(this.me().y - lane) > 16) await this.walkV(Math.max(86, Math.min(430, lane)), 16, 2800);
         await this.move(dir, true);
         const t1 = Date.now();
-        while (Date.now() - t1 < 3200) { if (this.state.roomIndex !== cur) { changed = true; break; } await sleep(50); }
+        while (Date.now() - t1 < 5200) { if (this.state.roomIndex !== cur) { changed = true; break; } await sleep(50); }
         await this.stop();
         if (changed) break;
       }
