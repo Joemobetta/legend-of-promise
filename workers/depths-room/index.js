@@ -458,6 +458,7 @@ export class DepthsRoom {
       if (path === '/forge' && method === 'POST') return await this.handleForge(request);
       if (path === '/shop' && method === 'POST') return await this.handleShop(request);
       if (path === '/quest' && method === 'POST') return await this.handleQuest(request);
+      if (path === '/equip' && method === 'POST') return await this.handleEquip(request);
       if (path === '/floor' && method === 'GET') return await this.handleGetFloor(url);
       if (path === '/leaderboard' && method === 'GET') return this.handleLeaderboard();
       if (path === '/agents' && method === 'POST') return await this.handleCreateAgent(request);
@@ -645,6 +646,39 @@ export class DepthsRoom {
     return json({ ok: true, cost, weaponTier: char.weaponTier, weaponPath: char.weaponPath || 'blade', character: publicCharacter(char) });
   }
 
+  // Equip a gear drop from carried loot (DRAFT): armor / charm / trinket / boots slots.
+  async handleEquip(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    const char = await this.authChar(new URL(`http://x/?token=${encodeURIComponent(clean(body.token, 200))}`), request);
+    if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
+    const gear = {
+      'bark-armor': { id: 'bark-armor', name: 'Bark Armor', slot: 'armor', def: 3, rarity: 'uncommon', value: 18 },
+      'spark-trinket': { id: 'spark-trinket', name: 'Spark Trinket', slot: 'trinket', atk: 2, rarity: 'uncommon', value: 20 },
+      'wind-boots': { id: 'wind-boots', name: 'Wind Boots', slot: 'boots', spd: 2, rarity: 'uncommon', value: 16 },
+    };
+    const itemId = clean(body.itemId, 40);
+    const entry = gear[itemId];
+    if (!entry) return json({ ok: false, error: 'not_equipment' }, 400);
+    char.loot = Array.isArray(char.loot) ? char.loot : [];
+    const idx = char.loot.findIndex((i) => i && i.id === itemId);
+    if (idx < 0) return json({ ok: false, error: 'no_item' }, 400);
+    const it = char.loot[idx];
+    if ((it.qty || 1) > 1) it.qty -= 1;
+    else char.loot.splice(idx, 1);
+    char.equipment = (char.equipment || []).filter((e) => e && e.slot !== entry.slot);
+    char.equipment.push(entry);
+    char.updatedAt = Date.now();
+    await this.saveCharacterLike(char);
+    this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+    return json({ ok: true, character: publicCharacter(char), text: `Equipped ${entry.name} in the ${entry.slot} slot.` });
+  }
+
   // Store NPC quests (DRAFT): hand in one item for gold, one time per NPC.
   async handleQuest(request) {
     let body;
@@ -696,6 +730,8 @@ export class DepthsRoom {
       'healing-herb': { id: 'healing-herb', name: 'Healing Herb', rarity: 'common', value: 8, price: 5 },
       'oak-ward': { id: 'oak-ward', name: 'Oak Ward', rarity: 'uncommon', value: 24, price: 20, slot: 'armor', def: 4 },
       'sun-charm': { id: 'sun-charm', name: 'Sun Charm', rarity: 'uncommon', value: 22, price: 18, slot: 'charm', hp: 12 },
+      'sun-beads': { id: 'sun-beads', name: 'Sun Beads', rarity: 'uncommon', value: 28, price: 26, slot: 'trinket', atk: 2 },
+      'moss-boots': { id: 'moss-boots', name: 'Moss Boots', rarity: 'uncommon', value: 24, price: 22, slot: 'boots', spd: 2 },
     };
     const item = catalogue[clean(body.itemId, 40)];
     if (!item) return json({ ok: false, error: 'unknown_item' }, 400);
@@ -705,6 +741,8 @@ export class DepthsRoom {
       const entry = { id: item.id, name: item.name, slot: item.slot, rarity: item.rarity, value: item.value };
       if (item.def) entry.def = item.def;
       if (item.hp) entry.hp = item.hp;
+      if (item.atk) entry.atk = item.atk;
+      if (item.spd) entry.spd = item.spd;
       char.equipment = (char.equipment || []).filter((e) => e && e.slot !== item.slot);
       char.equipment.push(entry);
       char.updatedAt = Date.now();

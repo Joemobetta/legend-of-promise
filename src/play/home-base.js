@@ -379,6 +379,8 @@ export class HomeBaseClient {
       `<p class="hb-chest__note">Equipment slots (draft)</p>` +
       `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="oak-ward">Armor: Oak Ward (+4 DEF) — 20 gold${eq('armor')}</button>` +
       `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="sun-charm">Charm: Sun Charm (+12 HP) — 18 gold${eq('charm')}</button>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="sun-beads">Trinket: Sun Beads (+2 ATK) — 26 gold${eq('trinket')}</button>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="moss-boots">Boots: Moss Boots (+2 SPD) — 22 gold${eq('boots')}</button>` +
       `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-quest">${c.quests && c.quests.smith ? 'Blacksmith quest: done' : 'Blacksmith quest: hand in 1 Depth Crystal for 25 gold'}</button>`;
     const log = this.el.querySelector('#hb-forge-log');
     if (log && logText !== undefined) log.textContent = logText;
@@ -484,6 +486,28 @@ export class HomeBaseClient {
       this.addLog(msg);
       this.renderForge(msg);
       this.updateHud();
+    } catch {
+      this.addLog('Cannot reach the server.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // Equip a gear drop from carried loot (DRAFT).
+  async equipItem(itemId) {
+    if (!this.token || this.busy) return;
+    this.busy = true;
+    try {
+      const res = await fetch(`${API}/equip`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: this.token, itemId }) });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        this.character = data.character || this.character;
+        this.addLog(data.text || 'Equipped.');
+        this.renderChest();
+        this.updateHud();
+      } else {
+        this.addLog('That item cannot be equipped.');
+      }
     } catch {
       this.addLog('Cannot reach the server.');
     } finally {
@@ -602,6 +626,11 @@ export class HomeBaseClient {
   async onClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    const equipBtn = target.closest('[data-hb-equip]');
+    if (equipBtn) {
+      this.equipItem(equipBtn.getAttribute('data-hb-equip'));
+      return;
+    }
     const forgeBtn = target.closest('[data-hb="forge-pick"], [data-hb="forge-do"], [data-hb="forge-close"], [data-hb="forge-equip"], [data-hb="forge-quest"]');
     if (forgeBtn) {
       const kind = forgeBtn.getAttribute('data-hb');
@@ -802,6 +831,7 @@ export class HomeBaseClient {
         ? list
             .map(
               (i) => `<div class="hb-row"><span>${esc(i.name || i.id)} <small>x${i.qty || 1}</small></span>
+                ${['bark-armor', 'spark-trinket', 'wind-boots'].includes(i.id) ? `<button type="button" class="dp-cmd" data-hb-equip="${esc(i.id)}">Equip</button>` : ''}
                 <button type="button" class="dp-cmd" data-hb-item="${action}" data-id="${esc(i.id)}">${action === 'deposit-item' ? 'Store 1' : 'Take 1'}</button></div>`,
             )
             .join('')

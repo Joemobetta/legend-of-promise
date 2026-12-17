@@ -1623,7 +1623,7 @@ export class DepthsClient {
       ctx.fillText(text, x, y);
     };
     // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
-    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : null;
+    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : null;
     if (lush) {
       const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
       const cw = 1000;

@@ -935,12 +935,16 @@ export function makeHeroCombatant(c, side) {
   const defBonus = path === 'aegis' ? 2 * tier : 0;
   const hpBonus = path === 'aegis' ? 4 * tier : 0;
   const ppBonus = path === 'staff' ? 4 * tier : 0;
-  // Equipment slots (beyond weapon paths): armor adds DEF, charm adds HP.
+  // Equipment slots (beyond weapon paths): armor DEF, charm HP, trinket ATK, boots SPD.
   let equipDef = 0;
   let equipHp = 0;
+  let equipAtk = 0;
+  let equipSpd = 0;
   for (const eq of c.equipment || []) {
     if (eq && eq.slot === 'armor') equipDef += Number(eq.def) || 0;
     if (eq && eq.slot === 'charm') equipHp += Number(eq.hp) || 0;
+    if (eq && eq.slot === 'trinket') equipAtk += Number(eq.atk) || 0;
+    if (eq && eq.slot === 'boots') equipSpd += Number(eq.spd) || 0;
   }
   const maxHp = c.maxHp + hpBonus + equipHp;
   const maxPp = c.maxPp + ppBonus;
@@ -965,9 +969,9 @@ export function makeHeroCombatant(c, side) {
     maxHp,
     pp: Math.min(maxPp, Math.max(0, Math.round(c.pp) + ppBonus)),
     maxPp,
-    atk: c.atk + atkBonus,
+    atk: c.atk + atkBonus + equipAtk,
     def: c.def + defBonus + equipDef,
-    spd: c.spd,
+    spd: c.spd + equipSpd,
     skills,
     djinn: (c.djinn || []).map((d) => ({ id: d.id, name: d.name, element: d.element, state: d.state || 'set', recover: d.recover || 0 })),
     defending: false,
@@ -1486,6 +1490,16 @@ export function applyPveVictory(character, battle) {
     const egg = { id: 'tame-egg-husk', name: 'Hollow Husk Egg', rarity: 'uncommon', value: 40 };
     addLoot(character.loot, egg, 1);
     events.push({ kind: 'tame_egg', text: `${character.name} found a Hollow Husk Egg! Take it to a Tame to hatch it.` });
+  }
+  // Draft gear drops: enemies can drop equipment that is equipped from the magic chest.
+  if (Math.random() < 0.16) {
+    const gear = [
+      { id: 'bark-armor', name: 'Bark Armor', rarity: 'uncommon', value: 18 },
+      { id: 'spark-trinket', name: 'Spark Trinket', rarity: 'uncommon', value: 20 },
+      { id: 'wind-boots', name: 'Wind Boots', rarity: 'uncommon', value: 16 },
+    ][Math.floor(Math.random() * 3)];
+    addLoot(character.loot, gear, 1);
+    events.push({ kind: 'gear_drop', text: `${character.name} found ${gear.name}! Equip it from the magic chest.` });
   }
   if (Math.random() < 0.06) {
     character.tames = Array.isArray(character.tames) ? character.tames : [];
