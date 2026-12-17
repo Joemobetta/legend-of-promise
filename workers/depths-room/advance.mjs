@@ -135,10 +135,21 @@ class Bot {
         const enemies = this.state.enemies || [];
         if (!enemies.length) break;
         const e = enemies[0];
-        await this.walkNear(e, 80);
-        const end = await this.fight(e.id);
+        let end = null;
+        for (let tryI = 0; tryI < 4 && !end; tryI += 1) {
+          await this.walkNear(e, 62);
+          this.errors = [];
+          try { end = await this.fight(e.id); } catch {
+            // Try the other axis order around pillars/corners.
+            await this.walkV(e.y, 20, 3000);
+            await this.walkH(e.x, 26, 4000);
+            await sleep(200);
+          }
+        }
+        if (!end) throw new Error('could not reach enemy');
         if (end.result !== 'victory') {
-          await this.waitFor(() => this.state.roomIndex === 0 && this.character.hp > 0 && this.state.enemies && this.state.enemies.length, 8000, 'respawn');
+          await this.waitFor(() => this.state.roomIndex === 0 && this.character.hp > 0, 8000, 'respawn');
+          await sleep(400);
           await this.goToRoom(room);
         }
         await sleep(250);
