@@ -40,6 +40,8 @@ export const ART = {
   floorLush9: '/assets/play/lop-depths-floor-09.webp',
   floorLush10: '/assets/play/lop-depths-floor-10.webp',
   floorLush11: '/assets/play/lop-depths-floor-11.webp',
+  floorLush12: '/assets/play/lop-depths-floor-12.webp',
+  floorLush13: '/assets/play/lop-depths-floor-13.webp',
   fx: '/assets/play/fx.png',
 };
 

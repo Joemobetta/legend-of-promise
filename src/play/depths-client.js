@@ -1623,7 +1623,7 @@ export class DepthsClient {
       ctx.fillText(text, x, y);
     };
     // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
-    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : null;
+    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : null;
     if (lush) {
       const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
       // DRAFT per-floor crops [x, y, w, h] in sheet pixels (sheets are 1792x1344).
@@ -1634,6 +1634,8 @@ export class DepthsClient {
         7: [[150, 540, 340, 227], [290, 480, 370, 247], [645, 500, 408, 272]],
         10: [[484, 806, 824, 511], [538, 363, 716, 470], [556, 20, 681, 343]],
         11: [[466, 833, 860, 497], [520, 336, 752, 524], [556, 13, 681, 336]],
+        12: [[556, 846, 680, 430], [520, 323, 752, 538], [620, 40, 552, 300]],
+        13: [[556, 846, 680, 430], [520, 323, 752, 538], [620, 40, 552, 300]],
       };
       const crop = (LUSH_CROPS[depth] && LUSH_CROPS[depth][ri]) || [ri === 0 ? 0 : ri === 1 ? 396 : 792, ri === 0 ? 644 : ri === 1 ? 322 : 644, 1000, 700];
       const cw = crop[2];
