@@ -17,7 +17,7 @@ export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
-export const LAYOUT_REV = 6;
+export const LAYOUT_REV = 7;
 export const ENTRY_X = 96;
 export const ENTRY_Y = 256;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
@@ -664,6 +664,53 @@ export const FLOOR_COUNTS = {
 export function powerScale(depth, cap = 55) {
   const d = Math.max(1, Math.floor(Number(depth) || 1));
   return Math.pow(cap, (d - 1) / 99);
+}
+
+
+// DRAFT: drop JSON solids that seal the path between room doors (Floor 13 arena side blocks left no gap).
+export function pruneRoomSolids(solids) {
+  const R = HERO_RADIUS;
+  if (!Array.isArray(solids) || !solids.length) return solids;
+  const minX = WALK_MARGIN + R, maxX = ROOM_W - WALK_MARGIN - R, minY = WALK_MARGIN + R, maxY = ROOM_H - WALK_MARGIN - R;
+  const step = 8;
+  const cols = Math.floor((maxX - minX) / step) + 1, rows = Math.floor((maxY - minY) / step) + 1;
+  const connected = (list) => {
+    const cellBlocked = (c, r) => {
+      const x = minX + c * step, y = minY + r * step;
+      for (const sd of list) if (x + R > sd.x && x - R < sd.x + sd.w && y + R > sd.y && y - R < sd.y + sd.h) return true;
+      return false;
+    };
+    const sc = Math.round((ENTRY_X - minX) / step), sr = Math.round((ENTRY_Y - minY) / step);
+    if (sc < 0 || sr < 0 || sc >= cols || sr >= rows) return true;
+    const seen = new Uint8Array(cols * rows);
+    const q = [sc + sr * cols]; seen[q[0]] = 1;
+    let left = false, right = false;
+    for (let qi = 0; qi < q.length; qi += 1) {
+      const c = q[qi] % cols, r = (q[qi] / cols) | 0;
+      if (c <= 0) left = true;
+      if (c >= cols - 1) right = true;
+      if (left && right) return true;
+      for (const [dc, dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nc = c + dc, nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+        const ni = nc + nr * cols;
+        if (seen[ni]) continue;
+        seen[ni] = 1;
+        if (cellBlocked(nc, nr)) continue;
+        q.push(ni);
+      }
+    }
+    return false;
+  };
+  let out = solids.slice();
+  let guard = 0;
+  while (!connected(out) && out.length && guard < 4) {
+    // Remove the lowest solid first: bottom blocks are the usual door-path seal.
+    out.sort((a, b) => (b.y + b.h) - (a.y + a.h));
+    out.shift();
+    guard += 1;
+  }
+  return out;
 }
 
 export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {

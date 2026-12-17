@@ -355,7 +355,18 @@ export class WorldScene {
         this.updateAgentNpc(npc, agent, dt);
         continue;
       }
-      if (npc.fairy) continue;
+      if (npc.fairy) {
+        // DRAFT: fairies hover after the hero (Navi report #7: they stayed at the tree).
+        const dx = this.state.x - npc.x;
+        const dy = this.state.y - 46 - npc.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 92) {
+          const sp = Math.min(300 * dt, dist - 82);
+          npc.x += (dx / dist) * sp;
+          npc.y += (dy / dist) * sp;
+        }
+        continue;
+      }
       if (!hasWalkSheet(npc.sprite)) continue;
       let st = this.npcWalk[npc.id];
       if (!st) {
@@ -1661,7 +1672,7 @@ export class WorldScene {
     const t = now / 1000;
     const bob = Math.sin(t * 2.6 + (npc.id === 'tatl' ? 0 : 1.4)) * 5 - 34;
     const size = 30 * s;
-    const col = npc.id === 'tael' ? '255, 228, 120' : '190, 130, 255'; // Tael gold, Tatl purple (Navi report #3)
+    const col = npc.id === 'tael' ? '190, 130, 255' : '255, 228, 120'; // JaySmokey: Tatl gold, Tael purple (Navi report #7)
     ctx.save();
     const glow = ctx.createRadialGradient(x, y + bob * s, 1, x, y + bob * s, 34 * s);
     glow.addColorStop(0, `rgba(${col}, 0.55)`);
@@ -1672,7 +1683,7 @@ export class WorldScene {
     ctx.fill();
     const facing = this.npcFacing[npc.id] || npc.facing || 'down';
     drawNpc(ctx, npc.sprite, facing, x, y + bob * s, size, 0);
-    this.drawNameTag(ctx, x, y + bob * s - 34 * s, npc.name || npc.id, s, npc.id === 'tael' ? '#F5D27A' : '#D9B8FF', npc.id === 'tael' ? 'rgba(245, 210, 122, 0.8)' : 'rgba(217, 184, 255, 0.8)');
+    this.drawNameTag(ctx, x, y + bob * s - 34 * s, npc.name || npc.id, s, npc.id === 'tael' ? '#D9B8FF' : '#F5D27A', npc.id === 'tael' ? 'rgba(217, 184, 255, 0.8)' : 'rgba(245, 210, 122, 0.8)');
     for (let i = 0; i < 5; i++) {
       const a = t * 1.7 + i * 1.25;
       const rr = (10 + ((t * 14 + i * 9) % 22)) * s;
