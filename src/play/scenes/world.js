@@ -171,8 +171,22 @@ export class WorldScene {
     this.doorAnim = null;
     this.clickMark = null;
     this.setPromptCached('');
+    // DRAFT Navi report #8: Tatl and Tael stay with the hero in camp and outdoor light-world maps.
+    const fmap = this.map;
+    if (Array.isArray(fmap.npcs) && (fmap.id === 'encampment' || (fmap.gridWalk && !fmap.regionDark))) {
+      if (!fmap.npcs.some((n) => n.fairy)) {
+        fmap.npcs.push(
+          { id: 'tatl', name: 'Tatl', x: this.state.x + 34, y: this.state.y - 62, facing: 'down', sprite: 'tatl', fairy: true },
+          { id: 'tael', name: 'Tael', x: this.state.x - 34, y: this.state.y - 62, facing: 'down', sprite: 'tael', fairy: true }
+        );
+      }
+    }
     for (const npc of this.map.npcs) {
-      if (npc.homeX == null) {
+      if (npc.fairy) {
+        const side = npc.id === 'tael' ? -1 : 1;
+        npc.homeX = this.state.x + side * 34;
+        npc.homeY = this.state.y - 62;
+      } else if (npc.homeX == null) {
         npc.homeX = npc.x;
         npc.homeY = npc.y;
       }
@@ -214,6 +228,7 @@ export class WorldScene {
     if (map.gridWalk) {
       if (!this.gridClear(x, y, 6, 4)) return false;
       for (const npc of map.npcs) {
+        if (npc.fairy) continue;
         if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 24) return false;
       }
       return true;
@@ -232,6 +247,7 @@ export class WorldScene {
       if (Math.hypot(x - c.x, y - c.y) < c.r + 14) return false;
     }
     for (const npc of map.npcs) {
+      if (npc.fairy) continue;
       if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 32) return false;
     }
     // Door fronts are trigger zones, not floor. Stop the feet at the threshold
@@ -356,15 +372,19 @@ export class WorldScene {
         continue;
       }
       if (npc.fairy) {
-        // DRAFT: fairies hover after the hero (Navi report #7: they stayed at the tree).
-        const dx = this.state.x - npc.x;
-        const dy = this.state.y - 46 - npc.y;
+        // DRAFT: fairies hover at the hero's shoulder (Navi report #7/#8).
+        const side = npc.id === 'tael' ? -1 : 1;
+        const tx = this.state.x + side * 34;
+        const ty = this.state.y - 62;
+        const dx = tx - npc.x;
+        const dy = ty - npc.y;
         const dist = Math.hypot(dx, dy);
-        if (dist > 92) {
-          const sp = Math.min(300 * dt, dist - 82);
+        if (dist > 18) {
+          const sp = Math.min(320 * dt, dist - 8);
           npc.x += (dx / dist) * sp;
           npc.y += (dy / dist) * sp;
         }
+        this.npcFacing[npc.id] = 'down';
         continue;
       }
       if (!hasWalkSheet(npc.sprite)) continue;

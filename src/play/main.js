@@ -505,8 +505,20 @@ export class LegendOfPromiseGame {
     let oy;
     if (worldW <= w + 0.5) ox = (w - worldW) / 2;
     else ox = clamp(w / 2 - camX * scale, w - worldW, 0);
-    if (worldH <= h + 0.5) oy = (h - worldH) / 2;
-    else oy = clamp(h / 2 - camY * scale, h - worldH, 0);
+    // DRAFT Navi report #8: keep the hero inside the playfield between the top HUD and the bottom menu bar.
+    let insetTop = 0;
+    let insetBottom = 0;
+    try {
+      const topEl = document.querySelector('.lop-hud__top');
+      const botEl = document.querySelector('.lop-hud__bottom');
+      const tr = topEl ? topEl.getBoundingClientRect() : null;
+      const br = botEl ? botEl.getBoundingClientRect() : null;
+      if (tr && tr.height > 0) insetTop = Math.min(h * 0.3, Math.max(0, tr.bottom));
+      if (br && br.height > 0) insetBottom = Math.min(h * 0.3, Math.max(0, h - br.top));
+    } catch (e) { /* DOM not ready: no insets */ }
+    const playH = Math.max(120, h - insetTop - insetBottom);
+    if (worldH * scale <= playH + 0.5) oy = insetTop + (playH - worldH * scale) / 2;
+    else oy = clamp(insetTop + playH / 2 - camY * scale, h - insetBottom - worldH * scale, insetTop);
     return { w, h, scale, ox, oy };
   }
 

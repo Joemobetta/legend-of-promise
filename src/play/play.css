@@ -3018,7 +3018,8 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  z-index: 8;
+  /* DRAFT Navi report #8: must sit above .dp-battle (z-index 12) so Reconnect is clickable. */
+  z-index: 30;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
@@ -4281,4 +4282,39 @@
 .hb-forge__opt span {
   font-size: 11px;
   opacity: 0.8;
+}
+
+
+/* DRAFT Navi report #8: title fit on short landscape screens (1536x743 etc.) */
+@media (max-height: 820px) and (min-width: 641px) {
+  .title-inner {
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .title-kicker {
+    margin-bottom: 2px;
+    font-size: 10px;
+  }
+  .title-logo {
+    font-size: clamp(38px, 6.6vh, 72px);
+  }
+  .title-sub {
+    margin-top: 6px;
+    font-size: clamp(15px, 2.2vh, 21px);
+  }
+  .title-menu {
+    gap: 6px;
+  }
+  .title-btn {
+    min-height: 38px;
+    padding: 6px 28px;
+    font-size: 18px;
+  }
+  .title-foot {
+    margin-top: 8px;
+    font-size: 11px;
+  }
+  .lop-title {
+    overflow-y: auto;
+  }
 }

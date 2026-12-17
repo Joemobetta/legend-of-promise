@@ -1,5 +1,5 @@
 // DRAFT 5-room layouts generated from Navi's feed JSON (nothing final).
-// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
+// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
 // Floors without JSON data keep the 3-room layout.
 
 export const FLOOR_LAYOUTS = {
@@ -6462,6 +6462,84 @@ export const FLOOR_LAYOUTS = {
   "ladder": {
    "x": 384,
    "y": 56
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
+ },
+ "33": {
+  "depth": 33,
+  "name": "The Saffron Spice Caravanserai Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "S spawn seal",
+    "crop": [
+     0.27,
+     0.67,
+     0.73,
+     0.99
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "center_spice_arena",
+    "label": "CENTER spice arena",
+    "crop": [
+     0.31,
+     0.27,
+     0.69,
+     0.67
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "e_store",
+    "label": "E store",
+    "crop": [
+     0.69,
+     0.3,
+     0.99,
+     0.65
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "w_chest_dais",
+    "label": "W chest dais",
+    "crop": [
+     0.01,
+     0.3,
+     0.31,
+     0.65
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "N ladder star pit",
+    "crop": [
+     0.33,
+     0.02,
+     0.67,
+     0.3
+    ],
+    "solids": [],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 92,
+   "y": 230
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 67
   },
   "bossRoom": 1,
   "bossSpawn": null
