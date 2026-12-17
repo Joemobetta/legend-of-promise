@@ -53,6 +53,7 @@ export class HomeBaseClient {
     this.scene = 'town';
     this.player = { x: 116, y: 200, facing: 'down', moving: false };
     this.pressed = new Set();
+    this.padDirs = new Set();
     this.door = null;
     this.chestPanel = false;
     this.chestOpen = false;
@@ -158,6 +159,10 @@ export class HomeBaseClient {
       const dir = this.dirFromKey(e.key);
       if (dir) this.pressed.delete(dir);
     };
+    this.onPadUp = () => {
+      for (const d of this.padDirs) this.pressed.delete(d);
+      this.padDirs.clear();
+    };
     this.frame = this.frame.bind(this);
   }
 
@@ -173,6 +178,8 @@ export class HomeBaseClient {
     this.game.ui.el.appendChild(this.el);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('pointerup', this.onPadUp);
+    window.addEventListener('pointercancel', this.onPadUp);
     this.selectedHero = 'aldric';
     this.renderHeroes();
     const [bg, chest, town] = await Promise.all([
@@ -194,7 +201,10 @@ export class HomeBaseClient {
     this.el.removeEventListener('click', this.onClick);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('pointerup', this.onPadUp);
+    window.removeEventListener('pointercancel', this.onPadUp);
     this.pressed.clear();
+    this.padDirs.clear();
     this.el.remove();
   }
 
@@ -619,15 +629,12 @@ export class HomeBaseClient {
     event.preventDefault();
     const dir = btn.getAttribute('data-hb-dir');
     if (down) {
-      // Keep the hold active even if the finger slides off the button (Navi report #3: D-pad tiny steps).
-      try {
-        btn.setPointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
+      // Hold stays active until the pointer is released anywhere (Navi report #3: D-pad tiny steps).
       this.pressed.add(dir);
+      this.padDirs.add(dir);
     } else {
       this.pressed.delete(dir);
+      this.padDirs.delete(dir);
     }
   }
 
