@@ -138,7 +138,6 @@ export class HomeBaseClient {
     this.el.addEventListener('pointerdown', (e) => this.onPointer(e, true));
     this.el.addEventListener('pointerup', (e) => this.onPointer(e, false));
     this.el.addEventListener('pointercancel', (e) => this.onPointer(e, false));
-    this.el.addEventListener('pointerleave', (e) => this.onPointer(e, false));
     this.onKeyDown = (e) => {
       if (this.el.hidden) return;
       const tag = e.target && e.target.tagName;
@@ -619,8 +618,17 @@ export class HomeBaseClient {
     if (!btn) return;
     event.preventDefault();
     const dir = btn.getAttribute('data-hb-dir');
-    if (down) this.pressed.add(dir);
-    else this.pressed.delete(dir);
+    if (down) {
+      // Keep the hold active even if the finger slides off the button (Navi report #3: D-pad tiny steps).
+      try {
+        btn.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      this.pressed.add(dir);
+    } else {
+      this.pressed.delete(dir);
+    }
   }
 
   async onClick(event) {
@@ -739,7 +747,8 @@ export class HomeBaseClient {
       this.door = null;
       if (d.kind === 'enter-house') {
         this.scene = 'house';
-        this.player = { x: 176, y: 240, facing: 'up', moving: false };
+        // Spawn two tiles north of the exit trigger so holding S does not exit at once (Navi report #3).
+        this.player = { x: 176, y: 200, facing: 'up', moving: false };
         this.addLog('Inside your house. The magic chest is east of the rug.');
       } else {
         this.scene = 'town';
@@ -772,7 +781,7 @@ export class HomeBaseClient {
 
   solidHouse(x, y) {
     const r = 7;
-    for (const [dx, dy] of [[-r, -4], [r, -4], [-r, 4], [r, 4]]) {
+    for (const [dx, dy] of [[-r, -4], [r, -4], [-r, 4], [r, 4], [0, 0]]) {
       if (this.inGrid(HOUSE_GRID, HOUSE_TILE, x + dx, y + dy) === '1') return true;
     }
     return false;
