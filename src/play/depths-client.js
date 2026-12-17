@@ -1144,7 +1144,48 @@ export class DepthsClient {
           ctx.beginPath();
           ctx.ellipse(x - r * 0.35, y - r * 0.4, r * 0.28, r * 0.16, -0.5, 0, Math.PI * 2);
           ctx.fill();
-        } else if (c.kind === 'golem' || c.kind === 'chimera') {
+        } else if (c.kind === 'wraith') {
+          // Dusk Wraith: hooded ghost with a tattered tail and bright eyes.
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(x, y - r * 1.3);
+          ctx.quadraticCurveTo(x + r * 1.2, y - r * 0.5, x + r * 0.9, y + r * 0.7);
+          ctx.quadraticCurveTo(x + r * 0.6, y + r * 1.15, x + r * 0.3, y + r * 0.75);
+          ctx.quadraticCurveTo(x, y + r * 1.2, x - r * 0.3, y + r * 0.75);
+          ctx.quadraticCurveTo(x - r * 0.6, y + r * 1.15, x - r * 0.9, y + r * 0.7);
+          ctx.quadraticCurveTo(x - r * 1.2, y - r * 0.5, x, y - r * 1.3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffe9a8';
+          ctx.beginPath();
+          ctx.arc(x - r * 0.32, y - r * 0.25, r * 0.14, 0, Math.PI * 2);
+          ctx.arc(x + r * 0.32, y - r * 0.25, r * 0.14, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (c.kind === 'chimera') {
+          // Rift Chimera: horned two-headed beast with a curved tail.
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(x, y + r * 0.15, r * 1.25, r * 0.85, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x - r * 0.7, y - r * 0.75, r * 0.55, 0, Math.PI * 2);
+          ctx.arc(x + r * 0.75, y - r * 0.65, r * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = '#f6e3b4';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(x - r * 0.95, y - r * 1.1);
+          ctx.lineTo(x - r * 1.3, y - r * 1.75);
+          ctx.moveTo(x + r * 1.0, y - r * 1.0);
+          ctx.lineTo(x + r * 1.4, y - r * 1.6);
+          ctx.moveTo(x + r * 1.2, y + r * 0.2);
+          ctx.quadraticCurveTo(x + r * 2.0, y - r * 0.1, x + r * 1.8, y - r * 0.8);
+          ctx.stroke();
+          ctx.strokeStyle = '#120d18';
+          ctx.lineWidth = 3;
+        } else if (c.kind === 'golem') {
           ctx.fillRect(x - r, y - r * 0.9, r * 2, r * 1.9);
           ctx.strokeRect(x - r, y - r * 0.9, r * 2, r * 1.9);
           ctx.fillRect(x - r * 1.4, y - r * 0.3, r * 0.5, r * 1.1);
@@ -1582,7 +1623,7 @@ export class DepthsClient {
       ctx.fillText(text, x, y);
     };
     // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
-    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : null;
+    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : null;
     if (lush) {
       const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
       const cw = 1000;
@@ -1810,8 +1851,15 @@ export class DepthsClient {
         ctx.fillRect(px - 2, py - 8 - flick * 4, 4, 8);
       }
     }
-    // Pillars
+    // Pillars. On lush sheets the art paints its own pillars: blend by drawing a soft floor shadow only.
     for (const p of roomInfo.pillars || []) {
+      if (lush) {
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath();
+        ctx.ellipse(p.x + p.w / 2, p.y + p.h - 4, p.w * 0.62, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.fillRect(p.x + 4, p.y + p.h - 4, p.w, 8);
       ctx.fillStyle = theme.wall;

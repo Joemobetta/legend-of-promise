@@ -182,6 +182,28 @@ export const HEROES = {
   },
 };
 
+// DRAFT: two more playable hero classes (more classes, weapons, skills variety).
+Object.assign(HEROES, {
+  rowan: {
+    id: 'rowan', name: 'Rowan', title: 'Earthward', element: 'venus', hp: 150, pp: 58, atk: 30, def: 28, spd: 12,
+    skills: [
+      { id: 'root-bind', name: 'Root Bind', element: 'venus', pp: 5, power: 36, target: 'enemy' },
+      { id: 'quake-line', name: 'Quake Line', element: 'venus', pp: 9, power: 25, target: 'allEnemies' },
+      { id: 'oath-ward', name: 'Oath Ward', element: 'venus', pp: 6, power: 32, target: 'ally' },
+    ],
+    djinn: [{ id: 'moss', name: 'Moss', element: 'venus' }],
+  },
+  vesper: {
+    id: 'vesper', name: 'Vesper', title: 'Duskblade', element: 'jupiter', hp: 118, pp: 66, atk: 32, def: 18, spd: 24,
+    skills: [
+      { id: 'night-cut', name: 'Night Cut', element: 'jupiter', pp: 5, power: 38, target: 'enemy' },
+      { id: 'gale-cross', name: 'Gale Cross', element: 'jupiter', pp: 9, power: 26, target: 'allEnemies' },
+      { id: 'dusk-pact', name: 'Dusk Pact', element: 'jupiter', pp: 6, power: 28, target: 'ally' },
+    ],
+    djinn: [{ id: 'glimmer', name: 'Glimmer', element: 'jupiter' }],
+  },
+});
+
 export const HERO_KEYS = Object.keys(HEROES);
 
 export const SUMMONS = {
@@ -298,6 +320,7 @@ export function normalizeCharacter(raw) {
   out.loot = normalizeLoot(raw.loot);
   out.weaponTier = Math.max(0, Math.floor(Number(raw.weaponTier) || 0));
   out.weaponPath = ['blade', 'aegis', 'staff'].includes(raw.weaponPath) ? raw.weaponPath : 'blade';
+  out.quests = { produce: !!(raw.quests && raw.quests.produce), potion: !!(raw.quests && raw.quests.potion), smith: !!(raw.quests && raw.quests.smith) };
   out.vault = {
     gold: Math.max(0, Math.floor(Number(raw.vault && raw.vault.gold) || 0)),
     loot: normalizeLoot(raw.vault && raw.vault.loot),
@@ -346,7 +369,8 @@ export function publicCharacter(c) {
     weaponTier: c.weaponTier || 0,
     weaponPath: c.weaponPath || 'blade',
     attackPower: (c.atk || 0) + (c.weaponPath === 'aegis' ? 0 : c.weaponPath === 'staff' ? 1 : 2) * (c.weaponTier || 0),
-    defensePower: (c.def || 0) + (c.weaponPath === 'aegis' ? 2 * (c.weaponTier || 0) : 0),
+    defensePower: (c.def || 0) + (c.weaponPath === 'aegis' ? 2 * (c.weaponTier || 0) : 0) + (c.equipment || []).reduce((n, e) => n + (e && e.slot === 'armor' ? Number(e.def) || 0 : 0), 0),
+    quests: { ...(c.quests || {}) },
     gold: c.gold || 0,
     deepestDepth: c.deepestDepth || 1,
     depth: c.depth || 1,
@@ -911,7 +935,14 @@ export function makeHeroCombatant(c, side) {
   const defBonus = path === 'aegis' ? 2 * tier : 0;
   const hpBonus = path === 'aegis' ? 4 * tier : 0;
   const ppBonus = path === 'staff' ? 4 * tier : 0;
-  const maxHp = c.maxHp + hpBonus;
+  // Equipment slots (beyond weapon paths): armor adds DEF, charm adds HP.
+  let equipDef = 0;
+  let equipHp = 0;
+  for (const eq of c.equipment || []) {
+    if (eq && eq.slot === 'armor') equipDef += Number(eq.def) || 0;
+    if (eq && eq.slot === 'charm') equipHp += Number(eq.hp) || 0;
+  }
+  const maxHp = c.maxHp + hpBonus + equipHp;
   const maxPp = c.maxPp + ppBonus;
   const skills = (c.skills || []).map((s) => ({ ...s }));
   if (tier >= 1) skills.push({ id: 'weapon-cleave', name: path === 'staff' ? 'Arcane Bolt' : path === 'aegis' ? 'Shield Bash' : 'Cleave', element: c.element, pp: 5, power: 34, target: 'enemy' });
@@ -930,12 +961,12 @@ export function makeHeroCombatant(c, side) {
     element: c.element,
     weak: null,
     level: c.level,
-    hp: Math.min(maxHp, Math.max(0, Math.round(c.hp) + hpBonus)),
+    hp: Math.min(maxHp, Math.max(0, Math.round(c.hp) + hpBonus + equipHp)),
     maxHp,
     pp: Math.min(maxPp, Math.max(0, Math.round(c.pp) + ppBonus)),
     maxPp,
     atk: c.atk + atkBonus,
-    def: c.def + defBonus,
+    def: c.def + defBonus + equipDef,
     spd: c.spd,
     skills,
     djinn: (c.djinn || []).map((d) => ({ id: d.id, name: d.name, element: d.element, state: d.state || 'set', recover: d.recover || 0 })),

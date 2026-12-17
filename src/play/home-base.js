@@ -3,6 +3,7 @@
 import { FACE_ROW } from './data.js';
 import { images } from './art.js';
 import { playMusic, unlockAudio } from './audio.js';
+import { HOUSE_GRID, HOUSE_TILE, TOWN_GRID, TOWN_TILE, TOWN_POINTS, TOWN_NPC } from './layouts.js';
 
 const API = '/api/lop/depths';
 const TOKEN_KEY = 'lop_depths_token';
@@ -11,6 +12,8 @@ const HEROES = [
   { id: 'lyra', name: 'Lyra', title: 'Tidecaller' },
   { id: 'fenris', name: 'Fenris', title: 'Groveguard' },
   { id: 'sellis', name: 'Sellis', title: 'Stormseer' },
+  { id: 'rowan', name: 'Rowan', title: 'Earthward' },
+  { id: 'vesper', name: 'Vesper', title: 'Duskblade' },
 ];
 const TOWN_W = 1792;
 const TOWN_H = 1344;
@@ -356,6 +359,10 @@ export class HomeBaseClient {
     const cur = c.weaponPath || 'blade';
     const cols = this.el.querySelector('#hb-forge-cols');
     if (!cols) return;
+    const eq = (slot) => {
+      const e = (c.equipment || []).find((x) => x.slot === slot);
+      return e ? ` (equipped: ${e.name})` : '';
+    };
     const paths = [
       ['blade', 'Blade', '+2 ATK per tier. Skills: Cleave (1), Tempest Edge (2), Renewing Ward (3).'],
       ['aegis', 'Aegis', '+2 DEF and +4 HP per tier. Skills: Shield Bash (1), Bulwark Wave (2), Renewing Ward (3).'],
@@ -368,7 +375,11 @@ export class HomeBaseClient {
             `<button type="button" class="hb-forge__opt${id === cur ? ' is-on' : ''}" data-hb="forge-pick" data-path="${id}"><strong>${name}</strong><span>${desc}</span></button>`,
         )
         .join('') +
-      `<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb="forge-do" data-path="${cur}">Forge ${paths.find((p) => p[0] === cur)[1]} tier ${tier + 1} for ${cost} gold</button>`;
+      `<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb="forge-do" data-path="${cur}">Forge ${paths.find((p) => p[0] === cur)[1]} tier ${tier + 1} for ${cost} gold</button>` +
+      `<p class="hb-chest__note">Equipment slots (draft)</p>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="oak-ward">Armor: Oak Ward (+4 DEF) — 20 gold${eq('armor')}</button>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="sun-charm">Charm: Sun Charm (+12 HP) — 18 gold${eq('charm')}</button>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-quest">${c.quests && c.quests.smith ? 'Blacksmith quest: done' : 'Blacksmith quest: hand in 1 Depth Crystal for 25 gold'}</button>`;
     const log = this.el.querySelector('#hb-forge-log');
     if (log && logText !== undefined) log.textContent = logText;
   }
@@ -426,6 +437,60 @@ export class HomeBaseClient {
     }
   }
 
+  async completeQuest(npc, quiet) {
+    if (!this.token || this.busy) return false;
+    this.busy = true;
+    try {
+      const res = await fetch(`${API}/quest`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: this.token, npc }) });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        this.character = data.character || this.character;
+        const msg = data.text || 'Quest done.';
+        this.addLog(msg);
+        this.renderForge(msg);
+        this.updateHud();
+        return true;
+      }
+      if (!quiet) {
+        const hints = {
+          produce: 'Produce Seller quest: bring 1 Iron Shard (from Depths foes) for 12 gold.',
+          potion: 'Potion Seller quest: bring 1 Ether Drop for 15 gold.',
+          smith: 'Blacksmith quest: bring 1 Depth Crystal for 25 gold.',
+        };
+        this.addLog(data && data.error === 'quest_done' ? 'That quest is already done.' : hints[npc] || 'Quest not ready.');
+      }
+      return false;
+    } catch {
+      if (!quiet) this.addLog('Cannot reach the server.');
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async potionInteract() {
+    const done = await this.completeQuest('potion', true);
+    if (!done) this.buyHerb();
+  }
+
+  async buyEquip(itemId) {
+    if (!this.token || this.busy) return;
+    this.busy = true;
+    try {
+      const res = await fetch(`${API}/shop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: this.token, itemId }) });
+      const data = await res.json();
+      const msg = res.ok && data.ok ? data.text || 'Equipped.' : data && data.error === 'not_enough_gold' ? `The smith wants ${data.price} gold for that.` : 'The smith cannot help now.';
+      if (res.ok && data.ok) this.character = data.character || this.character;
+      this.addLog(msg);
+      this.renderForge(msg);
+      this.updateHud();
+    } catch {
+      this.addLog('Cannot reach the server.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
   // ---------- UI helpers ----------
 
   addLog(text) {
@@ -472,10 +537,11 @@ export class HomeBaseClient {
       return 'Walk to the chest at the east end of the rug.';
     }
     if (this.nearHouseDoor()) return 'Interact or walk up: enter your house';
-    if (this.nearMarket()) return 'Interact: market — buy a Healing Herb (5 gold)';
-    if (this.nearSmith()) return `Interact: open the blacksmith (weapon +2 ATK, ${25 + 15 * (this.character.weaponTier || 0)} gold)`;
+    if (this.nearProduce()) return 'Interact: Produce Seller — bring 1 Iron Shard (12 gold)';
+    if (this.nearPotion()) return 'Interact: Potion Seller — buy Healing Herb (5 gold) or hand in Ether Drop (15 gold)';
+    if (this.nearSmith()) return `Interact: Blacksmith — weapon ${25 + 15 * (this.character.weaponTier || 0)} gold, armor, charm, quest`;
     if (this.nearGate()) return 'Interact: enter LEGENDS DEPTHS';
-    if (p.y < 130) return 'North path to the main world (opens in a later draft)';
+    if (this.nearPoint(TOWN_POINTS.northExit, 110)) return 'North path to the main world (opens in a later draft)';
     return 'House NW · Market centre · Blacksmith NE · Depths gate south';
   }
 
@@ -486,16 +552,27 @@ export class HomeBaseClient {
 
   // ---------- Location tests ----------
 
+  nearPoint(pt, range) {
+    const p = this.player;
+    return Math.hypot(p.x - pt.x, p.y - pt.y) <= range;
+  }
+
   nearHouseDoor() {
     const p = this.player;
-    if (this.scene === 'house') return Math.abs(p.x - 192) < 36 && p.y > 258 && p.y < 292;
-    return p.x > 410 && p.x < 550 && p.y > 400 && p.y < 570;
+    if (this.scene === 'house') return p.x > 156 && p.x < 228 && p.y > 262 && p.y < 312;
+    return this.nearPoint(TOWN_POINTS.houseDoor, 52);
+  }
+
+  nearProduce() {
+    return this.scene === 'town' && this.nearPoint(TOWN_NPC.produce.interact, 60);
+  }
+
+  nearPotion() {
+    return this.scene === 'town' && this.nearPoint(TOWN_NPC.potion.interact, 64);
   }
 
   nearMarket() {
-    if (this.scene !== 'town') return false;
-    const p = this.player;
-    return p.x > 740 && p.x < 1400 && p.y > 560 && p.y < 880;
+    return this.nearProduce() || this.nearPotion();
   }
 
   nearChest() {
@@ -504,15 +581,11 @@ export class HomeBaseClient {
   }
 
   nearSmith() {
-    if (this.scene !== 'town') return false;
-    const p = this.player;
-    return p.x > 1120 && p.x < 1500 && p.y > 380 && p.y < 680;
+    return this.scene === 'town' && this.nearPoint(TOWN_NPC.smith.interact, 68);
   }
 
   nearGate() {
-    if (this.scene !== 'town') return false;
-    const p = this.player;
-    return p.x > 1000 && p.x < 1240 && p.y > 1150;
+    return this.scene === 'town' && this.nearPoint(TOWN_POINTS.depthsGate, 52);
   }
 
   // ---------- Input ----------
@@ -529,12 +602,16 @@ export class HomeBaseClient {
   async onClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
-    const forgeBtn = target.closest('[data-hb="forge-pick"], [data-hb="forge-do"], [data-hb="forge-close"]');
+    const forgeBtn = target.closest('[data-hb="forge-pick"], [data-hb="forge-do"], [data-hb="forge-close"], [data-hb="forge-equip"], [data-hb="forge-quest"]');
     if (forgeBtn) {
       const kind = forgeBtn.getAttribute('data-hb');
       if (kind === 'forge-close') {
         const m = this.el.querySelector('#hb-forge');
         if (m) m.hidden = true;
+      } else if (kind === 'forge-equip') {
+        this.buyEquip(forgeBtn.getAttribute('data-item'));
+      } else if (kind === 'forge-quest') {
+        this.completeQuest('smith');
       } else {
         this.forge(forgeBtn.getAttribute('data-path'));
       }
@@ -590,7 +667,8 @@ export class HomeBaseClient {
     if (this.closed || !this.character || this.door || this.chestPanel) return;
     if (this.scene === 'town') {
       if (this.nearHouseDoor()) this.startDoor('enter-house');
-      else if (this.nearMarket()) this.buyHerb();
+      else if (this.nearProduce()) this.completeQuest('produce');
+      else if (this.nearPotion()) this.potionInteract();
       else if (this.nearSmith()) this.openForge();
       else if (this.nearGate()) {
         this.game.closeHomeBase();
@@ -608,7 +686,7 @@ export class HomeBaseClient {
   // ---------- Door transitions (steer to centre, 4 frames, fade, no clip) ----------
 
   startDoor(kind) {
-    const targetX = kind === 'enter-house' ? 118 : 192;
+    const targetX = kind === 'enter-house' ? TOWN_POINTS.houseDoor.x : 192;
     this.door = { kind, t: 0, targetX, phase: 'open' };
     this.player.moving = false;
     this.pressed.clear();
@@ -645,48 +723,26 @@ export class HomeBaseClient {
 
   // ---------- Movement ----------
 
+  // Tile-grid collision from Navi's JSON bundle 2026-12-17 08:46 UTC: '1' = solid, '0' or '2' = walkable.
+  inGrid(grid, tile, x, y) {
+    const col = Math.floor(x / tile);
+    const row = Math.floor(y / tile);
+    if (row < 0 || row >= grid.length || col < 0 || col >= grid[0].length) return '1';
+    return grid[row][col];
+  }
+
   solidTown(x, y) {
-    const r = 16;
-    if (x < 40 + r || x > TOWN_W - 40 - r) return true;
-    const northPath = x > 720 && x < 1000;
-    if (y < (northPath ? 8 : 50) + r) return true;
-    if (y > TOWN_H - 40 - r) return true;
-    const rects = [
-      { x: 120, y: 40, w: 560, h: 360 }, // house
-      { x: 640, y: 250, w: 130, h: 150 }, // garden fence
-      { x: 820, y: 440, w: 300, h: 200 }, // market stall 1
-      { x: 1120, y: 500, w: 240, h: 190 }, // market stall 2
-      { x: 1250, y: 30, w: 480, h: 330 }, // blacksmith workshop
-      { x: 1280, y: 350, w: 110, h: 70 }, // anvil
-      { x: 720, y: 640, w: 130, h: 130 }, // well
-      { x: 290, y: 760, w: 100, h: 120 }, // promise tree trunk
-      { x: 440, y: 1080, w: 150, h: 110 }, // campfire ring
-      { x: 980, y: 920, w: 360, h: 250 }, // depths gate wall
-      { x: 0, y: 1265, w: 1000, h: 80 }, // south-west hedges
-      { x: 1240, y: 1265, w: 560, h: 80 }, // south-east hedges
-    ];
-    for (const rc of rects) {
-      if (x + r > rc.x && x - r < rc.x + rc.w && y + r > rc.y && y - r < rc.y + rc.h) return true;
+    const r = 12;
+    for (const [dx, dy] of [[-r, -8], [r, -8], [-r, 8], [r, 8]]) {
+      if (this.inGrid(TOWN_GRID, TOWN_TILE, x + dx, y + dy) === '1') return true;
     }
     return false;
   }
 
   solidHouse(x, y) {
     const r = 7;
-    if (x < r || x > HOUSE_W - r || y < r || y > HOUSE_H - r) return true;
-    const corners = [
-      [x - r, y - 4],
-      [x + r, y - 4],
-      [x - r, y + 4],
-      [x + r, y + 4],
-    ];
-    for (const [cx, cy] of corners) {
-      const tx = Math.floor(cx / TILE);
-      const ty = Math.floor(cy / TILE);
-      if (tx < 0 || tx > 11 || ty < 0 || ty > 9) return true;
-      if (ty === 0 || tx === 0 || tx === 11) return true;
-      if (ty === 9) return true; // bottom row solid incl. door tiles (trigger is in front)
-      if (HOUSE_SOLID_TILES.has(`${tx},${ty}`)) return true;
+    for (const [dx, dy] of [[-r, -4], [r, -4], [-r, 4], [r, 4]]) {
+      if (this.inGrid(HOUSE_GRID, HOUSE_TILE, x + dx, y + dy) === '1') return true;
     }
     return false;
   }
@@ -775,6 +831,8 @@ export class HomeBaseClient {
         </div>
         ${rows(stored, 'withdraw-item', 'The chest is empty.')}
         <p class="hb-empty">Weapon: ${esc(c.weaponPath || 'blade')} tier ${c.weaponTier || 0} · ATK ${c.attackPower ?? c.atk}${c.defensePower != null ? ` · DEF ${c.defensePower}` : ''}</p>
+        <p class="hb-empty">Equipment: ${(c.equipment || []).length ? (c.equipment || []).map((e) => `${esc(e.slot)}: ${esc(e.name)}`).join(' · ') : 'none (buy at the blacksmith)'}</p>
+        <p class="hb-empty">Quests: ${['produce', 'potion', 'smith'].map((q) => `${q} ${c.quests && c.quests[q] ? 'done' : 'open'}`).join(' · ')}</p>
       </div>
     `;
   }
@@ -925,14 +983,15 @@ export class HomeBaseClient {
       }
       if (this.nearMarket()) tag(x, y - 54, name, '#ffe3a8');
     };
-    vendor(942, 500, 0, 'Produce Seller');
-    vendor(1232, 566, 1, 'Potion Seller');
-    vendor(1470, 400, 0, 'Blacksmith');
-    if (this.nearHouseDoor() && !this.door) tag(480, 420, 'Your House', '#ffe3a8');
-    if (this.nearMarket()) tag(1080, 770, 'Market · Interact: buy Healing Herb (5 gold)', '#ffe3a8');
-    if (this.nearSmith()) tag(1330, 670, 'Blacksmith · Interact: forge (+2 ATK)', '#ffcf9a');
-    if (this.nearGate()) tag(1120, 1030, 'LEGENDS DEPTHS Gate', '#e3ccff');
-    if (this.player.y < 140) tag(860, 100, 'To the main world (later)', '#cfd7e6');
+    vendor(TOWN_NPC.produce.x, TOWN_NPC.produce.y, 0, 'Produce Seller');
+    vendor(TOWN_NPC.potion.x, TOWN_NPC.potion.y, 1, 'Potion Seller');
+    vendor(TOWN_NPC.smith.x, TOWN_NPC.smith.y, 0, 'Blacksmith');
+    if (this.nearHouseDoor() && !this.door) tag(TOWN_POINTS.houseDoor.x, TOWN_POINTS.houseDoor.y - 56, 'Your House', '#ffe3a8');
+    if (this.nearProduce()) tag(TOWN_POINTS.marketFront.x, TOWN_POINTS.marketFront.y - 56, 'Produce Seller · Interact: hand in Iron Shard', '#ffe3a8');
+    if (this.nearPotion()) tag(TOWN_POINTS.potionFront.x, TOWN_POINTS.potionFront.y - 56, 'Potion Seller · Interact: buy herb / hand in Ether Drop', '#ffe3a8');
+    if (this.nearSmith()) tag(TOWN_POINTS.forgeFront.x, TOWN_POINTS.forgeFront.y - 56, 'Blacksmith · Interact: forge, armor, charm, quest', '#ffcf9a');
+    if (this.nearGate()) tag(TOWN_POINTS.depthsGate.x, TOWN_POINTS.depthsGate.y - 60, 'LEGENDS DEPTHS Gate', '#e3ccff');
+    if (this.nearPoint(TOWN_POINTS.northExit, 110)) tag(TOWN_POINTS.northExit.x, 60, 'To the main world (later)', '#cfd7e6');
   }
 
   drawTown(ctx, t) {

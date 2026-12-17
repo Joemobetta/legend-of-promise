@@ -251,7 +251,7 @@ async function main() {
   const health = await http('/health');
   check(health.status === 200 && health.data.ok, 'health returns ok');
   const heroes = await http('/heroes');
-  check(heroes.status === 200 && heroes.data.heroes.length === 4, '4 hero classes');
+  check(heroes.status === 200 && heroes.data.heroes.length >= 4 && heroes.data.heroes.some((h) => h.id === 'rowan') && heroes.data.heroes.some((h) => h.id === 'vesper'), `hero classes (${heroes.data.heroes.length})`);
   const status0 = await http('/status');
   check(status0.status === 200 && status0.data.ok && status0.data.storage === 'sqlite-do', 'status sqlite-do');
 

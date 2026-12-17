@@ -33,6 +33,9 @@ export const ART = {
   bridgeTown: '/assets/play/lop-home-base-bridge-town.webp',
   floorLush2: '/assets/play/lop-depths-floor-02.webp',
   floorLush3: '/assets/play/lop-depths-floor-03.webp',
+  floorLush5: '/assets/play/lop-depths-floor-05.webp',
+  floorLush6: '/assets/play/lop-depths-floor-06.webp',
+  floorLush7: '/assets/play/lop-depths-floor-07.webp',
   fx: '/assets/play/fx.png',
 };
 

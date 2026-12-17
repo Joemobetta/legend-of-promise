@@ -457,6 +457,7 @@ export class DepthsRoom {
       if (path === '/vault' && method === 'POST') return await this.handleVault(url, request, true);
       if (path === '/forge' && method === 'POST') return await this.handleForge(request);
       if (path === '/shop' && method === 'POST') return await this.handleShop(request);
+      if (path === '/quest' && method === 'POST') return await this.handleQuest(request);
       if (path === '/floor' && method === 'GET') return await this.handleGetFloor(url);
       if (path === '/leaderboard' && method === 'GET') return this.handleLeaderboard();
       if (path === '/agents' && method === 'POST') return await this.handleCreateAgent(request);
@@ -644,7 +645,43 @@ export class DepthsRoom {
     return json({ ok: true, cost, weaponTier: char.weaponTier, weaponPath: char.weaponPath || 'blade', character: publicCharacter(char) });
   }
 
-  // Market vendor (DRAFT): buy a Healing Herb for gold.
+  // Store NPC quests (DRAFT): hand in one item for gold, one time per NPC.
+  async handleQuest(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    const char = await this.authChar(new URL(`http://x/?token=${encodeURIComponent(clean(body.token, 200))}`), request);
+    if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
+    const quests = {
+      produce: { item: 'iron-shard', itemName: 'Iron Shard', gold: 12, title: 'Plough blades' },
+      potion: { item: 'ether-drop', itemName: 'Ether Drop', gold: 15, title: 'Sweet tonic' },
+      smith: { item: 'depth-crystal', itemName: 'Depth Crystal', gold: 25, title: 'Crystal temper' },
+    };
+    const npc = clean(body.npc, 20);
+    const q = quests[npc];
+    if (!q) return json({ ok: false, error: 'unknown_quest' }, 400);
+    if (!char.quests) char.quests = {};
+    if (char.quests[npc]) return json({ ok: false, error: 'quest_done', quest: npc }, 400);
+    char.loot = Array.isArray(char.loot) ? char.loot : [];
+    const idx = char.loot.findIndex((i) => i && i.id === q.item);
+    if (idx < 0) return json({ ok: false, error: 'no_item', item: q.itemName, quest: npc }, 400);
+    const it = char.loot[idx];
+    if ((it.qty || 1) > 1) it.qty -= 1;
+    else char.loot.splice(idx, 1);
+    char.gold = (char.gold || 0) + q.gold;
+    char.quests[npc] = true;
+    char.updatedAt = Date.now();
+    await this.saveCharacterLike(char);
+    this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+    const who = npc === 'produce' ? 'produce seller' : npc === 'potion' ? 'potion seller' : 'blacksmith';
+    return json({ ok: true, gold: q.gold, quest: npc, character: publicCharacter(char), text: `Quest done (${q.title}): the ${who} pays ${q.gold} gold for the ${q.itemName}.` });
+  }
+
+  // Market vendor (DRAFT): buy a Healing Herb or equipment for gold.
   async handleShop(request) {
     let body;
     try {
@@ -655,11 +692,26 @@ export class DepthsRoom {
     body = body && typeof body === 'object' ? body : {};
     const char = await this.authChar(new URL(`http://x/?token=${encodeURIComponent(clean(body.token, 200))}`), request);
     if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
-    const catalogue = { 'healing-herb': { id: 'healing-herb', name: 'Healing Herb', rarity: 'common', value: 8, price: 5 } };
+    const catalogue = {
+      'healing-herb': { id: 'healing-herb', name: 'Healing Herb', rarity: 'common', value: 8, price: 5 },
+      'oak-ward': { id: 'oak-ward', name: 'Oak Ward', rarity: 'uncommon', value: 24, price: 20, slot: 'armor', def: 4 },
+      'sun-charm': { id: 'sun-charm', name: 'Sun Charm', rarity: 'uncommon', value: 22, price: 18, slot: 'charm', hp: 12 },
+    };
     const item = catalogue[clean(body.itemId, 40)];
     if (!item) return json({ ok: false, error: 'unknown_item' }, 400);
     if ((char.gold || 0) < item.price) return json({ ok: false, error: 'not_enough_gold', price: item.price }, 400);
     char.gold -= item.price;
+    if (item.slot) {
+      const entry = { id: item.id, name: item.name, slot: item.slot, rarity: item.rarity, value: item.value };
+      if (item.def) entry.def = item.def;
+      if (item.hp) entry.hp = item.hp;
+      char.equipment = (char.equipment || []).filter((e) => e && e.slot !== item.slot);
+      char.equipment.push(entry);
+      char.updatedAt = Date.now();
+      await this.saveCharacterLike(char);
+      this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+      return json({ ok: true, price: item.price, character: publicCharacter(char), text: `Equipped ${item.name} in the ${item.slot} slot.` });
+    }
     addLoot(char.loot || (char.loot = []), { id: item.id, name: item.name, rarity: item.rarity, value: item.value }, 1);
     char.updatedAt = Date.now();
     await this.saveCharacterLike(char);
