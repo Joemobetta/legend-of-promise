@@ -570,6 +570,7 @@ export class DepthsClient {
       this.battleLog = (msg.battle?.log || []).slice(-12);
       this.battleFormation = false;
       this.battleFloaters = [];
+      this.battleFx = { hurt: {}, attack: {} };
       this.battleEl.hidden = false;
       unlockAudio();
       playMusic('battle');
@@ -876,10 +877,18 @@ export class DepthsClient {
 
   // DRAFT: floating battle numbers from structured worker events (damage/heal).
   queueBattleFloater(ev) {
-    if (!ev || !ev.targetId || !(ev.amount > 0)) return;
+    if (!ev) return;
     const now = performance.now() / 1000;
-    if (ev.kind === 'damage') this.battleFloaters.push({ id: ev.targetId, text: `-${Math.round(ev.amount)}`, color: '#ff6a5a', born: now, dx: ((this.battleFloaters.length % 3) - 1) * 16 });
-    else if (ev.kind === 'heal') this.battleFloaters.push({ id: ev.targetId, text: `+${Math.round(ev.amount)}`, color: '#86ff96', born: now, dx: ((this.battleFloaters.length % 3) - 1) * 16 });
+    if (!this.battleFx) this.battleFx = { hurt: {}, attack: {} };
+    // DRAFT: attack lunge trigger from log events that name the actor, hurt flash from damage events.
+    if (ev.actorId && ev.text && /attacks|calls|burst|uses|strikes/i.test(ev.text)) this.battleFx.attack[ev.actorId] = now;
+    if (!ev.targetId || !(ev.amount > 0)) return;
+    if (ev.kind === 'damage') {
+      this.battleFloaters.push({ id: ev.targetId, text: `-${Math.round(ev.amount)}`, color: '#ff6a5a', born: now, dx: ((this.battleFloaters.length % 3) - 1) * 16 });
+      this.battleFx.hurt[ev.targetId] = now;
+    } else if (ev.kind === 'heal') {
+      this.battleFloaters.push({ id: ev.targetId, text: `+${Math.round(ev.amount)}`, color: '#86ff96', born: now, dx: ((this.battleFloaters.length % 3) - 1) * 16 });
+    }
     this.battleFloaters = this.battleFloaters.slice(-16);
   }
 
@@ -1153,6 +1162,47 @@ export class DepthsClient {
       return;
     }
     const husk = images.babyHusk || images.huskBattle;
+    const fx = this.battleFx || { hurt: {}, attack: {} };
+    const nowT = performance.now() / 1000;
+    // DRAFT: Navi monster battle sheets (64px cells, 4 cols x 6 rows: rows 0-2 opponent idle/attack/hurt, rows 3-5 Tame back view).
+    const foeSheet = (c) => {
+      if (c.kind === 'slime') return images.gloomSlime || null;
+      if (c.kind === 'bat') return images.caveBat || null;
+      if (c.kind === 'wisp') return images.emberWisp || null;
+      if (c.kind === 'skeleton') return images.boneSentry || null;
+      if (c.kind === 'golem') return images.depthGolem || null;
+      if (c.kind === 'husk') return images.dryHusk || null;
+      return null;
+    };
+    const drawFoeSprite = (c, i, x, y, big, tt) => {
+      const sheet = foeSheet(c);
+      if (!sheet) return false;
+      const hitAt = fx.hurt[c.id];
+      const atkAt = fx.attack[c.id];
+      const isHurt = hitAt != null && nowT - hitAt < 0.16;
+      const lunge = atkAt != null && nowT - atkAt >= 0 && nowT - atkAt < 0.42 ? (nowT - atkAt) / 0.42 : -1;
+      let row = 0;
+      let frame = Math.floor(tt * (c.kind === 'bat' ? 8 : 5) + i) % 4;
+      if (isHurt) { row = 2; frame = Math.min(3, Math.floor((nowT - hitAt) / 0.04)); }
+      else if (lunge >= 0) { row = 1; frame = Math.min(3, Math.floor(lunge * 6)); }
+      const rows = Math.max(1, Math.floor((sheet.height || 384) / 64));
+      if (row >= rows) row = 0;
+      const dx = lunge >= 0 ? Math.sin(lunge * Math.PI) * 14 : 0;
+      const dy = lunge >= 0 ? Math.sin(lunge * Math.PI) * 10 : 0;
+      const size = 72 * big;
+      // Sheets are opponent diagonal view (upper-left, facing down-right) so enemies face the party row.
+      ctx.drawImage(sheet, frame * 64, row * 64, 64, 64, x - size / 2 + dx, y - 44 * big + dy, size, size);
+      if (isHurt) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - (nowT - hitAt) / 0.16) * 0.6;
+        ctx.fillStyle = '#fff1e2';
+        ctx.beginPath();
+        ctx.ellipse(x + dx, y - 12 * big + dy, 27 * big, 29 * big, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      return true;
+    };
     // Enemies in upper area
     const foeFront = Math.min(4, foes.length);
     foes.forEach((c, i) => {
@@ -1171,29 +1221,11 @@ export class DepthsClient {
       ctx.fill();
       const big = c.isBoss ? 1.35 : 1;
       const col = ELEMENT_COLOR[c.element] || '#b189e0';
-      if (c.kind === 'husk' && husk) {
+      if (!drawFoeSprite(c, i, x, y, big, t) && c.kind === 'husk' && husk) {
         const frame = Math.floor(t * 5 + i) % 4;
         const row = 1 + (Math.floor(t * 2 + i) % 2);
         ctx.drawImage(husk, frame * 64, row * 64, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
-      } else if (c.kind === 'skeleton' && images.boneSentry) {
-        // DRAFT: Navi Bone Sentry battle animation sheet (64px frames, row 0).
-        const bf = Math.floor(t * 5 + i) % 4;
-        ctx.drawImage(images.boneSentry, bf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
-      } else if (c.kind === 'wisp' && images.emberWisp) {
-        const wf = Math.floor(t * 6 + i) % 4;
-        ctx.drawImage(images.emberWisp, wf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
-      } else if (c.kind === 'bat' && images.caveBat) {
-        const cf = Math.floor(t * 8 + i) % 4;
-        ctx.drawImage(images.caveBat, cf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
-      } else if (c.kind === 'golem' && images.depthGolem) {
-        // DRAFT: Navi Depth Golem battle animation sheet (256x384, 64px frames, row 0).
-        const gf = Math.floor(t * 4 + i) % 4;
-        ctx.drawImage(images.depthGolem, gf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
-      } else if (c.kind === 'slime' && images.gloomSlime) {
-        // DRAFT: Navi Gloom Slime battle animation sheet (256x384, 64px frames, row 0).
-        const frame = Math.floor(t * 5 + i) % 4;
-        ctx.drawImage(images.gloomSlime, frame * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
-      } else {
+      } else if (!foeSheet(c)) {
         // Our own monster silhouette per element/kind (no reference models).
         const r = 26 * big;
         ctx.fillStyle = col;
@@ -1359,7 +1391,8 @@ export class DepthsClient {
       ctx.font = 'bold 9px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = tm.state === 'standby' ? '#ffe08a' : '#bfe4ff';
-      ctx.fillText(tm.name, x, y + 36);
+      const tameLabel = String(tm.name || 'Tame');
+      ctx.fillText(tameLabel.length > 12 ? tameLabel.slice(0, 11) + '\u2026' : tameLabel, x, y + 36);
     });
     // Party: ONE horizontal row, side by side (never one behind another), backs to camera.
     allies.forEach((c, i) => {
@@ -1844,8 +1877,9 @@ export class DepthsClient {
         }
       }
     }
-    // Arena ring, spawn seal, chest dais and starry ladder pit
+    // Arena ring, spawn seal, chest dais and starry ladder pit (skipped on lush art: Navi report #10 debug visuals)
     const entry = roomInfo.entry || { x: 96, y: 256 };
+    if (!lush) {
     const ringCx = 384;
     const ringCy = 256;
     ctx.strokeStyle = 'rgba(240,201,122,0.22)';
@@ -1881,8 +1915,9 @@ export class DepthsClient {
       ctx.lineTo(entry.x + Math.cos(a) * 20, entry.y + Math.sin(a) * 20);
       ctx.stroke();
     }
+    }
     const fChest = this.floor?.chest;
-    if (fChest) {
+    if (fChest && !lush) {
       ctx.fillStyle = 'rgba(240,201,122,0.08)';
       ctx.beginPath();
       ctx.ellipse(fChest.x, fChest.y + 6, 54, 26, 0, 0, Math.PI * 2);
@@ -1892,7 +1927,9 @@ export class DepthsClient {
       ctx.stroke();
     }
     const fLadder = this.floor?.ladder;
-    if (fLadder) {
+    if (fLadder && lush) {
+      if (fLadder.unlocked) drawGlow(fLadder.x, fLadder.y, 40, 0.2);
+    } else if (fLadder) {
       ctx.fillStyle = 'rgba(16,8,34,0.85)';
       ctx.beginPath();
       ctx.ellipse(fLadder.x, fLadder.y, 42, 28, 0, 0, Math.PI * 2);
@@ -1904,7 +1941,8 @@ export class DepthsClient {
         ctx.fillRect(fLadder.x + Math.cos(a) * rr - 1, fLadder.y + Math.sin(a) * rr * 0.6 - 1, 2, 2);
       }
     }
-    // Outer wall bricks
+    // Outer wall bricks (skipped on lush art which paints its own walls)
+    if (!lush) {
     const brick = (x, y, w, h) => {
       ctx.fillStyle = theme.wall;
       ctx.fillRect(x, y, w, h);
@@ -1925,9 +1963,11 @@ export class DepthsClient {
       brick(753, y + 1, 15, 30);
       brick(737, y + 17, 15, 30);
     }
+    }
     // Doorways with warm glow
     const doorY = 256;
     const drawDoor = (side) => {
+      if (lush) return;
       const west = side === 'west';
       const x = west ? 0 : 736;
       ctx.fillStyle = '#070605';
@@ -2156,15 +2196,6 @@ export class DepthsClient {
       const r = big ? 21 : 15;
       const bob = Math.sin(t * 2.2 + e.x * 0.05) * 1.5;
       if (big) drawGlow(e.x, e.y + bob, 62, 0.22);
-      // DRAFT: bright ring + name tag so every monster is easy to see in dark rooms (Navi report #4/#6).
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 214, 120, ${0.55 + 0.25 * Math.sin(t * 3 + e.x)})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y + r + 2, r * 1.35, r * 0.55, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      tag(e.x, e.y - r - 14, `${e.name || 'Monster'}${big ? ' · BOSS' : ''}`, '#ffd27a');
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.beginPath();
       ctx.ellipse(e.x, e.y + r + 2, r * 1.05, r * 0.36, 0, 0, Math.PI * 2);
@@ -2172,7 +2203,11 @@ export class DepthsClient {
       ctx.save();
       ctx.translate(e.x, e.y + bob);
       const dark = 'rgba(0,0,0,0.45)';
-      if (e.kind === 'bat') {
+      if (e.kind === 'bat' && images.caveBat) {
+        // DRAFT: overworld Cave Bat uses Navi's animated bat sheet instead of the purple blob (report #10).
+        const bf = Math.floor(t * 7 + e.x * 0.05) % 4;
+        ctx.drawImage(images.caveBat, bf * 64, 0, 64, 64, -28, -32, 56, 56);
+      } else if (e.kind === 'bat') {
         ctx.fillStyle = dark;
         ctx.beginPath();
         ctx.moveTo(-r, -4);
@@ -2363,24 +2398,34 @@ export class DepthsClient {
         ctx.fill();
       }
       if (isMe) {
-        ctx.strokeStyle = 'rgba(245,210,122,0.85)';
-        ctx.lineWidth = 2;
+        // Subtle hero ring only (Navi report #10: giant gold ellipse was debug-looking).
+        ctx.strokeStyle = 'rgba(245,210,122,0.4)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.ellipse(a.x, a.y + 15, 15, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(a.x, a.y + 15, 11, 4, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.font = 'bold 10px sans-serif';
       ctx.textAlign = 'center';
       const label = isMe ? 'YOU' : a.agentTag ? `${a.name} [AGENT]` : a.name;
-      const tw = ctx.measureText(label).width + 10;
-      ctx.fillStyle = 'rgba(10,8,6,0.74)';
-      if (ctx.roundRect) {
-        ctx.beginPath();
-        ctx.roundRect(a.x - tw / 2, a.y - 50, tw, 14, 4);
-        ctx.fill();
-      } else ctx.fillRect(a.x - tw / 2, a.y - 50, tw, 14);
-      ctx.fillStyle = isMe ? '#f5d27a' : a.agentTag ? '#ffe08a' : '#f6ecd8';
-      ctx.fillText(label, a.x, a.y - 39);
+      if (isMe) {
+        // Clean text label, no heavy plate.
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(10,8,6,0.8)';
+        ctx.strokeText(label, a.x, a.y - 39);
+        ctx.fillStyle = '#f5d27a';
+        ctx.fillText(label, a.x, a.y - 39);
+      } else {
+        const tw = ctx.measureText(label).width + 10;
+        ctx.fillStyle = 'rgba(10,8,6,0.74)';
+        if (ctx.roundRect) {
+          ctx.beginPath();
+          ctx.roundRect(a.x - tw / 2, a.y - 50, tw, 14, 4);
+          ctx.fill();
+        } else ctx.fillRect(a.x - tw / 2, a.y - 50, tw, 14);
+        ctx.fillStyle = a.agentTag ? '#ffe08a' : '#f6ecd8';
+        ctx.fillText(label, a.x, a.y - 39);
+      }
       if (a.agentTag) {
         ctx.fillStyle = '#d9b25f';
         ctx.fillRect(a.x - tw / 2 + 4, a.y - 37, tw - 8, 2);

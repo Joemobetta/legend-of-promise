@@ -661,6 +661,9 @@ export class WorldScene {
       const x = npc.x;
       const y = npc.y + 4;
       const agent = this.agentForNpc(npc);
+      // DRAFT Navi report #9/#10: fairies hover at the hero's shoulder and used to steal the talk
+      // prompt from real NPCs. They keep a small reach and low priority; nearestInRange() only
+      // falls back to a fairy when no real NPC or hotspot is in reach.
       list.push({
         kind: 'npc',
         id: npc.id,
@@ -668,8 +671,8 @@ export class WorldScene {
         x,
         y,
         dist: Math.hypot(px - x, py - y),
-        threshold: INTERACT_DIST + 8,
-        bias: 10,
+        threshold: npc.fairy ? 46 : INTERACT_DIST + 12,
+        bias: npc.fairy ? -30 : 14,
         npc,
       });
     }
@@ -697,10 +700,16 @@ export class WorldScene {
 
   nearestInRange(extra = 0) {
     let best = null;
+    let fairy = null;
     for (const t of this.interactables()) {
-      if (t.dist <= t.threshold + extra && (!best || t.dist - (t.bias || 0) < best.dist - (best.bias || 0))) best = t;
+      if (t.dist > t.threshold + extra) continue;
+      if (t.kind === 'npc' && t.npc && t.npc.fairy) {
+        if (!fairy || t.dist < fairy.dist) fairy = t;
+        continue;
+      }
+      if (!best || t.dist - (t.bias || 0) < best.dist - (best.bias || 0)) best = t;
     }
-    return best;
+    return best || fairy;
   }
 
   setPromptCached(label, handler = null) {
@@ -731,8 +740,10 @@ export class WorldScene {
 
     // 1. Did the player click a person or hotspot?
     let hit = null;
+    let fairyHit = null;
     for (const npc of this.map.npcs) {
       if (Math.abs(wx - npc.x) <= 36 && wy >= npc.y - 64 && wy <= npc.y + 20) {
+        if (npc.fairy) { if (!fairyHit) fairyHit = { kind: 'npc', id: npc.id }; continue; }
         hit = { kind: 'npc', id: npc.id };
         break;
       }
@@ -746,6 +757,7 @@ export class WorldScene {
         }
       }
     }
+    if (!hit && fairyHit) hit = fairyHit;
     if (hit) {
       const target = this.interactables().find((t) => t.kind === hit.kind && t.id === hit.id);
       if (target) {

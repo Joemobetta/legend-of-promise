@@ -503,8 +503,13 @@ export class LegendOfPromiseGame {
     const worldH = mh * scale;
     let ox;
     let oy;
+    // DRAFT Navi report #10: leave room for the hero sprite body (not only the feet) at every map edge,
+    // including the NE corner where the objective card sits. HERO_PAD_X/Y are screen pixels.
+    const HERO_PAD_X = 34;
+    const HERO_PAD_TOP = 58;
+    const HERO_PAD_BOTTOM = 10;
     if (worldW <= w + 0.5) ox = (w - worldW) / 2;
-    else ox = clamp(w / 2 - camX * scale, w - worldW, 0);
+    else ox = clamp(w / 2 - camX * scale, w - worldW + HERO_PAD_X, HERO_PAD_X);
     // DRAFT Navi report #8: keep the hero inside the playfield between the top HUD and the bottom menu bar.
     let insetTop = 0;
     let insetBottom = 0;
@@ -525,7 +530,7 @@ export class LegendOfPromiseGame {
     } catch (e) { /* DOM not ready: no insets */ }
     const playH = Math.max(120, h - insetTop - insetBottom);
     if (worldH * scale <= playH + 0.5) oy = insetTop + (playH - worldH * scale) / 2;
-    else oy = clamp(insetTop + playH / 2 - camY * scale, h - insetBottom - worldH * scale, insetTop);
+    else oy = clamp(insetTop + playH / 2 - camY * scale, h - insetBottom - worldH * scale + HERO_PAD_BOTTOM, insetTop + HERO_PAD_TOP);
     return { w, h, scale, ox, oy };
   }
 

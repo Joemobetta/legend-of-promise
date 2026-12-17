@@ -19,6 +19,12 @@ const TOWN_W = 1792;
 const TOWN_H = 1344;
 // DRAFT: painted bridge-town well (x 704..960, y 640..896); the roof top was walkable in the tile grid.
 const TOWN_WELL_BLOCK = { x: 704, y: 640, w: 256, h: 256 };
+// DRAFT Navi report #9/#10: painted market stall and forge roofs sat on open grid tiles; block them.
+const TOWN_STALL_BLOCKS = [
+  { x: 864, y: 352, w: 128, h: 128 }, // produce stall roof (tile 14,6)
+  { x: 1184, y: 480, w: 128, h: 128 }, // potion stall roof (tile 19,8)
+  { x: 1376, y: 416, w: 128, h: 128 }, // blacksmith forge roof (tile 22,7)
+];
 // DRAFT: vendors stand on the ground in front of the stalls, not on the painted awnings (Navi report #7/#8).
 const TOWN_VENDOR_POS = {
   produce: { x: 1000, y: 720 },
@@ -617,8 +623,11 @@ export class HomeBaseClient {
   }
 
   nearChest() {
+    // DRAFT Navi report #10: standing west-adjacent (tile 7,5 centre 240,176) gave no prompt.
+    // Cover every walkable tile adjacent to the chest tile (8,5): west (240,176), north (272,144),
+    // east (304,176) and south (272,208).
     const p = this.player;
-    return Math.abs(p.x - 272) < 36 && p.y > 182 && p.y < 232;
+    return p.x > 200 && p.x < 344 && p.y > 118 && p.y < 244;
   }
 
   nearSmith() {
@@ -788,6 +797,9 @@ export class HomeBaseClient {
     // DRAFT (Navi report #7/#8): the well roof sits in open row 10 of the tile grid, so block the whole well body explicitly.
     const well = TOWN_WELL_BLOCK;
     if (x + rx > well.x && x - rx < well.x + well.w && y + ry > well.y && y - ry < well.y + well.h) return true;
+    for (const b of TOWN_STALL_BLOCKS) {
+      if (x + rx > b.x && x - rx < b.x + b.w && y + ry > b.y && y - ry < b.y + b.h) return true;
+    }
     return false;
   }
 

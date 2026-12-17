@@ -31,6 +31,7 @@ export const ART = {
   gloomSlime: '/assets/play/lop-gloom-slime-sprite.png',
   boneSentry: '/assets/play/lop-bone-sentry-battle-anim-64.png',
   depthGolem: '/assets/play/lop-depth-golem-battle-anim-64.png',
+  dryHusk: '/assets/play/lop-dry-husk-battle-anim-64.png',
   emberWisp: '/assets/play/lop-ember-wisp-battle-anim-64.png',
   caveBat: '/assets/play/lop-cave-bat-battle-anim-64.png',
   huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
