@@ -20,6 +20,7 @@ import { BattleScene } from './scenes/battle.js';
 import { AdminSystem } from './admin.js';
 import { RoomClient } from './room.js';
 import { DepthsClient } from './depths-client.js';
+import { HomeBaseClient } from './home-base.js';
 import { AgentProgramPanel } from './agent-program.js';
 
 export class LegendOfPromiseGame {
@@ -80,6 +81,7 @@ export class LegendOfPromiseGame {
       saveNow: () => this.saveNow(),
       returnToTitle: () => this.returnToTitle(),
       openDepths: () => this.openDepths(),
+      openHomeBase: () => this.openHomeBase(),
       openProgram: (mode) => this.openProgram(mode),
       talk: () => {
         if (this.mode === 'field') this.world.talk();
@@ -267,6 +269,10 @@ export class LegendOfPromiseGame {
   openDepths(autoContinue = false) {
     if (this.depths) return;
     if (this.mode !== 'title') return;
+    if (this.homeBase) {
+      this.homeBase.close();
+      this.homeBase = null;
+    }
     if (this.program) {
       this.program.close();
       this.program = null;
@@ -284,8 +290,36 @@ export class LegendOfPromiseGame {
     if (this.mode === 'title') this.ui.showTitle(hasSavedGame());
   }
 
+  openHomeBase() {
+    if (this.homeBase) return;
+    if (this.mode !== 'title') return;
+    if (this.depths) {
+      this.depths.close();
+      this.depths = null;
+    }
+    if (this.program) {
+      this.program.close();
+      this.program = null;
+    }
+    this.ui.closePanel();
+    this.homeBase = new HomeBaseClient(this);
+    void this.homeBase.open();
+  }
+
+  closeHomeBase() {
+    if (this.homeBase) {
+      this.homeBase.close();
+      this.homeBase = null;
+    }
+    if (this.mode === 'title' && !this.depths) this.ui.showTitle(hasSavedGame());
+  }
+
   openProgram(mode = 'admin') {
     if (this.mode !== 'title') return;
+    if (this.homeBase) {
+      this.homeBase.close();
+      this.homeBase = null;
+    }
     if (this.depths) {
       this.depths.close();
       this.depths = null;

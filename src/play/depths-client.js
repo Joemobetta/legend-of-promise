@@ -188,15 +188,18 @@ export class DepthsClient {
 
         <div class="dp-battle" id="dp-battle" hidden>
           <div class="dp-battle__card">
+            <canvas id="dp-battle-stage" class="dp-battle__stage" aria-hidden="true"></canvas>
             <header class="dp-battle__head">
               <strong id="dp-battle-title">BATTLE</strong>
               <span id="dp-battle-round"></span>
+              <button type="button" class="dp-btn dp-btn--ghost dp-battle__leave" data-dp="leave">Leave</button>
             </header>
-            <div class="dp-battle__sides" id="dp-battle-sides"></div>
+            <div class="dp-battle__list" id="dp-battle-list"></div>
             <div class="dp-battle__log" id="dp-battle-log"></div>
             <div class="dp-battle__result" id="dp-battle-result" hidden></div>
             <p class="dp-battle__msg" id="dp-battle-msg"></p>
             <div class="dp-battle__cmds" id="dp-battle-cmds"></div>
+            <div class="dp-battle__hud" id="dp-battle-hud"></div>
           </div>
         </div>
       </div>
@@ -219,7 +222,10 @@ export class DepthsClient {
     this.battleEl = this.el.querySelector('#dp-battle');
     this.battleTitle = this.el.querySelector('#dp-battle-title');
     this.battleRound = this.el.querySelector('#dp-battle-round');
-    this.battleSides = this.el.querySelector('#dp-battle-sides');
+    this.battleListEl = this.el.querySelector('#dp-battle-list');
+    this.battleHudEl = this.el.querySelector('#dp-battle-hud');
+    this.battleStage = this.el.querySelector('#dp-battle-stage');
+    this.battleStageCtx = this.battleStage.getContext('2d');
     this.battleLogEl = this.el.querySelector('#dp-battle-log');
     this.battleResultEl = this.el.querySelector('#dp-battle-result');
     this.battleMsgEl = this.el.querySelector('#dp-battle-msg');
@@ -859,20 +865,25 @@ export class DepthsClient {
     const kindLabel = b.kind === 'pvp' ? 'DUEL' : 'BATTLE';
     this.battleTitle.textContent = kindLabel;
     this.battleRound.textContent = b.phase === 'ended' ? 'Ended' : `Round ${b.round}`;
-    const card = (c) => {
-      const cls = [c.alive ? '' : 'is-down', c.ownerId === this.myId ? 'is-me' : '', c.isAgent ? 'is-agent' : ''].filter(Boolean).join(' ');
-      const tags = [c.isMonster ? 'Monster' : c.ownerId === this.myId ? 'You' : 'Hero', c.isAgent ? 'AGENT' : ''].filter(Boolean).join(' · ');
-      return `
-        <div class="dp-bc ${cls}">
-          <div class="dp-bc__head"><strong>${esc(c.name)}</strong><span>${tags}${c.level ? ` · Lv ${c.level}` : ''}</span></div>
-          <div class="dp-bc__bar">${bar(c.hp / Math.max(1, c.maxHp), 'bar--hp')}<span>${Math.max(0, Math.round(c.hp))}/${c.maxHp}</span></div>
-          ${c.maxPp ? `<div class="dp-bc__bar">${bar(c.pp / Math.max(1, c.maxPp), 'bar--pp')}<span>${Math.max(0, Math.round(c.pp))}/${c.maxPp}</span></div>` : ''}
+    const foesAll = b.sides?.[foeSide] || [];
+    const alliesAll = b.sides?.[mySide] || [];
+    this.battleListEl.innerHTML = `<strong>Enemies</strong>${foesAll
+      .map((c) => `<div class="dp-eitem ${c.alive ? '' : 'is-down'}"><span class="dp-edot" style="background:${ELEMENT_COLOR[c.element] || '#b189e0'}"></span><span>${esc(c.name)}${c.isBoss ? ' ★' : ''}</span><small>${Math.max(0, Math.round(c.hp))}/${c.maxHp}</small></div>`)
+      .join('')}`;
+    this.battleHudEl.innerHTML = alliesAll
+      .map((c) => {
+        const cls = [c.alive ? '' : 'is-down', c.ownerId === this.myId ? 'is-me' : '', c.isMonster ? 'is-monster' : ''].filter(Boolean).join(' ');
+        return `<div class="dp-hud-card ${cls}">
+          <canvas class="dp-hud__face" data-face="${esc(c.element || 'mars')}" data-hero="${esc(c.hero || '')}" width="44" height="44"></canvas>
+          <div class="dp-hud__info">
+            <strong>${esc(c.name)}${c.isAgent ? ' <span class="dp-tag">AGENT</span>' : ''}</strong>
+            <div class="dp-hud__bar">${bar(c.hp / Math.max(1, c.maxHp), 'bar--hp')}<span>${Math.max(0, Math.round(c.hp))}/${c.maxHp}</span></div>
+            ${c.maxPp ? `<div class="dp-hud__bar">${bar(c.pp / Math.max(1, c.maxPp), 'bar--pp')}<span>${Math.max(0, Math.round(c.pp))}/${c.maxPp}</span></div>` : ''}
+          </div>
         </div>`;
-    };
-    this.battleSides.innerHTML = `
-      <div class="dp-bside"><p class="dp-bside__label">${mySide === 'A' ? 'Your side' : 'Enemy side'}</p>${(b.sides?.A || []).map(card).join('')}</div>
-      <div class="dp-bside"><p class="dp-bside__label">${foeSide === 'A' ? 'Your side' : 'Enemy side'}</p>${(b.sides?.B || []).map(card).join('')}</div>
-    `;
+      })
+      .join('');
+    this.drawHudFaces();
     this.battleLogEl.innerHTML = this.battleLog.map((l) => `<p>${esc(l)}</p>`).join('');
     this.battleLogEl.scrollTop = this.battleLogEl.scrollHeight;
 
@@ -935,12 +946,21 @@ export class DepthsClient {
       return;
     }
     if (this.battleSub === 'skill') {
-      this.battleMsgEl.textContent = `Skills and Tame abilities. PP ${Math.round(me.pp)}/${Math.round(me.maxPp)}.`;
+      this.battleMsgEl.textContent = `Skills. PP ${Math.round(me.pp)}/${Math.round(me.maxPp)}.`;
       const cmds = [];
       for (const s of me.skills || []) {
         const can = me.pp >= s.pp;
         cmds.push(`<button type="button" class="dp-cmd" data-bskill="${esc(s.id)}" ${can ? '' : 'disabled'}>${esc(s.name)} <small>${s.pp} PP</small></button>`);
       }
+      if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No skills</button>');
+      cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
+      this.battleCmdsEl.innerHTML = cmds.join('');
+      return;
+    }
+
+    if (this.battleSub === 'tame') {
+      this.battleMsgEl.textContent = 'Tame abilities and Tame Bursts.';
+      const cmds = [];
       for (const d of me.djinn || []) {
         if (d.state === 'set') cmds.push(`<button type="button" class="dp-cmd" data-bdjinn="${esc(d.id)}">Tame: ${esc(d.name)} <small>set</small></button>`);
         else if (d.state === 'standby') cmds.push(`<button type="button" class="dp-cmd" data-bdset="${esc(d.id)}">Set ${esc(d.name)} <small>standby</small></button>`);
@@ -957,6 +977,7 @@ export class DepthsClient {
           }
         }
       }
+      if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No Tames ready</button>');
       cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
       this.battleCmdsEl.innerHTML = cmds.join('');
       return;
@@ -977,23 +998,288 @@ export class DepthsClient {
       return;
     }
 
-    this.battleMsgEl.textContent = `Choose an action. PP ${Math.round(me.pp)}/${Math.round(me.maxPp)}.`;
+    this.battleMsgEl.textContent = `Choose a command. PP ${Math.round(me.pp)}/${Math.round(me.maxPp)}.`;
     const cmds = [
       '<button type="button" class="dp-cmd dp-cmd--primary" data-bact="attack">ATTACK</button>',
-      `<button type="button" class="dp-cmd" data-bsub="skill">SKILL <small>${(me.skills || []).length} skills</small></button>`,
-      `<button type="button" class="dp-cmd" data-bsub="item">ITEM <small>${(this.character?.loot || []).length} stacks</small></button>`,
+      '<button type="button" class="dp-cmd" data-bsub="skill">SKILL</button>',
+      `<button type="button" class="dp-cmd" data-bsub="tame">TAME <small>${(me.djinn || []).length}</small></button>`,
+      '<button type="button" class="dp-cmd" data-bsub="item">ITEM</button>',
       '<button type="button" class="dp-cmd" data-bact="defend">DEFEND</button>',
       `<button type="button" class="dp-cmd" data-bact="run" ${b.kind === 'pvp' ? 'disabled title="You cannot flee a duel"' : ''}>RUN</button>`,
     ];
     this.battleCmdsEl.innerHTML = cmds.join('');
+    this.drawHudFaces();
+  }
+
+  drawHudFaces() {
+    if (!this.battleHudEl) return;
+    const sheet = images.heroDown || images.heroBattle;
+    for (const cv of this.battleHudEl.querySelectorAll('canvas.dp-hud__face')) {
+      const ctx = cv.getContext('2d');
+      if (!ctx) continue;
+      const face = cv.getAttribute('data-face') || 'mars';
+      ctx.clearRect(0, 0, 44, 44);
+      const col = ELEMENT_COLOR[face] || '#b189e0';
+      const g = ctx.createLinearGradient(0, 0, 0, 44);
+      g.addColorStop(0, 'rgba(255,255,255,0.12)');
+      g.addColorStop(1, 'rgba(0,0,0,0.35)');
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(22, 22, 21, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(22, 22, 21, 0, Math.PI * 2);
+      ctx.fill();
+      if (sheet) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(22, 22, 19, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(sheet, 4, 4, 20, 20, 6, 4, 36, 40);
+        ctx.restore();
+      }
+    }
+  }
+
+  // Battle stage: arena backdrop, detailed monsters, Tames in front, heroes behind.
+  drawBattleStage(t) {
+    const b = this.battle;
+    const can = this.battleStage;
+    const ctx = this.battleStageCtx;
+    if (!b || !can || !ctx) return;
+    const rect = can.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = 480;
+    const H = 620;
+    const cw = Math.round(rect.width * dpr);
+    const ch = Math.round(rect.height * dpr);
+    if (can.width !== cw || can.height !== ch) {
+      can.width = cw;
+      can.height = ch;
+    }
+    ctx.setTransform((cw / W) * 1, 0, 0, cw / W, 0, 0);
+    const viewH = ch / (cw / W);
+    // Backdrop (stone hall with torches)
+    const bg = images.battleBackdrop;
+    if (bg) {
+      const s = Math.max(W / bg.width, viewH / bg.height);
+      const dw = bg.width * s;
+      const dh = bg.height * s;
+      ctx.drawImage(bg, (W - dw) / 2, (viewH - dh) / 2, dw, dh);
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, viewH);
+      g.addColorStop(0, '#3a3346');
+      g.addColorStop(1, '#17131d');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, viewH + 10);
+    }
+    ctx.fillStyle = 'rgba(8,6,12,0.28)';
+    ctx.fillRect(0, 0, W, viewH + 10);
+    const me = this.myCombatant();
+    const mySide = this.battleSideOf(me);
+    const foeSide = mySide === 'A' ? 'B' : 'A';
+    const foes = (b.sides?.[foeSide] || []).slice(0, 6);
+    const allies = (b.sides?.[mySide] || []).filter((c) => !c.isMonster).slice(0, 4);
+    ctx.imageSmoothingEnabled = false;
+    const husk = images.babyHusk || images.huskBattle;
+    // Enemies in upper area
+    foes.forEach((c, i) => {
+      const cols = Math.min(3, foes.length);
+      const colI = i % cols;
+      const rowI = Math.floor(i / cols);
+      const x = W * 0.5 - (cols - 1) * 62 + colI * 124;
+      const y = 142 + rowI * 98 + Math.sin(t * 2 + i) * 4;
+      const down = !c.alive;
+      ctx.save();
+      if (down) ctx.globalAlpha = 0.25;
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 34, 34, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const big = c.isBoss ? 1.35 : 1;
+      const col = ELEMENT_COLOR[c.element] || '#b189e0';
+      if (c.kind === 'husk' && husk) {
+        const frame = Math.floor(t * 5 + i) % 4;
+        const row = 1 + (Math.floor(t * 2 + i) % 2);
+        ctx.drawImage(husk, frame * 64, row * 64, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
+      } else {
+        // Our own monster silhouette per element/kind (no reference models).
+        const r = 26 * big;
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#120d18';
+        ctx.lineWidth = 3;
+        if (c.kind === 'bat') {
+          ctx.beginPath();
+          ctx.moveTo(x - r * 2.1, y - r * 0.4);
+          ctx.lineTo(x - r * 0.4, y - r);
+          ctx.lineTo(x + r * 0.4, y - r);
+          ctx.lineTo(x + r * 2.1, y - r * 0.4);
+          ctx.lineTo(x + r * 0.8, y + r * 0.6);
+          ctx.lineTo(x, y + r * 0.2);
+          ctx.lineTo(x - r * 0.8, y + r * 0.6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, r * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (c.kind === 'slime') {
+          ctx.beginPath();
+          ctx.moveTo(x - r, y + r * 0.8);
+          ctx.quadraticCurveTo(x - r * 1.1, y - r * 0.9, x, y - r);
+          ctx.quadraticCurveTo(x + r * 1.1, y - r * 0.9, x + r, y + r * 0.8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.beginPath();
+          ctx.ellipse(x - r * 0.35, y - r * 0.4, r * 0.28, r * 0.16, -0.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (c.kind === 'golem' || c.kind === 'chimera') {
+          ctx.fillRect(x - r, y - r * 0.9, r * 2, r * 1.9);
+          ctx.strokeRect(x - r, y - r * 0.9, r * 2, r * 1.9);
+          ctx.fillRect(x - r * 1.4, y - r * 0.3, r * 0.5, r * 1.1);
+          ctx.fillRect(x + r * 0.9, y - r * 0.4, r * 0.5, r * 1.2);
+          ctx.fillStyle = 'rgba(255,255,255,0.14)';
+          ctx.fillRect(x - r, y - r * 0.9, r * 2, 5);
+        } else if (c.kind === 'wisp') {
+          ctx.beginPath();
+          ctx.moveTo(x, y - r * 1.5);
+          ctx.quadraticCurveTo(x + r, y - r * 0.2, x + r * 0.6, y + r * 0.6);
+          ctx.quadraticCurveTo(x, y + r * 1.2, x - r * 0.6, y + r * 0.6);
+          ctx.quadraticCurveTo(x - r, y - r * 0.2, x, y - r * 1.5);
+          ctx.fill();
+          ctx.stroke();
+        } else if (c.kind === 'skeleton') {
+          ctx.beginPath();
+          ctx.arc(x, y - r * 0.2, r * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#12100e';
+          ctx.fillRect(x - r * 0.45, y - r * 0.4, r * 0.3, r * 0.32);
+          ctx.fillRect(x + r * 0.15, y - r * 0.4, r * 0.3, r * 0.32);
+        } else {
+          ctx.beginPath();
+          ctx.arc(x, y - r * 0.5, r * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillRect(x - r * 0.75, y, r * 1.5, r);
+        }
+        ctx.fillStyle = c.isBoss ? '#ffd98a' : '#fff6dd';
+        ctx.fillRect(x - r * 0.4, y - r * 0.3, r * 0.26, r * 0.2);
+        ctx.fillRect(x + r * 0.14, y - r * 0.3, r * 0.26, r * 0.2);
+      }
+      if (c.isBoss) {
+        ctx.fillStyle = '#ffd45e';
+        ctx.beginPath();
+        ctx.moveTo(x - 16, y - 52);
+        ctx.lineTo(x - 10, y - 68);
+        ctx.lineTo(x - 3, y - 55);
+        ctx.lineTo(x, y - 72);
+        ctx.lineTo(x + 3, y - 55);
+        ctx.lineTo(x + 10, y - 68);
+        ctx.lineTo(x + 16, y - 52);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      if (!c.alive) {
+        ctx.fillStyle = 'rgba(8,6,12,0.6)';
+        ctx.fillRect(x - 40, y - 6, 80, 16);
+        ctx.fillStyle = '#b9ab92';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DOWN', x, y + 6);
+      }
+    });
+    // Tames: second row in front of each hero, facing the enemy.
+    const myChar = this.character || {};
+    const tameDefs = [];
+    if (me) {
+      for (const d of me.djinn || []) tameDefs.push({ name: d.name, element: d.element, state: d.state });
+    }
+    for (const tm of myChar.tames || []) {
+      if (tameDefs.length >= 4) break;
+      tameDefs.push({ name: tm.name || 'Tame', element: tm.element || 'venus', state: 'set', joined: true });
+    }
+    const tameRow = tameDefs.slice(0, 4);
+    const heroRow = allies.length || 1;
+    const heroXs = allies.map((_, i) => W * 0.56 - (heroRow - 1) * 34 + i * 68);
+    tameRow.forEach((tm, i) => {
+      const hx = heroXs[Math.min(i, Math.max(0, heroXs.length - 1))] ?? W * 0.5;
+      const x = hx + Math.sin(t * 2.4 + i) * 3;
+      const y = 330 - Math.cos((t * 2.4 + i) * 0.9) * 5;
+      ctx.fillStyle = 'rgba(120,200,255,0.16)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 22, 26, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(160,220,255,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      const sheet = tm.joined ? images.huskEgg || husk : husk;
+      if (sheet) {
+        const frame = Math.floor(t * 4 + i) % 4;
+        ctx.drawImage(sheet, frame * 64, 0, 64, 64, x - 26, y - 26, 52, 52);
+      } else {
+        ctx.fillStyle = ELEMENT_COLOR[tm.element] || '#b189e0';
+        ctx.beginPath();
+        ctx.arc(x, y, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = tm.state === 'standby' ? '#ffe08a' : '#bfe4ff';
+      ctx.fillText(tm.name, x, y + 36);
+    });
+    // Heroes: bottom row, backs to camera, facing the enemy.
+    allies.forEach((c, i) => {
+      const x = heroXs[i] ?? W * 0.5;
+      const y = 418 + Math.sin(t * 2 + i) * 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 40, 28, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const backSheet = images.heroUp || images.heroDown;
+      const isMe = c.ownerId === this.myId;
+      const heroImg = isMe && images.heroBattle ? images.heroBattle : backSheet;
+      if (heroImg) {
+        if (heroImg === images.heroBattle) {
+          ctx.drawImage(heroImg, 0, 0, Math.min(128, heroImg.width), Math.min(160, heroImg.height), x - 40, y - 52, 80, 100);
+        } else {
+          const row = heroImg === images.heroUp ? 0 : (FACE_ROW.up ?? 1);
+          ctx.drawImage(heroImg, 0, row * 32, 32, 32, x - 36, y - 44, 78, 78);
+        }
+      } else {
+        ctx.fillStyle = ELEMENT_COLOR[c.element] || '#f0cf7a';
+        ctx.beginPath();
+        ctx.arc(x, y, 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (c.alive) {
+        ctx.fillStyle = isMe ? '#ffe08a' : '#d9ecff';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(c.name, x, y + 56);
+      }
+    });
   }
 
   sendBattleAction(action) {
     if (!this.battle) return;
-    this.battleWaiting = true;
     this.battlePending = null;
     this.battleSub = null;
-    this.send({ type: 'battle_action', battleId: this.battle.id, action });
+    const ok = this.send({ type: 'battle_action', battleId: this.battle.id, action });
+    if (!ok) {
+      this.battleWaiting = false;
+      this.battleMsgEl.textContent = 'Connection lost. Reconnect and try again.';
+      this.renderBattle();
+      return;
+    }
+    this.battleWaiting = true;
     this.renderBattle();
   }
 
@@ -1252,6 +1538,7 @@ export class DepthsClient {
     if (this.view === 'play' && !this.playEl.hidden) {
       this.draw(now / 1000);
     }
+    if (this.battle && !this.battleEl.hidden) this.drawBattleStage(now / 1000);
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -1300,6 +1587,66 @@ export class DepthsClient {
           ctx.fillStyle = 'rgba(0,0,0,0.2)';
           ctx.fillRect(tx * 32 + 8, ty * 32 + 11, 12, 3);
         }
+      }
+    }
+    // Arena ring, spawn seal, chest dais and starry ladder pit
+    const entry = roomInfo.entry || { x: 96, y: 256 };
+    const ringCx = 384;
+    const ringCy = 256;
+    ctx.strokeStyle = 'rgba(240,201,122,0.22)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(ringCx, ringCy, 96, 58, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(240,201,122,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(ringCx, ringCy, 66, 40, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(240,201,122,0.1)';
+    ctx.beginPath();
+    ctx.ellipse(ringCx, ringCy, 26, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const sealPulse = 0.35 + 0.2 * Math.sin(t * 3);
+    const sg = ctx.createRadialGradient(entry.x, entry.y, 2, entry.x, entry.y, 34);
+    sg.addColorStop(0, `rgba(255,214,120,${sealPulse + 0.25})`);
+    sg.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(entry.x, entry.y, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,224,150,${sealPulse + 0.25})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(entry.x, entry.y, 22, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2 + t * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(entry.x + Math.cos(a) * 13, entry.y + Math.sin(a) * 13);
+      ctx.lineTo(entry.x + Math.cos(a) * 20, entry.y + Math.sin(a) * 20);
+      ctx.stroke();
+    }
+    const fChest = this.floor?.chest;
+    if (fChest) {
+      ctx.fillStyle = 'rgba(240,201,122,0.08)';
+      ctx.beginPath();
+      ctx.ellipse(fChest.x, fChest.y + 6, 54, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(240,201,122,0.25)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    const fLadder = this.floor?.ladder;
+    if (fLadder) {
+      ctx.fillStyle = 'rgba(16,8,34,0.85)';
+      ctx.beginPath();
+      ctx.ellipse(fLadder.x, fLadder.y, 42, 28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 9; i += 1) {
+        const a = i * 2.4 + t * 0.2;
+        const rr = 8 + (i % 4) * 6;
+        ctx.fillStyle = `rgba(210,170,255,${0.35 + 0.3 * Math.sin(t * 2 + i)})`;
+        ctx.fillRect(fLadder.x + Math.cos(a) * rr - 1, fLadder.y + Math.sin(a) * rr * 0.6 - 1, 2, 2);
       }
     }
     // Outer wall bricks

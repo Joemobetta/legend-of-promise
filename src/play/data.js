@@ -27,6 +27,8 @@ export const ART = {
   heroBattle: '/assets/play/hero-battle.png',
   compBattle: '/assets/play/companion-battle.png',
   huskBattle: '/assets/play/husk-battle.png',
+  babyHusk: '/assets/play/lop-baby-husk-opponent-64.png',
+  huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
   battleBackdrop: '/assets/play/battle-backdrop.webp',
   fx: '/assets/play/fx.png',
 };

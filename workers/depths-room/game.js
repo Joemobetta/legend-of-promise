@@ -295,6 +295,11 @@ export function normalizeCharacter(raw) {
   out.tames = Array.isArray(raw.tames) ? raw.tames : [];
   out.team = Array.isArray(raw.team) ? raw.team : [];
   out.loot = normalizeLoot(raw.loot);
+  out.weaponTier = Math.max(0, Math.floor(Number(raw.weaponTier) || 0));
+  out.vault = {
+    gold: Math.max(0, Math.floor(Number(raw.vault && raw.vault.gold) || 0)),
+    loot: normalizeLoot(raw.vault && raw.vault.loot),
+  };
   out.depth = Math.max(1, Math.floor(Number(out.depth) || 1));
   out.deepestDepth = Math.max(out.depth, Math.floor(Number(out.deepestDepth) || 1));
   out.roomIndex = clampNum(out.roomIndex, 0, ROOM_COUNT - 1, 0);
@@ -336,6 +341,8 @@ export function publicCharacter(c) {
     equipment: (c.equipment || []).map((i) => ({ ...i })),
     tames: (c.tames || []).map((i) => ({ ...i })),
     team: (c.team || []).map((i) => ({ ...i })),
+    weaponTier: c.weaponTier || 0,
+    attackPower: (c.atk || 0) + 2 * (c.weaponTier || 0),
     gold: c.gold || 0,
     deepestDepth: c.deepestDepth || 1,
     depth: c.depth || 1,
@@ -909,7 +916,7 @@ export function makeHeroCombatant(c, side) {
     maxHp: c.maxHp,
     pp: Math.max(0, Math.round(c.pp)),
     maxPp: c.maxPp,
-    atk: c.atk,
+    atk: c.atk + 2 * (c.weaponTier || 0),
     def: c.def,
     spd: c.spd,
     skills: (c.skills || []).map((s) => ({ ...s })),
@@ -1425,6 +1432,20 @@ export function applyPveVictory(character, battle) {
     loot: reward.drops || [],
   });
   events.push(...grantExp(character, reward.exp || 0));
+  // Draft Tame drops: eggs hatch into baby Tames; rare adult Tames join directly.
+  if (Math.random() < 0.18) {
+    const egg = { id: 'tame-egg-husk', name: 'Hollow Husk Egg', rarity: 'uncommon', value: 40 };
+    addLoot(character.loot, egg, 1);
+    events.push({ kind: 'tame_egg', text: `${character.name} found a Hollow Husk Egg! Take it to a Tame to hatch it.` });
+  }
+  if (Math.random() < 0.06) {
+    character.tames = Array.isArray(character.tames) ? character.tames : [];
+    if (character.tames.length < 4) {
+      const tame = { id: `tame-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`, name: 'Baby Hollow Husk', kind: 'husk', element: 'venus', level: Math.max(1, character.level || 1), joinedAt: Date.now() };
+      character.tames.push(tame);
+      events.push({ kind: 'tame_join', text: `A rare Baby Hollow Husk joins ${character.name} as a Tame!` });
+    }
+  }
   character.updatedAt = Date.now();
   return { rewards: { exp: reward.exp || 0, gold: reward.gold || 0, loot: reward.drops || [] }, events };
 }

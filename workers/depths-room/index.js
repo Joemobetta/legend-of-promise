@@ -453,6 +453,9 @@ export class DepthsRoom {
       if (path === '/register' && method === 'POST') return await this.handleRegister(request);
       if (path === '/login' && method === 'POST') return await this.handleLogin(request);
       if (path === '/character' && method === 'GET') return await this.handleGetCharacter(url, request);
+      if (path === '/vault' && method === 'GET') return await this.handleVault(url, request, null);
+      if (path === '/vault' && method === 'POST') return await this.handleVault(url, request, true);
+      if (path === '/forge' && method === 'POST') return await this.handleForge(request);
       if (path === '/floor' && method === 'GET') return await this.handleGetFloor(url);
       if (path === '/leaderboard' && method === 'GET') return this.handleLeaderboard();
       if (path === '/agents' && method === 'POST') return await this.handleCreateAgent(request);
@@ -543,6 +546,98 @@ export class DepthsRoom {
     const char = await this.authChar(url, request);
     if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
     return json({ ok: true, character: publicCharacter(char) });
+  }
+
+  // Home-base magic chest (DRAFT): unlimited gold + loot storage, server-side and PvP-safe.
+  async handleVault(url, request, withBody = false) {
+    let body = {};
+    let token = url.searchParams.get('token');
+    if (withBody) {
+      try {
+        body = await request.json();
+      } catch {
+        return json({ ok: false, error: 'invalid_json' }, 400);
+      }
+      body = body && typeof body === 'object' ? body : {};
+      if (body.token) token = body.token;
+    }
+    const char = await this.authChar(new URL(`http://x/?token=${encodeURIComponent(clean(token, 200))}`), request);
+    if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
+    if (!char.vault) char.vault = { gold: 0, loot: [] };
+    const vault = char.vault;
+    const action = clean(body.action, 20).toLowerCase();
+    const events = [];
+    if (withBody) {
+      if (action === 'deposit-gold') {
+        const amount = Math.max(0, Math.floor(Number(body.amount) || 0));
+        if (!amount) return json({ ok: false, error: 'amount_required' }, 400);
+        const moved = Math.min(amount, char.gold || 0);
+        if (!moved) return json({ ok: false, error: 'not_enough_gold' }, 400);
+        char.gold -= moved;
+        vault.gold += moved;
+        events.push({ kind: 'vault', text: `Stored ${moved} gold in the magic chest.` });
+      } else if (action === 'withdraw-gold') {
+        const amount = Math.max(0, Math.floor(Number(body.amount) || 0));
+        if (!amount) return json({ ok: false, error: 'amount_required' }, 400);
+        const moved = Math.min(amount, vault.gold || 0);
+        if (!moved) return json({ ok: false, error: 'not_enough_gold' }, 400);
+        vault.gold -= moved;
+        char.gold = (char.gold || 0) + moved;
+        events.push({ kind: 'vault', text: `Took ${moved} gold out of the magic chest.` });
+      } else if (action === 'deposit-item' || action === 'withdraw-item') {
+        const itemId = clean(body.itemId, 40);
+        const qty = Math.max(1, Math.floor(Number(body.qty) || 1));
+        const src = action === 'deposit-item' ? char.loot || [] : vault.loot || [];
+        const dst = action === 'deposit-item' ? vault.loot || (vault.loot = []) : char.loot || (char.loot = []);
+        const hit = src.find((i) => i.id === itemId);
+        if (!hit) return json({ ok: false, error: 'item_not_owned' }, 400);
+        const moved = Math.min(qty, hit.qty || 1);
+        if ((hit.qty || 1) <= moved) src.splice(src.indexOf(hit), 1);
+        else hit.qty -= moved;
+        const known = LOOT_TABLE.find((t) => t.id === itemId);
+        const copy = { ...hit, qty: moved };
+        const existing = dst.find((i) => i.id === itemId);
+        if (existing) existing.qty = (existing.qty || 1) + moved;
+        else dst.push(copy);
+        events.push({ kind: 'vault', text: `${action === 'deposit-item' ? 'Stored' : 'Took'} ${moved} × ${hit.name || known?.name || itemId}.` });
+      } else if (action === 'hatch-egg') {
+        const egg = (char.loot || []).find((i) => i.id === 'tame-egg-husk');
+        if (!egg) return json({ ok: false, error: 'item_not_owned' }, 400);
+        if ((egg.qty || 1) <= 1) char.loot.splice(char.loot.indexOf(egg), 1);
+        else egg.qty -= 1;
+        char.tames = Array.isArray(char.tames) ? char.tames : [];
+        if (char.tames.length >= 4) return json({ ok: false, error: 'tame_roster_full' }, 400);
+        const tame = { id: `tame-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`, name: 'Baby Hollow Husk', kind: 'husk', element: 'venus', level: Math.max(1, char.level || 1), joinedAt: Date.now() };
+        char.tames.push(tame);
+        events.push({ kind: 'tame_join', text: 'The Hollow Husk Egg hatches into a Baby Hollow Husk Tame!' });
+      } else {
+        return json({ ok: false, error: 'unknown_action' }, 400);
+      }
+      char.updatedAt = Date.now();
+      await this.saveCharacterLike(char);
+      this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+    }
+    return json({ ok: true, vault: { gold: vault.gold || 0, loot: (vault.loot || []).map((i) => ({ ...i })) }, character: publicCharacter(char), events });
+  }
+
+  async handleForge(request) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    body = body && typeof body === 'object' ? body : {};
+    const char = await this.authChar(new URL(`http://x/?token=${encodeURIComponent(clean(body.token, 200))}`), request);
+    if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
+    const cost = 25 + 15 * (char.weaponTier || 0);
+    if ((char.gold || 0) < cost) return json({ ok: false, error: 'not_enough_gold', cost }, 400);
+    char.gold -= cost;
+    char.weaponTier = (char.weaponTier || 0) + 1;
+    char.updatedAt = Date.now();
+    await this.saveCharacterLike(char);
+    this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+    return json({ ok: true, cost, weaponTier: char.weaponTier, character: publicCharacter(char) });
   }
 
   async handleGetFloor(url) {
@@ -1496,7 +1591,10 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         for (const side of ['A', 'B']) {
           for (const c of battle.sides[side] || []) {
             if (!c.alive || battle.pending[c.id]) continue;
-            const action = chooseAutoAction(battle, c, Math.random) || { type: 'defend' };
+            // Timeout safeguard: only monsters and AI-driven heroes pick an auto action.
+            // A human or agent player who ran out of time always guards, never auto-attacks.
+            const isAi = c.isMonster || (c.isAgent && (!c.agentAccount || !this.isOnline(c.ownerId))) || (c.ownerId && !this.isOnline(c.ownerId));
+            const action = isAi && !(c.isAgent && this.agentPaused()) ? chooseAutoAction(battle, c, Math.random) || { type: 'defend' } : { type: 'defend' };
             const res = submitBattleAction(battle, c.id, action);
             if (res.error) submitBattleAction(battle, c.id, { type: 'defend' });
           }
