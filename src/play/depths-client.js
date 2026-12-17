@@ -801,13 +801,17 @@ export class DepthsClient {
     const ladder = f.ladder || {};
     const depth = c.depth || f.depth || 1;
     const cleared = f.cleared || this.room?.cleared;
-    if (chest.opened && ladder.unlocked) return `Ladder open in the vault (room 3, east) — descend to Depth ${depth + 1}.`;
-    if (cleared && !chest.opened) return 'Floor clear! Open the glowing chest in the vault (room 3, east) to unlock the ladder.';
+    // Room numbers follow the actual floor layout (3 or 5 rooms).
+    const chestRoomN = (chest.roomIndex ?? 2) + 1;
+    const ladderRoomN = (ladder.roomIndex ?? 2) + 1;
+    const roomShort = (idx) => String((f.rooms && f.rooms[idx] && f.rooms[idx].name) || '').replace(/^Depth \d+ · /, '');
+    if (chest.opened && ladder.unlocked) return `Ladder open in room ${ladderRoomN} (${roomShort(ladder.roomIndex ?? 2)}) — descend to Depth ${depth + 1}.`;
+    if (cleared && !chest.opened) return `Floor clear! Open the glowing chest in room ${chestRoomN} (${roomShort(chest.roomIndex ?? 2)}) to unlock the ladder.`;
     const bits = [];
-    const bossAlive = (f.enemies || []).some((e) => e.isBoss && e.alive);
-    if (bossAlive) bits.push('A floor boss guards the vault.');
-    if (f.npc) bits.push(f.npc.roomIndex === roomIdx ? `Unique NPC ${f.npc.name} (${f.npc.title}) is here.` : `Unique NPC ${f.npc.name} waits in room 1.`);
-    bits.push(`Defeat all monsters, then open the chest in the room 3 vault (east). Ladder to Depth ${depth + 1} is there.`);
+    const boss = (f.enemies || []).find((e) => e.isBoss && e.alive);
+    if (boss) bits.push(`A floor boss guards room ${(boss.roomIndex ?? 0) + 1} (${roomShort(boss.roomIndex ?? 0)}).`);
+    if (f.npc) bits.push(f.npc.roomIndex === roomIdx ? `Unique NPC ${f.npc.name} (${f.npc.title}) is here.` : `Unique NPC ${f.npc.name} waits in room ${(f.npc.roomIndex ?? 0) + 1}.`);
+    bits.push(`Defeat all monsters, then open the chest in room ${chestRoomN} (${roomShort(chest.roomIndex ?? 2)}). Ladder to Depth ${depth + 1} is in room ${ladderRoomN} (${roomShort(ladder.roomIndex ?? 2)}).`);
     return bits.join(' ');
   }
 

@@ -89,11 +89,16 @@ class Bot {
       const cur = this.state.roomIndex;
       if (cur === target) return;
       const dir = target > cur ? 'right' : 'left';
-      await this.move(dir, true);
-      const t1 = Date.now();
       let changed = false;
-      while (Date.now() - t1 < 7000) { if (this.state.roomIndex !== cur) { changed = true; break; } await sleep(50); }
-      await this.stop();
+      for (const lane of [256, 330, 180, 400]) {
+        if (this.state.roomIndex !== cur) { changed = true; break; }
+        if (Math.abs(this.me().y - lane) > 16) await this.walkV(Math.max(90, Math.min(420, lane)), 16, 2500);
+        await this.move(dir, true);
+        const t1 = Date.now();
+        while (Date.now() - t1 < 3200) { if (this.state.roomIndex !== cur) { changed = true; break; } await sleep(50); }
+        await this.stop();
+        if (changed) break;
+      }
       if (!changed) throw new Error(`door move failed ${cur} -> ${target}`);
     }
   }

@@ -711,6 +711,10 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     });
     roomSolids.push(lr ? lr.solids || [] : []);
   }
+  // Keep the entry point (96,256) clear on every floor: drop JSON solids that cover it.
+  if (layout && roomSolids[0]) {
+    roomSolids[0] = roomSolids[0].filter((s) => !(s.x < ENTRY_X + 44 && s.x + s.w > ENTRY_X - 44 && s.y < ENTRY_Y + 44 && s.y + s.h > ENTRY_Y - 44));
+  }
   const extra = d <= 2 ? 0 : Math.min(3, Math.floor((d - 1) / 2));
   const chestRoomIndex = layout ? layout.chestRoom : 2;
   const ladderRoomIndex = layout ? layout.ladderRoom : 2;
