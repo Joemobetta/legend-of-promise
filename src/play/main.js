@@ -19,6 +19,7 @@ import { WorldScene } from './scenes/world.js';
 import { BattleScene } from './scenes/battle.js';
 import { AdminSystem } from './admin.js';
 import { RoomClient } from './room.js';
+import { DepthsClient } from './depths-client.js';
 
 export class LegendOfPromiseGame {
   constructor(root) {
@@ -77,6 +78,7 @@ export class LegendOfPromiseGame {
       setHood: (hood) => this.setHood(hood),
       saveNow: () => this.saveNow(),
       returnToTitle: () => this.returnToTitle(),
+      openDepths: () => this.openDepths(),
       talk: () => {
         if (this.mode === 'field') this.world.talk();
       },
@@ -171,6 +173,8 @@ export class LegendOfPromiseGame {
     if (this.canvas) this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     if (this.battle) this.battle.stop();
     this.battle = null;
+    if (this.depths) this.depths.close();
+    this.depths = null;
     if (this.room) this.room.destroy();
     if (this.admin) this.admin.destroy();
     if (this.input) this.input.dispose?.();
@@ -247,6 +251,22 @@ export class LegendOfPromiseGame {
     this.last = performance.now();
     sfx('confirm');
     this.ui.toast('Journey loaded.');
+  }
+
+  openDepths() {
+    if (this.depths) return;
+    if (this.mode !== 'title') return;
+    this.ui.closePanel();
+    this.depths = new DepthsClient(this);
+    void this.depths.open();
+  }
+
+  closeDepths() {
+    if (this.depths) {
+      this.depths.close();
+      this.depths = null;
+    }
+    if (this.mode === 'title') this.ui.showTitle(hasSavedGame());
   }
 
   async returnToTitle() {
