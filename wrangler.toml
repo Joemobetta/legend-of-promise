@@ -1,0 +1,21 @@
+name = "legend-of-promise"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-15"
+
+[ai]
+binding = "AI"
+
+# Shared world room Durable Object.
+# Cloudflare Pages cannot create a Durable Object inside a Pages project.
+# The class lives in public/_worker.js and is deployed by the companion Worker
+# in workers/world-room (name: legend-of-promise-world-room), which owns the
+# SQLite-backed namespace and the v1 migration tag. Pages binds to that Worker.
+[[durable_objects.bindings]]
+name = "WORLD_ROOM"
+class_name = "WorldRoom"
+script_name = "legend-of-promise-world-room"
+
+# Optional durable cross-region session storage:
+# [[kv_namespaces]]
+# binding = "LOP_AGENT_KV"
+# id = "<kv-namespace-id>"

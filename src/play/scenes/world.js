@@ -254,9 +254,51 @@ export class WorldScene {
     return true;
   }
 
+  roomAgentAny(npc) {
+    const room = this.game.room;
+    if (!room || !room.isLive?.()) return null;
+    return room.agentAnyFor?.(this.state.map, npc.id) || null;
+  }
+
+  roomAgentFor(npc) {
+    const a = this.roomAgentAny(npc);
+    return a && !a.paused ? a : null;
+  }
+
+  agentForNpc(npc) {
+    const roomAny = this.roomAgentAny(npc);
+    if (roomAny) return roomAny.paused ? null : roomAny;
+    return this.game.admin?.activeAgentFor?.(this.map.id, npc.id) || null;
+  }
+
+  agentLabel(agent) {
+    return agent?.agentName || agent?.name || 'Agent';
+  }
+
   updateNpcs(dt) {
     const agents = this.game.admin?.activeAgentsOnMap(this.state.map) || {};
     for (const npc of this.map.npcs) {
+      const roomAny = this.roomAgentAny(npc);
+      if (roomAny) {
+        if (roomAny.x != null && roomAny.y != null) {
+          const prevX = npc.x;
+          const prevY = npc.y;
+          npc.x = roomAny.x;
+          npc.y = roomAny.y;
+          const st = this.npcWalk[npc.id] || (this.npcWalk[npc.id] = {
+            home: { x: npc.homeX ?? npc.x, y: npc.homeY ?? npc.y },
+            dir: roomAny.facing || 'down',
+            pause: 0,
+            moving: false,
+            dist: 0,
+          });
+          st.dir = roomAny.facing || st.dir;
+          st.moving = !roomAny.paused && !!roomAny.moving;
+          if (st.moving) st.dist += Math.hypot(npc.x - prevX, npc.y - prevY);
+          this.npcFacing[npc.id] = st.dir;
+        }
+        continue;
+      }
       const agent = agents[npc.id];
       if (agent) {
         this.updateAgentNpc(npc, agent, dt);
@@ -345,10 +387,17 @@ export class WorldScene {
   }
 
   drawAgentTag(ctx, x, y, label, s) {
+    this.drawNameTag(ctx, x, y, '\u2605 ' + String(label || 'Agent').slice(0, 18), s, '#F5D27A', 'rgba(245, 210, 122, 0.8)');
+  }
+
+  drawPlayerTag(ctx, x, y, label, s) {
+    this.drawNameTag(ctx, x, y, String(label || 'Player').slice(0, 18), s, '#F6ECD8', 'rgba(246, 236, 216, 0.65)');
+  }
+
+  drawNameTag(ctx, x, y, text, s, color, border) {
     ctx.save();
     const fs = Math.max(10, Math.round(10 * Math.min(1.4, Math.max(0.8, s))));
     ctx.font = `600 ${fs}px "Source Sans 3", system-ui, sans-serif`;
-    const text = '\u2605 ' + String(label || 'Agent').slice(0, 18);
     const w = ctx.measureText(text).width + 12;
     const h = fs + 8;
     const bx = Math.round(x - w / 2);
@@ -358,17 +407,35 @@ export class WorldScene {
       ctx.beginPath();
       ctx.roundRect(bx, by, w, h, 6);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(245, 210, 122, 0.8)';
+      ctx.strokeStyle = border;
       ctx.lineWidth = 1;
       ctx.stroke();
     } else {
       ctx.fillRect(bx, by, w, h);
     }
-    ctx.fillStyle = '#F5D27A';
+    ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x, by + h / 2 + 0.5);
     ctx.restore();
+  }
+
+  drawRemotePlayer(ctx, view, now, p) {
+    const s = view.scale;
+    const x = view.ox + p.x * s;
+    const y = view.oy + p.y * s;
+    const scaleUp = this.map.kind === 'interior' ? 1.25 : this.map.id === 'encampment' ? 1.2 : this.map.id.startsWith('world-') ? 1.15 : 1;
+    const size = HERO_SIZE * scaleUp * s;
+    ctx.fillStyle = 'rgba(10, 10, 16, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1 * s, 16 * s * scaleUp, 5.5 * s * scaleUp, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const sheet = images.heroDown;
+    const row = FACE_ROW[p.facing] ?? 0;
+    const col = p.moving ? Math.floor(now / 110) % 6 : 0;
+    ctx.imageSmoothingEnabled = false;
+    drawCell(ctx, sheet, col, row, 32, 32, x - size / 2, y - size * 0.94, size, size);
+    this.drawPlayerTag(ctx, x, y - size * 0.98, p.name || 'Player', s);
   }
 
   nearestWalkable(x, y) {
@@ -505,10 +572,11 @@ export class WorldScene {
     for (const npc of map.npcs) {
       const x = npc.x;
       const y = npc.y + 4;
+      const agent = this.agentForNpc(npc);
       list.push({
         kind: 'npc',
         id: npc.id,
-        label: HOTSPOT_HINTS[npc.id] || `Talk to ${npc.name}`,
+        label: HOTSPOT_HINTS[npc.id] || (agent ? `Talk to ${npc.name} (${this.agentLabel(agent)})` : `Talk to ${npc.name}`),
         x,
         y,
         dist: Math.hypot(px - x, py - y),
@@ -690,8 +758,40 @@ export class WorldScene {
     this.moveTarget = null;
     this.setPromptCached('');
 
-    // Admin-assigned agent NPC: persona dialogue + memory, or scripted fallback.
-    const agentReply = this.game.admin?.handleNpcTalk(this.map, npc, this.state);
+    // Live shared room: placed agents answer talk requests from the room and broadcast the reply.
+    const roomAgent = this.roomAgentFor(npc);
+    if (roomAgent && this.game.room?.isLive?.()) {
+      this.busy = true;
+      this.ui.toast?.('Listening for the agent…');
+      let roomReply = null;
+      try {
+        const perception = this.game.admin?.buildPerception?.(roomAgent.id) || {
+          perception: 'nearby',
+          map: { id: this.map.id, name: this.map.name },
+          player: { name: this.game.room.name, x: Math.round(this.state.x), y: Math.round(this.state.y), facing: this.state.facing },
+        };
+        roomReply = await this.game.room.talk({ agentId: roomAgent.id, npcId: npc.id, message: null, perception });
+      } finally {
+        this.busy = false;
+      }
+      if (roomReply && Array.isArray(roomReply.lines) && roomReply.lines.length) {
+        await this.say(roomReply.speaker || this.agentLabel(roomAgent) || npc.name, roomReply.lines);
+        return;
+      }
+    }
+
+    // Admin-assigned agent NPC: real server-side agent session speaks through this body; draft fallback only if offline.
+    const liveAgent = this.game.admin?.activeAgentFor?.(this.map.id, npc.id);
+    let agentReply = null;
+    if (liveAgent) {
+      this.busy = true;
+      this.ui.toast?.('Listening for the agent…');
+    }
+    try {
+      agentReply = await this.game.admin?.handleNpcTalk(this.map, npc, this.state);
+    } finally {
+      if (liveAgent) this.busy = false;
+    }
     if (agentReply && agentReply.lines) {
       await this.say(agentReply.speaker, agentReply.lines);
       return;
@@ -1364,13 +1464,14 @@ export class WorldScene {
     const things = [];
     const agentMap = this.game.admin?.activeAgentsOnMap(this.state.map) || {};
     for (const npc of map.npcs) {
-      const agent = agentMap[npc.id];
+      const roomAny = this.roomAgentAny(npc);
+      const agent = roomAny ? (roomAny.paused ? null : roomAny) : agentMap[npc.id];
       if (npc.fairy) {
         things.push({
           y: npc.y,
           draw: () => {
             this.drawFairy(ctx, view, now, npc);
-            if (agent) this.drawAgentTag(ctx, view.ox + npc.x * s, view.oy + npc.y * s - 46 * s * npcShadow, agent.agentName, s);
+            if (agent) this.drawAgentTag(ctx, view.ox + npc.x * s, view.oy + npc.y * s - 46 * s * npcShadow, this.agentLabel(agent), s);
           },
         });
         continue;
@@ -1388,9 +1489,18 @@ export class WorldScene {
           const walk = this.npcWalk[npc.id];
           const frame = walk && walk.moving ? Math.floor(walk.dist / NPC_STRIDE) % 6 : 0;
           drawNpc(ctx, npc.sprite, facing, x, y, npcSize * s, frame);
-          if (agent) this.drawAgentTag(ctx, x, y - npcSize * s * 0.98, agent.agentName, s);
+          if (agent) this.drawAgentTag(ctx, x, y - npcSize * s * 0.98, this.agentLabel(agent), s);
         },
       });
+    }
+    const room = this.game.room;
+    if (room && room.isLive?.()) {
+      for (const p of room.playersOnTile(this.state.map)) {
+        things.push({
+          y: p.y,
+          draw: () => this.drawRemotePlayer(ctx, view, now, p),
+        });
+      }
     }
     things.push({
       y: this.state.y,

@@ -1248,13 +1248,13 @@
   color: #fbf2df;
 }
 
-/* World map panel: 10-column tile grid (11 rows with L4-10/D4-10), fog, markers, fast travel. */
+/* World map panel: 10-column tile grid (12 rows with L4-10..L4-12 / D4-10..D4-12), fog, markers, fast travel. */
 .world-grid {
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 3px;
   width: 100%;
-  aspect-ratio: 1;
+  aspect-ratio: 10 / 12;
   padding: 6px;
   border-radius: 10px;
   border: 1px solid rgba(217, 178, 95, 0.45);
@@ -2237,6 +2237,46 @@
   .lop-toast.is-show {
     animation: none;
   }
+}
+
+/* ---------- Live shared room HUD (behind ?room=1) ---------- */
+.lop-room-hud {
+  position: fixed;
+  top: calc(92px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 45;
+  transform: translateX(-50%);
+  max-width: min(92vw, 380px);
+  padding: 6px 10px;
+  border: 1px solid rgba(245, 210, 122, 0.55);
+  border-radius: 9px;
+  background: rgba(18, 14, 10, 0.84);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  color: #f5e6c8;
+  font: 600 12px/1.35 'Source Sans 3', system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.lop-room-hud[hidden] {
+  display: none;
+}
+
+.lop-room-hud__status {
+  color: #f5d27a;
+  letter-spacing: 0.02em;
+}
+
+.lop-room-hud__log {
+  margin-top: 2px;
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+.lop-room-hud__line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---------- Admin Settings + Agent NPC (hidden staff overlay) ---------- */

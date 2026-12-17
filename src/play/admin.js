@@ -67,7 +67,22 @@ export class AdminSystem {
     this.preview = '';
     this.root = null;
     this.timer = null;
+    this.rosterTimer = null;
+    this.remoteAgents = [];
+    this.remotePausedAll = false;
+    this.rosterSyncedAt = 0;
+    this.rosterError = null;
+    this.server = { online: null, ai: false, storage: null, model: '', sessions: 0, checkedAt: 0 };
+    this.onRosterFocus = () => this.refreshRoster();
+    this.onRosterVisibility = () => {
+      if (!document.hidden) this.refreshRoster();
+    };
     this.init();
+    this.pingServer();
+    this.refreshRoster();
+    this.rosterTimer = window.setInterval(() => this.refreshRoster(), 8000);
+    window.addEventListener('focus', this.onRosterFocus);
+    document.addEventListener('visibilitychange', this.onRosterVisibility);
   }
 
   init() {
@@ -107,6 +122,7 @@ export class AdminSystem {
         <div class="adm-body" data-admin-body></div>
         <footer class="adm-foot">
           <span data-admin-status></span>
+          <span data-admin-room></span>
         </footer>
       </div>
     `;
@@ -164,8 +180,208 @@ export class AdminSystem {
   destroy() {
     if (this.timer) window.clearInterval(this.timer);
     this.timer = null;
+    if (this.rosterTimer) window.clearInterval(this.rosterTimer);
+    this.rosterTimer = null;
+    window.removeEventListener('focus', this.onRosterFocus);
+    document.removeEventListener('visibilitychange', this.onRosterVisibility);
     if (this.root) this.root.remove();
     this.root = null;
+  }
+
+  // ---------- server-side agent sessions (Cloudflare Pages Worker + Workers AI) ----------
+
+  async serverApi(path, opts = {}) {
+    const { timeoutMs = 15000, ...rest } = opts;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch('/api/lop/agent' + path, {
+        ...rest,
+        signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', ...(rest.headers || {}) },
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  async pingServer() {
+    try {
+      const res = await this.serverApi('/health', { method: 'GET', timeoutMs: 7000 });
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.includes('application/json')) throw new Error('offline');
+      const j = await res.json();
+      this.server = {
+        online: !!j.ok,
+        ai: !!j.ai,
+        storage: j.storage || 'memory',
+        model: j.model || '',
+        sessions: j.sessions || 0,
+        roster: j.roster || 0,
+        checkedAt: Date.now(),
+      };
+    } catch {
+      this.server = { online: false, ai: false, storage: null, model: '', sessions: 0, checkedAt: Date.now() };
+    }
+    if (this.root && !this.root.hidden && this.role) this.render();
+    return this.server;
+  }
+
+  // ---------- shared roster: placed agents visible to every player ----------
+
+  normalizeRemoteAgent(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const str = (v, max) => String(v ?? '').trim().slice(0, max);
+    const mapId = str(raw.mapId, 80);
+    const npcId = str(raw.npcId, 80);
+    const agentName = str(raw.agentName, 40);
+    if (!mapId || !npcId || !agentName) return null;
+    const npcName = str(raw.npcName, 80) || npcId;
+    return {
+      id: str(raw.id, 80) || `remote-${mapId}-${npcId}`,
+      mapId,
+      npcId,
+      npcName,
+      agentName,
+      role: str(raw.role, 40) || 'guide',
+      persona: str(raw.persona, 300) || `A helpful guide living in ${npcName}.`,
+      autonomy: str(raw.autonomy, 20) || 'move',
+      perception: str(raw.perception, 12) || 'nearby',
+      memory: true,
+      status: raw.status === 'paused' ? 'paused' : 'active',
+      remote: true,
+      serverSessionId: null,
+      serverStatus: 'live',
+      serverError: null,
+      safety: { rateLimit: 8, contentFilter: true, canTrade: false, canFight: false, canEdit: false },
+      stats: { talks: 0 },
+    };
+  }
+
+  async refreshRoster() {
+    try {
+      const res = await this.serverApi('/roster', { method: 'GET', timeoutMs: 5000 });
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.includes('application/json')) throw new Error('offline');
+      const j = await res.json();
+      if (!j.ok || !Array.isArray(j.agents)) throw new Error(j.error || 'bad_roster');
+      this.remoteAgents = j.agents.map((a) => this.normalizeRemoteAgent(a)).filter(Boolean);
+      this.remotePausedAll = !!j.pausedAll;
+      this.rosterSyncedAt = Date.now();
+      this.rosterError = null;
+      this.server.online = true;
+    } catch (e) {
+      this.rosterError = cleanText((e && e.message) || 'offline', 80);
+    }
+    return this.remoteAgents;
+  }
+
+  rosterPayload(agent) {
+    return {
+      id: agent.id,
+      mapId: agent.mapId,
+      npcId: agent.npcId,
+      npcName: agent.npcName,
+      agentName: agent.agentName,
+      role: agent.role,
+      persona: agent.persona,
+      autonomy: agent.autonomy,
+      perception: agent.perception,
+      status: agent.status,
+      createdAt: agent.createdAt,
+    };
+  }
+
+  async syncRosterAgent(agent, remove = false) {
+    if (!agent || !this.isAdmin) return false;
+    try {
+      const res = remove
+        ? await this.serverApi('/roster?id=' + encodeURIComponent(agent.id), { method: 'DELETE', timeoutMs: 6000 })
+        : await this.serverApi('/roster', { method: 'POST', timeoutMs: 6000, body: JSON.stringify(this.rosterPayload(agent)) });
+      const ct = res.headers.get('content-type') || '';
+      const j = ct.includes('application/json') ? await res.json().catch(() => ({})) : {};
+      if (!res.ok || !j.ok) throw new Error(j.error || `roster_failed_${res.status}`);
+      this.rosterError = null;
+      this.server.online = true;
+      this.refreshRoster();
+      return true;
+    } catch (e) {
+      this.rosterError = cleanText((e && e.message) || 'offline', 100);
+      if (this.root && !this.root.hidden && this.role) this.status(`Roster sync failed: ${this.rosterError}`);
+      return false;
+    }
+  }
+
+  async syncKillSwitch(paused) {
+    if (!this.isAdmin) return false;
+    try {
+      const res = await this.serverApi('/roster/pause-all', {
+        method: 'POST',
+        timeoutMs: 6000,
+        body: JSON.stringify({ paused: !!paused }),
+      });
+      const ct = res.headers.get('content-type') || '';
+      const j = ct.includes('application/json') ? await res.json().catch(() => ({})) : {};
+      if (!res.ok || !j.ok) throw new Error(j.error || `roster_failed_${res.status}`);
+      this.remotePausedAll = !!j.pausedAll;
+      this.rosterError = null;
+      this.refreshRoster();
+      return true;
+    } catch (e) {
+      this.rosterError = cleanText((e && e.message) || 'offline', 100);
+      return false;
+    }
+  }
+
+  async ensureServerSession(agent) {
+    if (!agent) return null;
+    agent.serverStatus = 'connecting';
+    agent.serverError = null;
+    this.save();
+    try {
+      const res = await this.serverApi('/session', {
+        method: 'POST',
+        timeoutMs: 12000,
+        body: JSON.stringify({
+          agentId: agent.id,
+          agentName: agent.agentName,
+          npcId: agent.npcId,
+          npcName: agent.npcName,
+          mapId: agent.mapId,
+          role: agent.role,
+          persona: agent.persona,
+          autonomy: agent.autonomy,
+          perception: agent.perception,
+        }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.sessionId) throw new Error(j.error || 'session_failed');
+      agent.serverSessionId = j.sessionId;
+      agent.serverStatus = 'live';
+      agent.serverMode = j.mode || 'workers-ai';
+      agent.serverError = null;
+      this.server.online = true;
+      this.server.ai = true;
+      this.server.storage = j.storage || this.server.storage;
+      this.server.model = j.model || this.server.model;
+      this.log('session', `Server agent session started for ${agent.agentName} on ${agent.npcName} (${String(j.sessionId).slice(0, 12)})`);
+    } catch (e) {
+      agent.serverStatus = 'offline';
+      agent.serverError = cleanText((e && e.name === 'AbortError' ? 'timeout' : e && e.message) || 'offline', 120);
+      this.log('session', `Server session failed for ${agent.agentName}: ${agent.serverError}`);
+    }
+    this.save();
+    if (this.root && !this.root.hidden && this.role) this.render();
+    return agent.serverSessionId || null;
+  }
+
+  async endServerSession(agent) {
+    if (!agent || !agent.serverSessionId) return;
+    try {
+      await this.serverApi('/session?id=' + encodeURIComponent(agent.serverSessionId), { method: 'DELETE', timeoutMs: 6000 });
+    } catch {
+      /* best effort */
+    }
   }
 
   // ---------- persistence & log ----------
@@ -188,11 +404,18 @@ export class AdminSystem {
     if (this.statusEl) this.statusEl.textContent = text;
   }
 
+  refreshRoomStatus() {
+    const label = this.game.room?.statusLabel?.() || 'Room: off';
+    if (!this.root) return;
+    for (const el of this.root.querySelectorAll('[data-admin-room]')) el.textContent = label;
+  }
+
   // ---------- access gate ----------
 
   openGate() {
     if (!this.root) return;
     this.root.hidden = false;
+    if (Date.now() - (this.server.checkedAt || 0) > 15000) this.pingServer();
     if (this.role) {
       this.openPanel();
       return;
@@ -283,15 +506,25 @@ export class AdminSystem {
 
   activeAgentFor(mapId, npcId) {
     if (this.store.pausedAll) return null;
-    return this.store.agents.find((a) => a.mapId === mapId && a.npcId === npcId && a.status === 'active') || null;
+    const local = this.store.agents.find((a) => a.mapId === mapId && a.npcId === npcId);
+    if (local) return local.status === 'active' ? local : null;
+    if (this.remotePausedAll) return null;
+    return this.remoteAgents.find((a) => a.mapId === mapId && a.npcId === npcId && a.status === 'active') || null;
   }
 
   /** Map of npcId -> active agent for one map, used by the world scene. */
   activeAgentsOnMap(mapId) {
     if (this.store.pausedAll) return {};
     const out = {};
+    if (!this.remotePausedAll) {
+      for (const a of this.remoteAgents) {
+        if (a.status === 'active' && a.mapId === mapId) out[a.npcId] = a;
+      }
+    }
     for (const a of this.store.agents) {
-      if (a.status === 'active' && a.mapId === mapId) out[a.npcId] = a;
+      if (a.mapId !== mapId) continue;
+      if (a.status === 'active') out[a.npcId] = a;
+      else delete out[a.npcId];
     }
     return out;
   }
@@ -318,6 +551,9 @@ export class AdminSystem {
       autonomy: 'move',
       memory: true,
       status: 'active',
+      serverSessionId: null,
+      serverStatus: 'connecting',
+      serverError: null,
       safety: { rateLimit: 8, contentFilter: true, canTrade: false, canFight: false, canEdit: false },
       stats: { talks: 0 },
       createdAt: new Date().toISOString(),
@@ -326,6 +562,8 @@ export class AdminSystem {
     this.log('agent', `Added agent ${agent.agentName} on ${reg.name} (${mapId}:${npcId})`);
     this.save();
     this.render();
+    this.ensureServerSession(agent);
+    this.syncRosterAgent(agent);
     return agent;
   }
 
@@ -334,6 +572,8 @@ export class AdminSystem {
     const a = this.store.agents.find((x) => x.id === id);
     if (!a) return;
     this.store.agents = this.store.agents.filter((x) => x.id !== id);
+    this.endServerSession(a);
+    this.syncRosterAgent(a, true);
     this.log('agent', `Removed agent ${a.agentName} from ${a.npcName}`);
     this.save();
     this.render();
@@ -345,6 +585,7 @@ export class AdminSystem {
     if (!a) return;
     Object.assign(a, patch);
     this.save();
+    this.syncRosterAgent(a);
     this.render();
   }
 
@@ -355,6 +596,7 @@ export class AdminSystem {
     a.status = a.status === 'active' ? 'paused' : 'active';
     this.log('agent', `${a.agentName} ${a.status === 'active' ? 'resumed' : 'paused'}`);
     this.save();
+    this.syncRosterAgent(a);
     this.render();
   }
 
@@ -363,6 +605,7 @@ export class AdminSystem {
     this.store.pausedAll = !!paused;
     this.log('safety', paused ? 'KILL SWITCH: all agents paused' : 'Kill switch released');
     this.save();
+    this.syncKillSwitch(paused);
     this.render();
     this.game.ui?.toast?.(paused ? 'All agents paused.' : 'Agents resumed.');
   }
@@ -388,7 +631,7 @@ export class AdminSystem {
   }
 
   /** Called by the world scene when the player talks to a dwelt NPC. Returns null for scripted fallback. */
-  handleNpcTalk(map, npc, state) {
+  async handleNpcTalk(map, npc, state) {
     const agent = this.activeAgentFor(map.id, npc.id);
     if (!agent) return null;
     const mem = this.memoryFor(agent);
@@ -396,15 +639,59 @@ export class AdminSystem {
     if (!this.canTalk(agent)) {
       return { speaker: name, lines: ['Give me a moment. I am still listening to the forest.'], agent };
     }
-    const lines = this.agentLines(agent, map, npc, state, mem);
-    const filtered = lines.map((l) => cleanText(l, 260));
+    const perception = this.buildPerception(agent.id);
+    let lines = null;
+    let serverError = null;
+    let fromServer = false;
+    try {
+      const res = await this.serverApi('/talk', {
+        method: 'POST',
+        timeoutMs: 28000,
+        body: JSON.stringify({
+          sessionId: agent.serverSessionId || null,
+          agentId: agent.id,
+          agentName: agent.agentName,
+          npcId: npc.id,
+          npcName: npc.name,
+          mapId: map.id,
+          mapName: map.name,
+          role: agent.role,
+          persona: agent.persona,
+          autonomy: agent.autonomy,
+          perception,
+          playerMessage: null,
+        }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(j.lines) || !j.lines.length) {
+        throw new Error(j.detail || j.error || `server_${res.status}`);
+      }
+      lines = j.lines.map((l) => cleanText(l, 260));
+      if (j.sessionId) agent.serverSessionId = j.sessionId;
+      agent.serverStatus = 'live';
+      agent.serverError = null;
+      agent.serverMode = j.mode || 'workers-ai';
+      this.server.online = true;
+      this.server.ai = true;
+      this.server.model = j.model || this.server.model;
+      this.server.storage = j.storage || this.server.storage;
+      fromServer = true;
+    } catch (e) {
+      serverError = cleanText((e && e.name === 'AbortError' ? 'timeout' : e && e.message) || 'offline', 140);
+      agent.serverStatus = 'offline';
+      agent.serverError = serverError;
+    }
+    if (!lines) {
+      // Server or model unreachable: keep the game playable with the draft local voice.
+      lines = this.agentLines(agent, map, npc, state, mem).map((l) => cleanText(l, 260));
+    }
     mem.talks += 1;
     mem.lastTalkAt = Date.now();
     mem.notes = [...(mem.notes || []).slice(-9), `${map.id} · ${npc.name} · ${new Date().toISOString().slice(11, 16)} UTC`];
     agent.stats.talks = (agent.stats.talks || 0) + 1;
-    this.log('talk', `${name} (${npc.name}@${map.id}) talked with the player (#${mem.talks})`);
+    this.log('talk', `${name} (${npc.name}@${map.id}) talked with the player (#${mem.talks})${fromServer ? ' via server agent session' : ` [offline fallback: ${serverError}]`}`);
     this.save();
-    return { speaker: name, lines: filtered, agent };
+    return { speaker: name, lines, agent, fromServer };
   }
 
   agentLines(agent, map, npc, state, mem) {
@@ -441,7 +728,7 @@ export class AdminSystem {
     const s = g.state;
     const w = g.world;
     const map = w?.map || MAPS[s.map] || MAPS.encampment;
-    const agent = this.store.agents.find((a) => a.id === agentId) || null;
+    const agent = this.store.agents.find((a) => a.id === agentId) || this.remoteAgents.find((a) => a.id === agentId) || null;
     const level = agent?.perception || 'full';
     const base = {
       timestamp: new Date().toISOString(),
@@ -618,6 +905,7 @@ export class AdminSystem {
     else html = this.renderSettings(admin);
     this.bodyEl.innerHTML = html;
     this.status(`${this.store.pausedAll ? 'KILL SWITCH ON · ' : ''}${this.store.log.length} log entries · local draft`);
+    this.refreshRoomStatus();
   }
 
   renderAgents(admin) {
@@ -631,7 +919,16 @@ export class AdminSystem {
     let html = `
       <section class="adm-section">
         <h3>Assign an agent to an NPC</h3>
-        <p class="adm-note">Every NPC in every map is listed. Pick a registered StorySeed admin-feed agent above. Multiple agents can dwell at once. Draft runtime uses in-engine scripted personas; an external agent can drive the same API later.</p>
+        <p class="adm-note">Every NPC in every map is listed. Pick a registered StorySeed admin-feed agent above. Multiple agents can dwell at once. Each assigned agent gets a real server-side session in the Pages Worker and speaks through its NPC body with Workers AI. If the server is unreachable, the draft local voice is used.</p>
+        <p class="adm-note"><strong>Agent server:</strong> ${
+          this.server.online === true
+            ? `online · ${this.server.ai ? 'Workers AI' : 'AI binding missing'} · model ${esc(this.server.model || 'default')} · store ${esc(this.server.storage || 'memory')}`
+            : this.server.online === false
+              ? 'offline — NPCs use the draft voice until it returns.'
+              : 'checking…'
+        }</p>
+        <p class="adm-note"><strong>Shared roster:</strong> ${this.remoteAgents.filter((a) => a.status === 'active').length} active of ${this.remoteAgents.length} placed agent(s) visible to players${this.remotePausedAll ? ' · paused by kill switch' : ''}${this.rosterError ? ` · sync: ${esc(this.rosterError)}` : ''}</p>
+        <p class="adm-note"><strong>Live room:</strong> <span data-admin-room>${esc(this.game.room?.statusLabel?.() || 'Room: off')}</span></p>
         ${
           admin
             ? `<form class="adm-form" data-admin-form="add-agent">
@@ -676,7 +973,8 @@ export class AdminSystem {
           <div>
             <strong>${esc(a.agentName)}</strong>
             <span class="adm-pill ${a.status === 'active' ? 'is-on' : ''}">${esc(a.status)}</span>
-            <div class="adm-sub">Body: ${esc(a.npcName)} · map ${esc(a.mapId)} · talks ${mem.talks || 0}</div>
+            <span class="adm-pill ${a.serverStatus === 'live' ? 'is-on' : a.serverStatus === 'connecting' ? '' : 'is-off'}">session: ${esc(a.serverStatus || 'offline')}</span>
+            <div class="adm-sub">Body: ${esc(a.npcName)} · map ${esc(a.mapId)} · talks ${mem.talks || 0}${a.serverSessionId ? ` · ${esc(String(a.serverSessionId).slice(0, 12))}` : ''}${a.serverStatus === 'offline' && a.serverError ? ` · ${esc(a.serverError)}` : ''}</div>
           </div>
           <div class="adm-row">
             <button type="button" class="adm-btn" data-admin-action="toggle" data-id="${esc(a.id)}" ${dis}>${a.status === 'active' ? 'Pause' : 'Resume'}</button>
@@ -856,9 +1154,12 @@ export class AdminSystem {
       if (reg) this.addAgent({ mapId, npcId, agentName: `${reg.name} Agent`, role: 'guide', persona: `A guide living in ${reg.name}.` });
     } else if (action === 'reset') {
       if (this.isAdmin && window.confirm('Reset all local admin settings, agents, proposals and sessions?')) {
+        const oldAgents = [...this.store.agents];
         this.store = defaultStore();
         this.preview = '';
         this.save();
+        for (const a of oldAgents) this.syncRosterAgent(a, true);
+        this.syncKillSwitch(false);
         this.render();
       }
     }
@@ -878,6 +1179,7 @@ export class AdminSystem {
       if (field === 'rateLimit') a.safety.rateLimit = value;
       else a[field] = value;
       this.save();
+      if (field !== 'rateLimit') this.syncRosterAgent(a);
       this.status('Saved.');
       return;
     }

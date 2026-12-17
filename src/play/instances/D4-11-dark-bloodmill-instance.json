@@ -1,0 +1,272 @@
+{
+ "id": "D4-11",
+ "name_draft": "Bloodmill Landing \u2014 Ruined Mill, Dead Wheat & Corpse Garden (draft name, placeholder)",
+ "draft": true,
+ "world": "dark",
+ "mirror_of": "L4-11 Sunmill Landing (skewed curse mirror: path shifted x20->x18, mill/garden shifted west, chest east, blood replaces water, dirt+corpses replace grass, dead/eye trees)",
+ "size_subtiles": [
+  48,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 45013,
+ "size_note": "48x36 Buffy deployed engine size. North exit x=18-19 aligns D4-10 south exit x=18 exactly.",
+ "art": "media-generation-transform-the-first-image-into-0-433b9b55-2ea6-4d41-93ae-c130f00b0502.webp",
+ "art_flags": [
+  "concept art only: rebuild from LOP tiles, do not ship as walkable background",
+  "art matches grid closely: ruined mill+bone wheel NW, blood millpond+bone bridge, dead wheat NE eye-scarecrow+chest in hay/bone ring, cracked road mid with blood seep, fenced corpse garden SW, blood pond SE, eye trees",
+  "grid authoritative: road y16-17, N-S path x18-19, blood stream x13-14 bone bridge y12, garden gate east (14,26); blood seep on road in art is decoration, road stays walkable"
+ ],
+ "legend": {
+  ".": "dirt/corpse ground (no grass)",
+  "p": "cracked dirt path",
+  "=": "bone bridge (blood-stream crossing)",
+  "~": "blood millpond/stream/pond SOLID",
+  "#": "dead forest wall SOLID",
+  "F": "bone fence SOLID",
+  "G": "gate passable",
+  "H": "ruined mill wall/roof SOLID",
+  "D": "mill door trigger",
+  "w": "bone waterwheel SOLID (animated, creaks)",
+  "T": "dead tree SOLID",
+  "E": "eye tree SOLID (pupil follows player)",
+  "R": "rock SOLID",
+  "S": "stump SOLID",
+  "b": "corpse bed SOLID (interact from edge)",
+  "B": "broken beehive SOLID (interact from edge)",
+  "h": "hay/bone bale SOLID",
+  "X": "eye-tree scarecrow SOLID",
+  "C": "chest SOLID",
+  "N": "NPC shade SOLID",
+  "L": "cursed lantern SOLID",
+  "i": "signpost SOLID",
+  "g": "dead wheat/ash grass walkable, higher encounters"
+ },
+ "grid": [
+  "##################pp############################",
+  "##################pp############################",
+  "##................pp..........................##",
+  "##................pp..........................##",
+  "##HHHHHHHHww....R.pp.....gggggggggggggggggggg.##",
+  "##HHHHHHHHww......pp...E.gggggggggggggggggggg.##",
+  "##HHHHHHHHww......pp.....gggggggggggggggggggg.##",
+  "##HHHDHHHHww......pp.....ggggggggXggggggghhhg.##",
+  "##...p......~~~~~.pp..E..gggggggggggggggghChg.##",
+  "##...p......~~~~~.pp.....gggggggggggggggghphg.##",
+  "##...p......~~~~~.pp.....gggggggggggggggggggg.##",
+  "##...p......~~~~~.pp.....gggggggggggggggggggg.##",
+  "##...pppppppp==ppppp...L.gggggggggggggggggggg.##",
+  "##...........~~...pp.....gggggggggggggggggggg.##",
+  "##..E........~~.L.pp.....FFFFGFFFFFFFFFFFFFFF.##",
+  "##...........~~...pp..........................##",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "##................pp.................E........##",
+  "##..S.............pp.i........................##",
+  "##..............L.pp..........................##",
+  "##.FFFFFFFFFFFF...pp.....gggggggggggg......E..##",
+  "##.F..........F...pp.....gggggggggggg.........##",
+  "##.F.bb.bb.bb.F...pp.....gggggggggggg.........##",
+  "##.F..........F...pp.....gggggggggggg.~~~~~~~.##",
+  "##.F.bb.bb.bb.F...pp.....gggggggggggg.~~~~~~~.##",
+  "##.FB...N.....Gppppp.....gggggggggggg.~~~~~~~.##",
+  "##.F..........F...pp.....gggggggggggg.~~~~~~~.##",
+  "##.FBbb.bb.bb.F...pp.....gggggggggggg.~~~~~~~.##",
+  "##.F..........F...pp..................~~~~~~~.##",
+  "##.F.bb.bb.bb.F...pp...L......................##",
+  "##.F..........F...pp......E.........R.........##",
+  "##.FFFFFFFFFFFF...pp.............T......T.....##",
+  "##................pp.......................R..##",
+  "##################pp############################",
+  "##################pp############################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    18,
+    0
+   ],
+   "to": "D4-10 dark Bloodfall Riverbend",
+   "spawn": [
+    18,
+    33
+   ],
+   "align": "x=18-19 matches D4-10 south exit exactly"
+  },
+  "south": {
+   "at": [
+    18,
+    35
+   ],
+   "to": "D4-12 (next dark instance)",
+   "spawn": [
+    18,
+    2
+   ],
+   "align": "x=18-19; D4-12 north must use x=18"
+  },
+  "west": {
+   "at": [
+    0,
+    16
+   ],
+   "to": "D3-11",
+   "spawn": [
+    45,
+    16
+   ],
+   "align": "y=16-17"
+  },
+  "east": {
+   "at": [
+    47,
+    16
+   ],
+   "to": "D5-11",
+   "spawn": [
+    2,
+    16
+   ],
+   "align": "y=16-17"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    5,
+    7
+   ],
+   "to": "bloodmill-interior (draft, build exterior+interior+door link together; interior not yet built)",
+   "spawn_inside": [
+    5,
+    5
+   ],
+   "facing": "up",
+   "anim": "4-frame door open fwd, reverse on exit, fade; steer to center, never clip"
+  }
+ ],
+ "npc_event": {
+  "npc": "Bloodmill Miller Shade (draft name) \u2014 agent-dwellable (ALL NPCs selectable); outfit TBD, do not invent id",
+  "at": [
+   8,
+   26
+  ],
+  "wander_radius": 2,
+  "event": "Tending corpse beds + broken hives inside fenced garden via gate (14,26); first talk offers quest, repeat trades ash-loaf/blood-honey (draft, TBD JaySmokey). Shadow bees circle broken hives (4,26)/(4,28)."
+ },
+ "quest": {
+  "id": "ash-grain-for-the-shade-draft",
+  "giver": "Bloodmill Miller Shade",
+  "steps": [
+   "Talk in corpse garden (8,26) via gate (14,26)",
+   "Recover 3 ash-grain sacks scattered in dead wheat NE (25-44,4-13) and ash meadow SE (25-36,21-28); each may spawn guard",
+   "Return; shade turns bone wheel once, opens cursed mill shop + unsafe rest (draft)"
+  ],
+  "reward": "Ash Loaf x2 + Blood Honey Jar x1 (draft effects TBD JaySmokey)",
+  "seed_randomized": "sack patch choice + guard count 1-2 from seed 45013; gates/paths/bridge fixed"
+ },
+ "chest": {
+  "at": [
+   42,
+   8
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Coins x160",
+    "weight": 45
+   },
+   {
+    "item": "Grave Herb x3",
+    "weight": 30
+   },
+   {
+    "item": "Blood-Honeycomb Shield (draft, Bogey id TBD)",
+    "weight": 20
+   },
+   {
+    "item": "Seed Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save seed 45013+chest id; hay/bone ring leaves south approach, interact from (42,9)"
+ },
+ "encounters": {
+  "rate": "step-based seed 45013; path 4%, dirt/corpse ground 8%, dead wheat/ash grass 15%, blood bank 10%; none on bone bridge/gate/door front/garden/road crossing",
+  "table": [
+   {
+    "mon": "Shadow Meadery Bee (Bogey mon-b062-01 corrupted)",
+    "weight": 28,
+    "lvl": "7-9"
+   },
+   {
+    "mon": "Grave Weaver Moth (Bogey mon-b064-02 Weaver Moth, dark variant draft)",
+    "weight": 24,
+    "lvl": "7-9"
+   },
+   {
+    "mon": "Corpse Lamb (Bogey mon-b064-04 Thistlemoor Lamb, dark variant draft)",
+    "weight": 20,
+    "lvl": "7-8"
+   },
+   {
+    "mon": "Blood Slime",
+    "weight": 16,
+    "lvl": "7-9"
+   },
+   {
+    "mon": "Eye-Tree Wraith (rare near eye trees/scarecrow)",
+    "weight": 12,
+    "lvl": "10-12"
+   }
+  ],
+  "battle_bg": "this instance: ruined bloodmill + dead wheat + cursed lanterns"
+ },
+ "animated_tiles": [
+  "bone waterwheel creaks 8-frame loop, blood foam where paddles meet blood millpond",
+  "blood millpond/stream/pond ripples wind-synced, eye-lily pads bob",
+  "eye trees + scarecrow: pupils follow player position, blink occasionally; dead canopies sway as one layer on global windflow",
+  "every dead wheat stalk + ash-grass blade bends with per-blade phase, grey wave; dust/bone chimes drift",
+  "mill door 4 frames, cursed lanterns swing+flicker wind-synced glow, chimney ash drifts with wind",
+  "garden + wheat gates creak 4 frames",
+  "shadow bees orbit broken hives, scarecrow cloth flaps",
+  "chest lid sparkle pulse"
+ ],
+ "scale_qa": {
+  "hero": "32px = 2 subtiles tall, mill door 2 subtiles, mill 8x4 subtiles footprint (roof/wheel overhead Y-sort), bone bridge 2 wide, road 2 wide",
+  "camera": "12-16 subtiles wide mobile follow, never full-map tiny",
+  "y_sort": "feet y; dead canopy/roof/wheel top/scarecrow overhead"
+ },
+ "collision_prompt_for_buffy": "COLLISION (no noclip): blood millpond/stream/pond, bone fences, dead/eye trees, ruined mill walls/roof, bone waterwheel, rocks, stump, corpse beds, broken beehives, hay/bone bales, eye-scarecrow, lanterns, signpost, chest and NPC SOLID. Only bone bridge (13-14,12) crosses blood stream; only gates (14,26) garden and (29,14) dead wheat pass fences; only mill door (5,7) passes mill. Feet-only box smaller than sprite, slide along collision axis-separated, tap-to-move A* around solids, Y-sort by feet. Eye-tree/scarecrow pupils follow player. Test left/right/diagonal at bridge ends, gates, door, blood banks, wheel: never clip into blood/fence/wall/wheel.",
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "mill_door_front": true,
+  "garden_gate": true,
+  "bone_bridge_mid": true,
+  "bloodpond_bank": true,
+  "blood_pond_bank": true,
+  "garden_inside": true,
+  "dead_wheat": true,
+  "ash_meadow": true,
+  "broken_hive_front": true,
+  "scarecrow_front": true
+ },
+ "bridge_cells": [
+  [
+   13,
+   12
+  ],
+  [
+   14,
+   12
+  ]
+ ],
+ "qa_notes": [
+  "BFS from north exit reaches all 4 exits, chest approach, NPC front, mill door front, both gates, bone bridge, blood banks, garden, dead wheat, ash meadow, broken hive front",
+  "blood solid everywhere except bone bridge (13-14,12); fences solid except gates (14,26) and (29,14)"
+ ]
+}

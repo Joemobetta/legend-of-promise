@@ -14,6 +14,7 @@ dist-ssr/
 # Logs and local tooling
 *.log
 .navi-monitor/
+.wrangler/
 npm-debug.log*
 .DS_Store
 Thumbs.db

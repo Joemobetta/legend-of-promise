@@ -18,6 +18,7 @@ import { GameUI } from './ui.js';
 import { WorldScene } from './scenes/world.js';
 import { BattleScene } from './scenes/battle.js';
 import { AdminSystem } from './admin.js';
+import { RoomClient } from './room.js';
 
 export class LegendOfPromiseGame {
   constructor(root) {
@@ -103,10 +104,12 @@ export class LegendOfPromiseGame {
     this.mode = 'title';
     this.ui.showTitle(hasSavedGame());
     this.admin = new AdminSystem(this);
+    this.room = new RoomClient(this);
 
     this.debug = {
       game: this,
       admin: this.admin,
+      room: this.room,
       music: () => getMusicDebug(),
       state: () => this.state,
       warp: (map, x, y, facing = 'down') => {
@@ -168,6 +171,7 @@ export class LegendOfPromiseGame {
     if (this.canvas) this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     if (this.battle) this.battle.stop();
     this.battle = null;
+    if (this.room) this.room.destroy();
     if (this.admin) this.admin.destroy();
     if (this.input) this.input.dispose?.();
     if (this.ui) this.ui.destroy();
@@ -451,6 +455,7 @@ export class LegendOfPromiseGame {
     this.last = now;
     if (this.mode === 'field') {
       this.world.update(dt);
+      this.room?.syncLocal();
       if (this.mode === 'field') {
         this.updateCamera(dt);
         this.renderField();

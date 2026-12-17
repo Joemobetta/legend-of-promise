@@ -6,13 +6,13 @@ export const images = {};
 export const npcs = {};
 const npcImages = {};
 
-// Approved chibi redo sheets. Wren and Maud use 6x4 walk sheets (rows =
-// down/up/left/right, columns = walk frames; frame 0 is idle). The rest use
-// 4-cell row sheets in down/up/left/right order. Sella uses the fixed sheet.
+// Approved chibi redo sheets. Wren, Maud, Elder, Cook, Hunter, Stablehand and
+// Guest2 use 6x4 walk sheets (rows = down/up/left/right, columns = walk frames;
+// frame 0 is idle). The rest use 4-cell row sheets in down/up/left/right order.
 const NPC_SHEETS = {
   elder: { src: '/assets/play/npcs/enc-elder-walk.png', walk: true },
   cook: { src: '/assets/play/npcs/enc-cook-walk.png', walk: true },
-  hunter: { src: '/assets/play/npcs/enc-hunter.png' },
+  hunter: { src: '/assets/play/npcs/enc-hunter-walk.png', walk: true },
   herbalist: { src: '/assets/play/npcs/enc-herbalist.png' },
   scout: { src: '/assets/play/npcs/enc-scout.png' },
   tatl: { src: '/assets/play/npcs/tatl.png' },

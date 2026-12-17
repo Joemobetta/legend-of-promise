@@ -126,6 +126,162 @@
    "npc_event": "Cursed Sorrelwood Herbalist (Bogey outfit-b063-03 shadow)",
    "quest": "grave-sorrel-for-the-dead-draft",
    "chest": "seed-roll loot table"
+  },
+  {
+   "id": "L4-10",
+   "world": "light",
+   "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-73035582-6991-43eb-839f-6c493296ddde.webp",
+   "data": "L4-10-light-riverbend-instance.json",
+   "size_subtiles": [
+    48,
+    36
+   ],
+   "exits": {
+    "north": "L4-9",
+    "south": "L4-11",
+    "west": "L3-10",
+    "east": "L5-10"
+   },
+   "encounters": [
+    "Teapot Mouse (Bogey mon-b063-01)",
+    "Porcelain Frog (Bogey mon-b063-06)",
+    "Dew Slime",
+    "Moss Fox (Bogey mon-b063-08)",
+    "Porcelain Kirin (Bogey mon-b063-11, rare near falls)"
+   ],
+   "npc_event": "Cobblebrook Teahouse Keeper's Apprentice (Bogey outfit-b063-01, verify)",
+   "quest": "teacup-for-the-riverbend-draft",
+   "chest": "seed-roll loot table"
+  },
+  {
+   "id": "D4-10",
+   "world": "dark",
+   "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-17499228-0818-4775-93d1-2e35491964f7.webp",
+   "data": "D4-10-dark-riverbend-instance.json",
+   "size_subtiles": [
+    48,
+    36
+   ],
+   "exits": {
+    "north": "D4-9",
+    "south": "D4-11",
+    "west": "D3-10",
+    "east": "D5-10"
+   },
+   "encounters": [
+    "Shadow Teapot Mouse (dark variant draft)",
+    "Blood Porcelain Frog (dark variant draft)",
+    "Blood Slime",
+    "Corpse Fox (dark variant draft)",
+    "Eye-Tree Wraith (rare near eye trees/falls)"
+   ],
+   "npc_event": "Teahouse Apprentice Shade (draft)",
+   "quest": "broken-cups-for-the-shade-draft",
+   "chest": "seed-roll loot table"
+  },
+  {
+   "id": "L4-11",
+   "world": "light",
+   "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-c87821aa-6b97-4ae2-b9e2-0d332f8020cc.webp",
+   "data": "L4-11-light-sunmill-instance.json",
+   "size_subtiles": [
+    48,
+    36
+   ],
+   "exits": {
+    "north": "L4-10",
+    "south": "L4-12",
+    "west": "L3-11",
+    "east": "L5-11"
+   },
+   "encounters": [
+    "Meadery Bee (Bogey mon-b062-01)",
+    "Herb Hedgehog (Bogey mon-b063-03)",
+    "Dew Slime",
+    "Moss Fox (Bogey mon-b063-08)",
+    "Elder Treant (Bogey mon-b063-13, rare near apple trees)"
+   ],
+   "npc_event": "Sunmill Miller (draft)",
+   "quest": "grain-for-the-sunmill-draft",
+   "chest": "seed-roll loot table"
+  },
+  {
+   "id": "D4-11",
+   "world": "dark",
+   "art": "media-generation-transform-the-first-image-into-0-433b9b55-2ea6-4d41-93ae-c130f00b0502.webp",
+   "data": "D4-11-dark-bloodmill-instance.json",
+   "size_subtiles": [
+    48,
+    36
+   ],
+   "exits": {
+    "north": "D4-10",
+    "south": "D4-12",
+    "west": "D3-11",
+    "east": "D5-11"
+   },
+   "encounters": [
+    "Shadow Meadery Bee (Bogey mon-b062-01 corrupted)",
+    "Grave Weaver Moth (Bogey mon-b064-02 Weaver Moth, dark variant draft)",
+    "Corpse Lamb (Bogey mon-b064-04 Thistlemoor Lamb, dark variant draft)",
+    "Blood Slime",
+    "Eye-Tree Wraith (rare near eye trees/scarecrow)"
+   ],
+   "npc_event": "Bloodmill Miller Shade (draft)",
+   "quest": "ash-grain-for-the-shade-draft",
+   "chest": "seed-roll loot table"
+  },
+  {
+   "id": "L4-12",
+   "world": "light",
+   "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-b366dea0-2850-491b-b4af-874df569de17.webp",
+   "data": "L4-12-light-thistlemoor-instance.json",
+   "size_subtiles": [
+    48,
+    36
+   ],
+   "exits": {
+    "north": "L4-11",
+    "south": "L4-13",
+    "west": "L3-12",
+    "east": "L5-12"
+   },
+   "encounters": [
+    "Thistlemoor Lamb (Bogey mon-b064-04)",
+    "Saffronthread Weaver Moth (Bogey mon-b064-02)",
+    "Moor Sheepdog (Bogey mon-b064-09, wild pack variant)",
+    "Moss Fox (Bogey mon-b063-08)",
+    "Woolly Ram Titan (Bogey mon-b064-14, rare near chest rocks/moor)"
+   ],
+   "npc_event": "Thistlemoor Shepherd Guide (Bogey outfit-b064-04, verify)",
+   "quest": "lost-lambs-of-thistlemoor-draft",
+   "chest": "seed-roll loot table"
+  },
+  {
+   "id": "D4-12",
+   "world": "dark",
+   "art": "media-generation-transform-the-first-image-into-0-f4ba4c39-182d-4a41-8ed5-9d8dff6beada.webp",
+   "data": "D4-12-dark-thistlemoor-instance.json",
+   "size_subtiles": [
+    48,
+    36
+   ],
+   "exits": {
+    "north": "D4-11",
+    "south": "D4-13",
+    "west": "D3-12",
+    "east": "D5-12"
+   },
+   "encounters": [
+    "Corpse Lamb (Bogey mon-b064-04 Thistlemoor Lamb, dark variant draft)",
+    "Grave Weaver Moth (Bogey mon-b064-02, dark variant draft)",
+    "Ghost Sheepdog Pack (Bogey mon-b064-09, dark variant draft)",
+    "Moss Fox Wraith (Bogey mon-b063-08, dark variant draft)",
+    "Skeletal Ram Titan (Bogey mon-b064-14, rare near chest rocks/moor)"
+   ],
+   "npc_event": "Gravewool Shepherd Shade (draft)",
+   "quest": "lost-skeleton-lambs-draft",
+   "chest": "seed-roll loot table"
   }
  ]
 }

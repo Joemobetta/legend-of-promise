@@ -1,0 +1,284 @@
+{
+ "id": "D4-12",
+ "name_draft": "Gravewool Commons \u2014 Ruined Hut, Corpse Pasture, Shearing Barn & Dead Thistle Moor (draft name, placeholder)",
+ "draft": true,
+ "world": "dark",
+ "mirror_of": "L4-12 Thistlemoor Shepherd Commons (skewed curse mirror: path x20->x18, hut/barn doors shifted west, pasture gate x35->x33, yard gate y26->y25, blood replaces water, dirt+corpses replace grass, dead/eye trees)",
+ "size_subtiles": [
+  48,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 45015,
+ "size_note": "48x36 Buffy deployed engine size. North exit x=18-19 aligns D4-11 Bloodmill south exit x=18 exactly.",
+ "art": "media-generation-transform-the-first-image-into-0-f4ba4c39-182d-4a41-8ed5-9d8dff6beada.webp",
+ "art_flags": [
+  "concept art only (isometric-leaning): rebuild from LOP tiles, do not ship as walkable background",
+  "art matches grid closely: ruined hut NW, bone-fenced corpse pasture NE with skeletal sheep + shepherd shade + ghost dog, cracked road mid, ruined shearing barn SW in bone yard, dead thistle moor SE with blood pond/stream, bone bridge, chest among rocks, eye trees",
+  "grid authoritative: road y16-17, N-S path x18-19, pasture gate (33,13), yard gate (14,25), bone bridge (37-38,22)"
+ ],
+ "legend": {
+  ".": "dirt/corpse ground (no grass)",
+  "p": "cracked dirt/cobble path",
+  "=": "bone bridge (blood-stream crossing)",
+  "~": "blood pond/stream SOLID",
+  "#": "dead forest wall SOLID",
+  "F": "bone fence SOLID",
+  "G": "gate passable",
+  "H": "ruined hut/barn wall/roof SOLID",
+  "D": "door trigger",
+  "T": "dead tree SOLID",
+  "E": "eye tree SOLID (pupil follows player)",
+  "R": "rock SOLID",
+  "b": "blood trough/corpse bed SOLID (interact from edge)",
+  "h": "ash hay bale SOLID",
+  "a": "skeletal sheep SOLID (wanders inside pasture)",
+  "d": "ghost sheepdog SOLID",
+  "o": "ash wool sack SOLID",
+  "C": "chest SOLID",
+  "N": "NPC shade SOLID",
+  "L": "cursed lantern SOLID",
+  "i": "signpost SOLID",
+  "g": "dead thistle/corpse pasture walkable, higher encounters"
+ },
+ "grid": [
+  "##################pp############################",
+  "##################pp############################",
+  "##................pp..........................##",
+  "##................pp..........................##",
+  "##.HHHHHHH........pp....FFFFFFFFFFFFFFFFFFFFF.##",
+  "##.HHHHHHH.....L..pp..E.FgggggggggggggggggggF.##",
+  "##.HHHHHHH.T......pp....FgggbbbgggggggggggggF.##",
+  "##.HHHDHHH........pp....FgggggggggggggggagggF.##",
+  "##....p...........pp....FggagggggggggghgggggF.##",
+  "##....p...........pp....FggghggggNgdggggggggF.##",
+  "##....p....bb.....pp....FgggggggggggggggggagF.##",
+  "##....p....bb.....pp....FgggggagggggagggggggF.##",
+  "##..E.p...........pp....FgggggggggggggggggggF.##",
+  "##....p.......L...pp....FFFFFFFFFGFFFFFFFFFFF.##",
+  "##....p...........pp...L.........p............##",
+  "##....p...........pp.............p............##",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "##................pp..........................##",
+  "##................pp.i........................##",
+  "##FFFFFFFFFFFFF.L.pp...gggggggggggEgg~~gggggg.##",
+  "##F...........F...pp...gggggggggggggg~~gggRRR.##",
+  "##F...........F...pp...gggggggggggggg==gggRCR.##",
+  "##FHHHHHHHH...F...pp...gggggggggggggg~~gggRpR.##",
+  "##FHHHHHHHHh..F...pp..Lgggggggggggggg~~gggggg.##",
+  "##FHHHHHHHH...Gppppp...gggggggggggggg~~gggggg.##",
+  "##FHHHHHHHH...F...pp...gggg~~~~~~~ggg~~gggggg.##",
+  "##FHHHDHHHH...F...pp...gggg~~~~~~~ggg~~gggggg.##",
+  "##F...........F...pp...gggg~~~~~~~ggg~~gggggg.##",
+  "##F.oo..o.....F...pp...gggg~~~~~~~ggg~~gggggg.##",
+  "##F.........b.F...pp...gggg~~~~~~~ggg~~gggggg.##",
+  "##F...........F.R.pp...gggggggggggggg~~gggggg.##",
+  "##FFFFFFFFFFFFF...pp...ggEggggggggggg~~gTgggg.##",
+  "##................pp...gggggggggggggg~~ggggRg.##",
+  "##################pp############################",
+  "##################pp############################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    18,
+    0
+   ],
+   "to": "D4-11 dark Bloodmill Landing",
+   "spawn": [
+    18,
+    33
+   ],
+   "align": "x=18-19 matches D4-11 south exit exactly"
+  },
+  "south": {
+   "at": [
+    18,
+    35
+   ],
+   "to": "D4-13 (next dark instance)",
+   "spawn": [
+    18,
+    2
+   ],
+   "align": "x=18-19; D4-13 north must use x=18"
+  },
+  "west": {
+   "at": [
+    0,
+    16
+   ],
+   "to": "D3-12",
+   "spawn": [
+    45,
+    16
+   ],
+   "align": "y=16-17"
+  },
+  "east": {
+   "at": [
+    47,
+    16
+   ],
+   "to": "D5-12",
+   "spawn": [
+    2,
+    16
+   ],
+   "align": "y=16-17"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    6,
+    7
+   ],
+   "to": "ruined-shepherd-hut-interior (draft, exterior+interior+door link together; interior not yet built)",
+   "spawn_inside": [
+    6,
+    5
+   ],
+   "facing": "up",
+   "anim": "4-frame door open fwd, reverse on exit, fade; steer to center, never clip"
+  },
+  {
+   "at": [
+    6,
+    27
+   ],
+   "to": "ruined-shearing-barn-interior (draft, interior not yet built)",
+   "spawn_inside": [
+    6,
+    5
+   ],
+   "facing": "up",
+   "anim": "4-frame barn door, reverse on exit, fade; steer to center, never clip"
+  }
+ ],
+ "npc_event": {
+  "npc": "Gravewool Shepherd Shade (draft name; Bogey outfit-b064-04 shepherd guide corrupted variant, verify id) \u2014 agent-dwellable (ALL NPCs selectable)",
+  "at": [
+   33,
+   9
+  ],
+  "wander_radius": 3,
+  "event": "In corpse pasture via bone gate (33,13) with ghost sheepdog (35,9) herding skeletal sheep in a slow loop; first talk offers quest, repeat trades gravewool/ash cheese (draft, TBD JaySmokey). Skeletal sheep wander inside fence only, never through gate/road."
+ },
+ "quest": {
+  "id": "lost-skeleton-lambs-draft",
+  "giver": "Gravewool Shepherd Shade",
+  "steps": [
+   "Talk in corpse pasture (33,9) via gate (33,13)",
+   "Find 3 lost skeleton lambs seed-scattered in SE dead thistle moor (23-44,20-33) and SW yard edge; each follows hero at 1-tile lag, ghost dog helps herd on return",
+   "Return lambs through pasture gate; shade opens barn gravewool trade + unsafe rest (draft)"
+  ],
+  "reward": "Gravewool Cloak x1 or Bone Crook Staff (draft effects TBD JaySmokey)",
+  "seed_randomized": "lamb patch choice + fox-wraith guard count 0-2 from seed 45015; gates/paths/bridge fixed"
+ },
+ "chest": {
+  "at": [
+   43,
+   22
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Coins x160",
+    "weight": 45
+   },
+   {
+    "item": "Grave Herb x3",
+    "weight": 30
+   },
+   {
+    "item": "Moorwalker Boots, cursed variant (Bogey item-b064-09, verify)",
+    "weight": 20
+   },
+   {
+    "item": "Seed Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save seed 45015+chest id; rock ring leaves south approach, interact from (43,23); reachable only via bone bridge (37-38,22)"
+ },
+ "encounters": {
+  "rate": "step-based seed 45015; path 4%, dirt/corpse ground 8%, corpse pasture/dead thistle 15%, blood bank 10%; none on bone bridge/gate/door front/road crossing/yard",
+  "table": [
+   {
+    "mon": "Corpse Lamb (Bogey mon-b064-04 Thistlemoor Lamb, dark variant draft)",
+    "weight": 30,
+    "lvl": "8-10"
+   },
+   {
+    "mon": "Grave Weaver Moth (Bogey mon-b064-02, dark variant draft)",
+    "weight": 25,
+    "lvl": "8-10"
+   },
+   {
+    "mon": "Ghost Sheepdog Pack (Bogey mon-b064-09, dark variant draft)",
+    "weight": 20,
+    "lvl": "9-11"
+   },
+   {
+    "mon": "Moss Fox Wraith (Bogey mon-b063-08, dark variant draft)",
+    "weight": 15,
+    "lvl": "9-11"
+   },
+   {
+    "mon": "Skeletal Ram Titan (Bogey mon-b064-14, rare near chest rocks/moor)",
+    "weight": 10,
+    "lvl": "12-14"
+   }
+  ],
+  "battle_bg": "this instance: corpse pasture + dead thistle moor + cursed lanterns"
+ },
+ "animated_tiles": [
+  "blood pond/stream ripples wind-synced, bone bridge creaks underfoot",
+  "eye trees: pupils follow player position, blink occasionally; dead canopies sway as one layer on global windflow",
+  "every dead thistle stalk + corpse-pasture blade bends with per-blade phase, grey wave; ash motes drift",
+  "hut/barn doors 4 frames, cursed lanterns swing+flicker wind-synced glow, hut chimney ash drifts",
+  "pasture + yard bone gates creak 4 frames",
+  "skeletal sheep graze/wander, ghost dog herds, shade cloak ripples upper body only",
+  "chest lid sparkle pulse"
+ ],
+ "scale_qa": {
+  "hero": "32px = 2 subtiles tall, hut/barn doors 2 subtiles, hut 7x4 / barn 8x5 subtiles footprint (roof overhead Y-sort), bone bridge 2 wide, road 2 wide",
+  "camera": "12-16 subtiles wide mobile follow, never full-map tiny",
+  "y_sort": "feet y; dead canopy/roof overhead"
+ },
+ "collision_prompt_for_buffy": "COLLISION (no noclip): blood pond/stream, bone fences, dead/eye trees, ruined hut/barn walls/roof, rocks, blood troughs/corpse beds, ash hay bales, skeletal sheep, ghost sheepdog, ash wool sacks, cursed lanterns, signpost, chest and NPC shade SOLID. Only bone bridge (37-38,22) crosses blood stream; only gates (33,13) pasture and (14,25) yard pass fences; only doors (6,7) hut and (6,27) barn pass buildings. Feet-only box smaller than sprite, slide along collision axis-separated, tap-to-move A* around solids, Y-sort by feet. Eye-tree pupils follow player. Test left/right/diagonal at bridge ends, gates, doors, blood banks: never clip into blood/fence/wall.",
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "hut_door_front": true,
+  "barn_door_front": true,
+  "pasture_gate": true,
+  "yard_gate": true,
+  "bone_bridge_mid": true,
+  "blood_pond_bank": true,
+  "blood_stream_bank": true,
+  "pasture_inside": true,
+  "yard_inside": true,
+  "moor": true,
+  "trough_front": true
+ },
+ "bridge_cells": [
+  [
+   37,
+   22
+  ],
+  [
+   38,
+   22
+  ]
+ ],
+ "qa_notes": [
+  "BFS from north exit reaches all 4 exits, chest approach, NPC front, both door fronts, both gates, bone bridge, blood banks, pasture, yard, moor, trough front",
+  "blood solid everywhere except bone bridge (37-38,22); fences solid except gates (33,13) and (14,25)"
+ ]
+}

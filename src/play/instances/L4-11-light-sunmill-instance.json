@@ -1,0 +1,271 @@
+{
+ "id": "L4-11",
+ "name_draft": "Sunmill Landing \u2014 Watermill, Wheat Fields & Bee Garden (draft name, placeholder)",
+ "draft": true,
+ "world": "light",
+ "mirror_of": "D4-11 (future dark mirror, skewed: blood millpond, dead wheat, eye-tree scarecrow, corpse garden)",
+ "size_subtiles": [
+  48,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 45012,
+ "size_note": "48x36 Buffy deployed engine size. North exit x=20-21 aligns L4-10 south exit x=20 exactly.",
+ "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-c87821aa-6b97-4ae2-b9e2-0d332f8020cc.webp",
+ "art_flags": [
+  "concept art only: rebuild from LOP tiles, do not ship as walkable background",
+  "art matches grid closely: mill+wheel NW, millpond+bridge, wheat NE with scarecrow+chest in hay ring, cobble road mid, fenced bee/veg garden SW, meadow+pond+apple trees SE",
+  "grid authoritative: road straightened to y16-17, stream x14-15 with bridge y12, garden gate east (15,26)"
+ ],
+ "legend": {
+  ".": "grass",
+  "p": "dirt/cobble path",
+  "=": "wooden bridge (stream crossing)",
+  "~": "millpond/stream/pond SOLID",
+  "#": "forest wall SOLID",
+  "F": "fence SOLID",
+  "G": "gate passable",
+  "H": "mill wall/roof SOLID",
+  "D": "mill door trigger",
+  "w": "waterwheel SOLID (animated)",
+  "T": "tree SOLID",
+  "R": "rock SOLID",
+  "S": "stump SOLID",
+  "b": "veg bed SOLID (interact from edge)",
+  "B": "beehive SOLID (interact from edge)",
+  "h": "hay bale SOLID",
+  "X": "scarecrow SOLID",
+  "C": "chest SOLID",
+  "N": "NPC SOLID",
+  "L": "lantern SOLID",
+  "i": "signpost SOLID",
+  "g": "wheat/tall grass walkable, higher encounters"
+ },
+ "grid": [
+  "####################pp##########################",
+  "####################pp##########################",
+  "##..................pp........................##",
+  "##..................pp........................##",
+  "##.HHHHHHHHww.....R.pp....ggggggggggggggggggg.##",
+  "##.HHHHHHHHww.......pp..T.ggggggggggggggggggg.##",
+  "##.HHHHHHHHww.......pp....ggggggggggggggggggg.##",
+  "##.HHHDHHHHww.......pp....ggggggXggggggghhhgg.##",
+  "##....p......~~~~~..pp....gggggggggggggghChgg.##",
+  "##....p......~~~~~..pp....gggggggggggggghphgg.##",
+  "##....p......~~~~~..pp....ggggggggggggggggggg.##",
+  "##....p......~~~~~..pp....ggggggggggggggggggg.##",
+  "##....pppppppp==pppppp..L.ggggggggggggggggggg.##",
+  "##............~~....pp....ggggggggggggggggggg.##",
+  "##...T........~~..L.pp....FFFFGFFFFFFFFFFFFFF.##",
+  "##............~~....pp........................##",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "##..................pp........................##",
+  "##...S..............pp.i......................##",
+  "##................L.pp........................##",
+  "##.FFFFFFFFFFFFF....pp....ggggggggggg......T..##",
+  "##.F...........F....pp....ggggggggggg.........##",
+  "##.F.bb.bb.bb..F....pp....ggggggggggg.........##",
+  "##.F...........F....pp....ggggggggggg.~~~~~~~.##",
+  "##.F.bb.bb.bb..F....pp....ggggggggggg.~~~~~~~.##",
+  "##.FB....N.....G..pppp....ggggggggggg.~~~~~~~.##",
+  "##.F...........F....pp....ggggggggggg.~~~~~~~.##",
+  "##.FBbb.bb.bb..F....pp....ggggggggggg.~~~~~~~.##",
+  "##.F...........F....pp................~~~~~~~.##",
+  "##.F.bb.bb.bb..F....pp..L.....................##",
+  "##.F...........F....pp.....T........R.........##",
+  "##.FFFFFFFFFFFFF....pp...........T......T.....##",
+  "##..................pp.....................R..##",
+  "####################pp##########################",
+  "####################pp##########################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    20,
+    0
+   ],
+   "to": "L4-10 light Cobblebrook Riverbend",
+   "spawn": [
+    20,
+    33
+   ],
+   "align": "x=20-21 matches L4-10 south exit exactly"
+  },
+  "south": {
+   "at": [
+    20,
+    35
+   ],
+   "to": "L4-12 (next light instance)",
+   "spawn": [
+    20,
+    2
+   ],
+   "align": "x=20-21; L4-12 north must use x=20"
+  },
+  "west": {
+   "at": [
+    0,
+    16
+   ],
+   "to": "L3-11",
+   "spawn": [
+    45,
+    16
+   ],
+   "align": "y=16-17"
+  },
+  "east": {
+   "at": [
+    47,
+    16
+   ],
+   "to": "L5-11",
+   "spawn": [
+    2,
+    16
+   ],
+   "align": "y=16-17"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    6,
+    7
+   ],
+   "to": "sunmill-interior (draft, build exterior+interior+door link together; interior not yet built)",
+   "spawn_inside": [
+    6,
+    5
+   ],
+   "facing": "up",
+   "anim": "4-frame door open fwd, reverse on exit, fade; steer to center, never clip"
+  }
+ ],
+ "npc_event": {
+  "npc": "Sunmill Miller (draft name) \u2014 agent-dwellable (ALL NPCs selectable); outfit TBD from Bogey batches, do not invent id",
+  "at": [
+   9,
+   26
+  ],
+  "wander_radius": 2,
+  "event": "Tending veg beds + beehives inside fenced garden via gate (15,26); first talk offers quest, repeat sells flour/honey/bread (draft prices TBD JaySmokey). Bees circle hives (4,26)/(4,28)."
+ },
+ "quest": {
+  "id": "grain-for-the-sunmill-draft",
+  "giver": "Sunmill Miller",
+  "steps": [
+   "Talk in bee garden (9,26) via gate (15,26)",
+   "Wheat sprites scattered 3 grain sacks in NE wheat (26-44,4-13) and SE meadow (26-36,21-28); each may spawn guard",
+   "Return; miller restarts waterwheel grind, opens mill shop + bread rest"
+  ],
+  "reward": "Sunmill Loaf x2 + Honey Jar x1 (draft effects TBD JaySmokey)",
+  "seed_randomized": "sack patch choice + guard count 1-2 from seed 45012; gate/paths/bridge fixed"
+ },
+ "chest": {
+  "at": [
+   41,
+   8
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Coins x140",
+    "weight": 45
+   },
+   {
+    "item": "Herb x3",
+    "weight": 30
+   },
+   {
+    "item": "Honeycomb Shield (draft, Bogey id TBD)",
+    "weight": 20
+   },
+   {
+    "item": "Seed Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save seed 45012+chest id; hay ring leaves south approach, interact from (41,9)"
+ },
+ "encounters": {
+  "rate": "step-based seed 45012; path 3%, grass 7%, wheat/tall grass 14%, pond/millpond bank 9%; none on bridge/gate/door front/garden/road crossing",
+  "table": [
+   {
+    "mon": "Meadery Bee (Bogey mon-b062-01)",
+    "weight": 30,
+    "lvl": "6-8"
+   },
+   {
+    "mon": "Herb Hedgehog (Bogey mon-b063-03)",
+    "weight": 25,
+    "lvl": "6-8"
+   },
+   {
+    "mon": "Dew Slime",
+    "weight": 20,
+    "lvl": "6-7"
+   },
+   {
+    "mon": "Moss Fox (Bogey mon-b063-08)",
+    "weight": 15,
+    "lvl": "7-9"
+   },
+   {
+    "mon": "Elder Treant (Bogey mon-b063-13, rare near apple trees)",
+    "weight": 10,
+    "lvl": "10-12"
+   }
+  ],
+  "battle_bg": "this instance: watermill + wheat field + lanterns"
+ },
+ "animated_tiles": [
+  "waterwheel turns 8-frame loop, splash foam where paddles meet millpond, speed follows stream flow",
+  "millpond/stream/pond ripples wind-synced, lily pads bob, dragonflies",
+  "whole tree canopies sway as one layer on global windflow, gust wave travels map",
+  "every wheat stalk + tall-grass blade bends with per-blade phase, golden wave",
+  "mill door 4 frames, chimney smoke drifts with wind, lanterns swing+flicker wind-synced glow",
+  "garden + wheat gates creak 4 frames",
+  "bees orbit hives, scarecrow cloth flaps in wind",
+  "chest lid sparkle pulse"
+ ],
+ "scale_qa": {
+  "hero": "32px = 2 subtiles tall, mill door 2 subtiles, mill 8x4 subtiles footprint (roof/wheel overhead Y-sort), bridge 2 wide, road 2 wide",
+  "camera": "12-16 subtiles wide mobile follow, never full-map tiny",
+  "y_sort": "feet y; canopy/roof/waterwheel top/scarecrow overhead"
+ },
+ "collision_prompt_for_buffy": "COLLISION (no noclip): millpond/stream/pond water, fences, trees, mill walls/roof, waterwheel, rocks, stump, veg beds, beehives, hay bales, scarecrow, lanterns, signpost, chest and NPC SOLID. Only wooden bridge (14-15,12) crosses stream; only gates (15,26) garden and (30,14) wheat pass fences; only mill door (6,7) passes mill. Feet-only box smaller than sprite, slide along collision axis-separated, tap-to-move A* around solids, Y-sort by feet. Test left/right/diagonal at bridge ends, gate, door, pond banks, waterwheel: never clip into water/fence/wall/wheel.",
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "mill_door_front": true,
+  "garden_gate": true,
+  "bridge_mid": true,
+  "millpond_bank": true,
+  "pond_bank": true,
+  "garden_inside": true,
+  "wheat_field": true,
+  "meadow": true,
+  "beehive_front": true,
+  "scarecrow_front": true
+ },
+ "bridge_cells": [
+  [
+   14,
+   12
+  ],
+  [
+   15,
+   12
+  ]
+ ],
+ "qa_notes": [
+  "BFS from north exit reaches all 4 exits, chest approach, NPC front, mill door front, both gates, bridge, millpond/pond banks, garden, wheat, meadow, beehive front",
+  "water solid everywhere except bridge (14-15,12); fences solid except gates (15,26) and (30,14)"
+ ]
+}

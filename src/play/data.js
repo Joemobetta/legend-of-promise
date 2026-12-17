@@ -5,8 +5,9 @@
 import { WORLD100 } from './world100.js';
 import { INSTANCE_V2 } from './instances-v2.js';
 import { INSTANCE_V2_EXTRA } from './instances-v2-extra.js';
+import { INSTANCE_V2_MORE } from './instances-v2-more.js';
 
-const ALL_INSTANCES = { ...INSTANCE_V2.instances, ...INSTANCE_V2_EXTRA.instances };
+const ALL_INSTANCES = { ...INSTANCE_V2.instances, ...INSTANCE_V2_EXTRA.instances, ...INSTANCE_V2_MORE.instances };
 
 export const TITLE_ID = 'legend-of-promise';
 export const WORLD_W = 1920;
@@ -671,7 +672,7 @@ function makeTileMap(tile, region) {
   } else if (tile.id === 'D4-5') {
     map.portal = { x: 650, y: 520, dark: true };
   }
-  // Navi built giant instances (v2 zip + L4-10/D4-10): wire name, grid collision,
+  // Navi built giant instances (v2 zip + later JSONs): wire name, grid collision,
   // grid exits, NPC event, quest, chest and encounter tables onto the 48x36 engine tile.
   const inst = ALL_INSTANCES[tile.id];
   if (inst) {
@@ -734,6 +735,11 @@ function makeTileMap(tile, region) {
       'D4-9': { id: 'cursed-herbalist', name: 'Cursed Sorrelwood Herbalist', facing: 'down', sprite: 'herbalist' },
       'D4-8': { id: 'cursed-brewer', name: 'Cursed Honeywharf Brewer', facing: 'down', sprite: 'cook' },
       'L4-10': { id: 'teahouse-apprentice', name: "Cobblebrook Teahouse Keeper's Apprentice", facing: 'down', sprite: 'wren' },
+      'D4-10': { id: 'teahouse-shade', name: 'Teahouse Apprentice Shade', facing: 'down', sprite: 'wren' },
+      'L4-11': { id: 'sunmill-miller', name: 'Sunmill Miller', facing: 'down', sprite: 'cook' },
+      'D4-11': { id: 'bloodmill-miller-shade', name: 'Bloodmill Miller Shade', facing: 'down', sprite: 'cook' },
+      'L4-12': { id: 'thistlemoor-shepherd-guide', name: 'Thistlemoor Shepherd Guide', facing: 'down', sprite: 'stablehand' },
+      'D4-12': { id: 'gravewool-shepherd-shade', name: 'Gravewool Shepherd Shade', facing: 'down', sprite: 'stablehand' },
     };
     if (instNpcs[tile.id]) {
       const npc = { ...instNpcs[tile.id] };
@@ -757,16 +763,32 @@ function makeTileMap(tile, region) {
   return map;
 }
 
-// Add the L4-10 / D4-10 row-10 tiles and wire the L4-9 / D4-9 south links.
-if (!WORLD100.light_tiles.some((t) => t.id === 'L4-10')) {
-  const l9 = WORLD100.light_tiles.find((t) => t.id === 'L4-9');
-  if (l9 && !l9.connections?.some((c) => c.dir === 'south')) l9.connections.push({ dir: 'south', to: 'L4-10' });
-  WORLD100.light_tiles.push({ id: 'L4-10', x: 4, y: 10, biome: 'deep_forest', poi: null, connections: [{ dir: 'north', to: 'L4-9' }] });
-}
-if (!WORLD100.dark_tiles.some((t) => t.id === 'D4-10')) {
-  const d9 = WORLD100.dark_tiles.find((t) => t.id === 'D4-9');
-  if (d9 && !d9.connections?.some((c) => c.dir === 'south')) d9.connections.push({ dir: 'south', to: 'D4-10' });
-  WORLD100.dark_tiles.push({ id: 'D4-10', x: 4, y: 10, biome: 'shadow_deep_forest', poi: null, connections: [{ dir: 'north', to: 'D4-9' }] });
+// Append the row 10-12 chain tiles (L4-10..L4-12, D4-10..D4-12) and link
+// each pair north<->south along column x=4. West/east neighbours are not in
+// WORLD100 yet, so those edge exits wait for future tiles.
+const EXTRA_TILE_CHAINS = [
+  { list: 'light_tiles', from: 'L4-9', ids: ['L4-10', 'L4-11', 'L4-12'], biome: 'deep_forest' },
+  { list: 'dark_tiles', from: 'D4-9', ids: ['D4-10', 'D4-11', 'D4-12'], biome: 'shadow_deep_forest' },
+];
+for (const chain of EXTRA_TILE_CHAINS) {
+  const arr = WORLD100[chain.list];
+  const addConn = (fromId, dir, toId) => {
+    const tile = arr.find((t) => t.id === fromId);
+    if (!tile) return;
+    if (!Array.isArray(tile.connections)) tile.connections = [];
+    if (!tile.connections.some((c) => c.dir === dir && c.to === toId)) tile.connections.push({ dir, to: toId });
+  };
+  let prev = chain.from;
+  chain.ids.forEach((id, i) => {
+    let tile = arr.find((t) => t.id === id);
+    if (!tile) {
+      tile = { id, x: 4, y: 10 + i, biome: chain.biome, poi: null, connections: [] };
+      arr.push(tile);
+    }
+    addConn(prev, 'south', id);
+    addConn(id, 'north', prev);
+    prev = id;
+  });
 }
 
 const TILE_MAPS = {};

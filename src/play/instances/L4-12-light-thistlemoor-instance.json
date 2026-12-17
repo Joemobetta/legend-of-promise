@@ -1,0 +1,284 @@
+{
+ "id": "L4-12",
+ "name_draft": "Thistlemoor Shepherd Commons \u2014 Hut, Sheep Pasture, Shearing Barn & Thistle Moor (draft name, placeholder)",
+ "draft": true,
+ "world": "light",
+ "mirror_of": "D4-12 (future dark mirror, skewed: corpse pasture, dead thistles, blood pond/stream, eye-tree fence posts)",
+ "size_subtiles": [
+  48,
+  36
+ ],
+ "subtile_px": 16,
+ "seed": 45014,
+ "size_note": "48x36 Buffy deployed engine size. North exit x=20-21 aligns L4-11 Sunmill south exit x=20 exactly.",
+ "art": "media-generation-top-down-3-4-golden-sun-gba-jr-0-b366dea0-2850-491b-b4af-874df569de17.webp",
+ "art_flags": [
+  "concept art only (isometric-leaning): rebuild from LOP tiles, do not ship as walkable background",
+  "art matches grid closely: hut NW, fenced sheep pasture NE with trough/hay, cobble road mid, shearing barn SW in fenced yard, thistle moor + pond + stream bridge + chest SE",
+  "grid authoritative: road straightened y16-17, pasture gate (35,13), yard gate (15,26), bridge (36-37,22)"
+ ],
+ "legend": {
+  ".": "grass",
+  "p": "dirt/cobble path",
+  "=": "wooden bridge (stream crossing)",
+  "~": "pond/stream SOLID",
+  "#": "forest wall SOLID",
+  "F": "fence SOLID",
+  "G": "gate passable",
+  "H": "hut/barn wall/roof SOLID",
+  "D": "door trigger",
+  "T": "tree SOLID",
+  "R": "rock SOLID",
+  "b": "trough/veg bed SOLID (interact from edge)",
+  "h": "hay bale SOLID",
+  "a": "sheep SOLID (wanders inside pasture)",
+  "d": "sheepdog SOLID",
+  "o": "wool sack SOLID",
+  "C": "chest SOLID",
+  "N": "NPC SOLID",
+  "L": "lantern SOLID",
+  "i": "signpost SOLID",
+  "g": "pasture/thistle tall grass walkable, higher encounters"
+ },
+ "grid": [
+  "####################pp##########################",
+  "####################pp##########################",
+  "##..................pp........................##",
+  "##..................pp........................##",
+  "##..HHHHHHH.........pp....FFFFFFFFFFFFFFFFFFF.##",
+  "##..HHHHHHH......L..pp....FgggggggggggggggggF.##",
+  "##..HHHHHHH.T.......pp..T.FgggggggbbbgggggggF.##",
+  "##..HHHDHHH.........pp....FgggagggggggggagggF.##",
+  "##.....p............pp....FggggggggggghgggggF.##",
+  "##.....p............pp....FggghggggNgdggggggF.##",
+  "##.....p......bb....pp....FgggggagggggggggagF.##",
+  "##.....p......bb....pp....FgagggggggggggggggF.##",
+  "##...T.p............pp....FgggggggggggggggggF.##",
+  "##.....p....R....L..pp....FFFFFFFFFGFFFFFFFFF.##",
+  "##.....p............pp.............p..........##",
+  "##.....p............pp.............p..........##",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "pppppppppppppppppppppppppppppppppppppppppppppppp",
+  "##..................pp........................##",
+  "##..................pp..i.....................##",
+  "##.FFFFFFFFFFFFF..L.pp...ggggggggggg~~ggggggg.##",
+  "##.F.T.........F....pp...ggggggggggg~~gggRgRg.##",
+  "##.F...........F....pp...ggggggggggg==gggRCRg.##",
+  "##.FHHHHHHHH...F....pp...ggggggggggg~~gggRpRg.##",
+  "##.FHHHHHHHHh..F....pp..Lggggggggggg~~ggggggg.##",
+  "##.FHHHHHHHH...F....pp...ggggggggggg~~ggggggg.##",
+  "##.FHHHHHHHH...Gpppppp...gg~~~~~~~ggggggggggg.##",
+  "##.FHHHDHHHH...F....pp...gg~~~~~~~ggggggggggg.##",
+  "##.F...........F....pp...gg~~~~~~~gLggggggggg.##",
+  "##.F.oo...o....F....pp...gg~~~~~~~ggggggggggg.##",
+  "##.F.........b.F....pp...gg~~~~~~~ggggggggggg.##",
+  "##.F...........F....pp..LgggggggggggggggTgggg.##",
+  "##.FFFFFFFFFFFFF..R.pp...gggRgggggggggggggggg.##",
+  "##..................pp...ggggggggggggggggggRg.##",
+  "####################pp##########################",
+  "####################pp##########################"
+ ],
+ "exits": {
+  "north": {
+   "at": [
+    20,
+    0
+   ],
+   "to": "L4-11 light Sunmill Landing",
+   "spawn": [
+    20,
+    33
+   ],
+   "align": "x=20-21 matches L4-11 south exit exactly"
+  },
+  "south": {
+   "at": [
+    20,
+    35
+   ],
+   "to": "L4-13 (next light instance)",
+   "spawn": [
+    20,
+    2
+   ],
+   "align": "x=20-21; L4-13 north must use x=20"
+  },
+  "west": {
+   "at": [
+    0,
+    16
+   ],
+   "to": "L3-12",
+   "spawn": [
+    45,
+    16
+   ],
+   "align": "y=16-17"
+  },
+  "east": {
+   "at": [
+    47,
+    16
+   ],
+   "to": "L5-12",
+   "spawn": [
+    2,
+    16
+   ],
+   "align": "y=16-17"
+  }
+ },
+ "doors": [
+  {
+   "at": [
+    7,
+    7
+   ],
+   "to": "shepherd-hut-interior (draft, exterior+interior+door link together; interior not yet built)",
+   "spawn_inside": [
+    7,
+    5
+   ],
+   "facing": "up",
+   "anim": "4-frame door open fwd, reverse on exit, fade; steer to center, never clip"
+  },
+  {
+   "at": [
+    7,
+    27
+   ],
+   "to": "shearing-barn-interior (draft, interior not yet built)",
+   "spawn_inside": [
+    7,
+    5
+   ],
+   "facing": "up",
+   "anim": "4-frame barn door, reverse on exit, fade; steer to center, never clip"
+  }
+ ],
+ "npc_event": {
+  "npc": "Thistlemoor Shepherd Guide (draft; Bogey outfit-b064-04 Thistlemoor Shepherd Commons Shepherd Guide, verify id) \u2014 agent-dwellable (ALL NPCs selectable)",
+  "at": [
+   35,
+   9
+  ],
+  "wander_radius": 3,
+  "event": "In pasture via gate (35,13) with sheepdog (37,9) that herds sheep in a slow loop; first talk offers quest, repeat sells wool/cheese/milk (draft prices TBD JaySmokey). Sheep wander inside fence only, never through gate/road."
+ },
+ "quest": {
+  "id": "lost-lambs-of-thistlemoor-draft",
+  "giver": "Thistlemoor Shepherd Guide",
+  "steps": [
+   "Talk in pasture (35,9) via gate (35,13)",
+   "Find 3 lost lambs seed-scattered in SE thistle moor (25-44,20-33) and SW yard edge; each lamb follows hero at 1-tile lag, sheepdog helps herd on return",
+   "Return lambs through pasture gate; shepherd opens barn shop + wool trade"
+  ],
+  "reward": "Shepherd Crook Staff (Bogey item-b064-04, verify) or Wool Cloak x1 (draft effects TBD JaySmokey)",
+  "seed_randomized": "lamb patch choice + fox guard count 0-2 from seed 45014; gates/paths/bridge fixed"
+ },
+ "chest": {
+  "at": [
+   42,
+   22
+  ],
+  "loot_table_seed_roll": [
+   {
+    "item": "Coins x160",
+    "weight": 45
+   },
+   {
+    "item": "Herb x3",
+    "weight": 30
+   },
+   {
+    "item": "Moorwalker Boots (Bogey item-b064-09, verify)",
+    "weight": 20
+   },
+   {
+    "item": "Seed Shard x1",
+    "weight": 5
+   }
+  ],
+  "note": "roll once per save seed 45014+chest id; rock ring leaves south approach, interact from (42,23); reachable only via bridge (36-37,22)"
+ },
+ "encounters": {
+  "rate": "step-based seed 45014; path 3%, grass 7%, pasture/thistle tall grass 14%, pond/stream bank 9%; none on bridge/gate/door front/road crossing/yard",
+  "table": [
+   {
+    "mon": "Thistlemoor Lamb (Bogey mon-b064-04)",
+    "weight": 30,
+    "lvl": "7-9"
+   },
+   {
+    "mon": "Saffronthread Weaver Moth (Bogey mon-b064-02)",
+    "weight": 25,
+    "lvl": "7-9"
+   },
+   {
+    "mon": "Moor Sheepdog (Bogey mon-b064-09, wild pack variant)",
+    "weight": 20,
+    "lvl": "8-10"
+   },
+   {
+    "mon": "Moss Fox (Bogey mon-b063-08)",
+    "weight": 15,
+    "lvl": "8-10"
+   },
+   {
+    "mon": "Woolly Ram Titan (Bogey mon-b064-14, rare near chest rocks/moor)",
+    "weight": 10,
+    "lvl": "11-13"
+   }
+  ],
+  "battle_bg": "this instance: sheep pasture + thistle moor + lanterns"
+ },
+ "animated_tiles": [
+  "whole tree canopies sway as one layer on global windflow, gust wave travels map",
+  "every thistle + tall-grass blade bends with per-blade phase, purple wave across moor/pasture",
+  "pond/stream ripples wind-synced, reeds sway, dragonflies over pond",
+  "hut + barn doors 4 frames, hut chimney smoke drifts with wind, lanterns swing+flicker wind-synced glow",
+  "pasture + yard gates creak 4 frames",
+  "sheep graze/bob + sheepdog herding loop, wool sacks static, chest lid sparkle pulse"
+ ],
+ "scale_qa": {
+  "hero": "32px = 2 subtiles tall, hut/barn doors 2 subtiles, hut 7x4 + barn 8x5 subtiles footprint (roof overhead Y-sort), bridge 2 wide, road 2 wide, sheep ~1 subtile",
+  "camera": "12-16 subtiles wide mobile follow, never full-map tiny",
+  "y_sort": "feet y; canopy/roof overhead, sheep/NPC/dog by feet"
+ },
+ "collision_prompt_for_buffy": "COLLISION (no noclip): pond/stream water, fences, trees, hut/barn walls/roof, rocks, troughs/veg beds, hay bales, sheep, sheepdog, wool sacks, lanterns, signpost, chest and NPC SOLID. Only wooden bridge (36-37,22) crosses stream; only gates (35,13) pasture and (15,26) yard pass fences; only doors (7,7) hut and (7,27) barn pass buildings. Feet-only box smaller than sprite, slide along collision axis-separated, tap-to-move A* around solids, Y-sort by feet. Sheep/dog/NPC wander respects same collision + fence bounds. Test left/right/diagonal at bridge ends, both gates, both doors, pond/stream banks, sheep: never clip into water/fence/wall/animal.",
+ "qa_bfs_reachable": {
+  "north_exit": true,
+  "south_exit": true,
+  "west_exit": true,
+  "east_exit": true,
+  "chest_front": true,
+  "npc_front": true,
+  "dog_front": true,
+  "hut_door_front": true,
+  "barn_door_front": true,
+  "pasture_gate": true,
+  "yard_gate": true,
+  "bridge_mid": true,
+  "pond_bank": true,
+  "stream_bank_w": true,
+  "pasture_inside": true,
+  "yard_inside": true,
+  "moor": true,
+  "trough_front": true,
+  "sheep_front": true
+ },
+ "bridge_cells": [
+  [
+   36,
+   22
+  ],
+  [
+   37,
+   22
+  ]
+ ],
+ "qa_notes": [
+  "BFS from north exit reaches all 4 exits, chest approach, NPC/dog fronts, both door fronts, both gates, bridge, pond/stream banks, pasture, yard, moor, trough/sheep fronts",
+  "water solid everywhere except bridge (36-37,22); fences solid except gates (35,13) and (15,26)"
+ ]
+}
