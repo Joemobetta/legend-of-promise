@@ -461,14 +461,21 @@ export function rollLoot(rand, count, depth = 1) {
 
 // ---------- monsters + floors ----------
 
+const monsterSkill = (id, name, element, power, target = 'enemy') => ({ id, name, element, pp: 0, power, target });
+
 export const MONSTER_TEMPLATES = [
-  { kind: 'husk', name: 'Dry Husk', minDepth: 1, element: 'venus', weak: 'mars', hp: 42, atk: 14, def: 7, spd: 9, exp: 20, gold: 6, skill: { id: 'husk-claw', name: 'Husk Claw', element: 'venus', pp: 0, power: 24, target: 'enemy' } },
-  { kind: 'bat', name: 'Cave Bat', minDepth: 1, element: 'jupiter', weak: 'venus', hp: 38, atk: 16, def: 5, spd: 18, exp: 22, gold: 7, skill: { id: 'sonic-screech', name: 'Sonic Screech', element: 'jupiter', pp: 0, power: 22, target: 'enemy' } },
-  { kind: 'slime', name: 'Gloom Slime', minDepth: 1, element: 'mercury', weak: 'jupiter', hp: 62, atk: 15, def: 11, spd: 7, exp: 30, gold: 10, skill: { id: 'gloom-splash', name: 'Gloom Splash', element: 'mercury', pp: 0, power: 26, target: 'enemy' } },
-  { kind: 'skeleton', name: 'Bone Sentry', minDepth: 2, element: 'venus', weak: 'mars', hp: 78, atk: 20, def: 12, spd: 12, exp: 40, gold: 14, skill: { id: 'bone-slash', name: 'Bone Slash', element: 'venus', pp: 0, power: 30, target: 'enemy' } },
-  { kind: 'wisp', name: 'Ember Wisp', minDepth: 3, element: 'mars', weak: 'mercury', hp: 56, atk: 22, def: 8, spd: 16, exp: 44, gold: 16, skill: { id: 'cinder', name: 'Cinder', element: 'mars', pp: 0, power: 30, target: 'enemy' } },
-  { kind: 'golem', name: 'Depth Golem', minDepth: 4, element: 'venus', weak: 'jupiter', hp: 120, atk: 26, def: 18, spd: 6, exp: 75, gold: 30, skill: { id: 'stone-fist', name: 'Stone Fist', element: 'venus', pp: 0, power: 34, target: 'enemy' } },
+  { kind: 'husk', name: 'Dry Husk', minDepth: 1, element: 'venus', weak: 'mars', hp: 42, atk: 14, def: 7, spd: 9, exp: 20, gold: 6, skills: [monsterSkill('husk-claw', 'Husk Claw', 'venus', 24), monsterSkill('dust-breath', 'Dust Breath', 'venus', 14, 'allEnemies')] },
+  { kind: 'bat', name: 'Cave Bat', minDepth: 1, element: 'jupiter', weak: 'venus', hp: 38, atk: 16, def: 5, spd: 18, exp: 22, gold: 7, skills: [monsterSkill('sonic-screech', 'Sonic Screech', 'jupiter', 22), monsterSkill('wind-fang', 'Wind Fang', 'jupiter', 26)] },
+  { kind: 'slime', name: 'Gloom Slime', minDepth: 1, element: 'mercury', weak: 'jupiter', hp: 62, atk: 15, def: 11, spd: 7, exp: 30, gold: 10, skills: [monsterSkill('gloom-splash', 'Gloom Splash', 'mercury', 26), monsterSkill('mend-ooze', 'Mend Ooze', 'mercury', 18, 'ally')] },
+  { kind: 'skeleton', name: 'Bone Sentry', minDepth: 2, element: 'venus', weak: 'mars', hp: 78, atk: 20, def: 12, spd: 12, exp: 40, gold: 14, skills: [monsterSkill('bone-slash', 'Bone Slash', 'venus', 30), monsterSkill('marrow-rattle', 'Marrow Rattle', 'venus', 22, 'ally')] },
+  { kind: 'wisp', name: 'Ember Wisp', minDepth: 3, element: 'mars', weak: 'mercury', hp: 56, atk: 22, def: 8, spd: 16, exp: 44, gold: 16, skills: [monsterSkill('cinder', 'Cinder', 'mars', 30), monsterSkill('flame-veil', 'Flame Veil', 'mars', 16, 'allEnemies')] },
+  { kind: 'golem', name: 'Depth Golem', minDepth: 4, element: 'venus', weak: 'jupiter', hp: 120, atk: 26, def: 18, spd: 6, exp: 75, gold: 30, skills: [monsterSkill('stone-fist', 'Stone Fist', 'venus', 34), monsterSkill('tremor', 'Tremor', 'venus', 20, 'allEnemies')] },
+  { kind: 'wraith', name: 'Dusk Wraith', minDepth: 5, element: 'jupiter', weak: 'mercury', hp: 96, atk: 28, def: 12, spd: 20, exp: 88, gold: 34, skills: [monsterSkill('shadow-rake', 'Shadow Rake', 'jupiter', 36), monsterSkill('umbra-wave', 'Umbra Wave', 'jupiter', 20, 'allEnemies')] },
+  { kind: 'chimera', name: 'Rift Chimera', minDepth: 7, element: 'mars', weak: 'venus', hp: 140, atk: 33, def: 19, spd: 14, exp: 120, gold: 48, skills: [monsterSkill('rift-rend', 'Rift Rend', 'mars', 40), monsterSkill('ash-breath', 'Ash Breath', 'mars', 24, 'allEnemies')] },
 ];
+for (const m of MONSTER_TEMPLATES) {
+  m.skill = m.skills[0];
+}
 
 // ---------- NPC / monster bodies ("skin suits") ----------
 // Every body is a full character base: stats, skills, level growth, loot, tames
@@ -519,7 +526,7 @@ for (const m of MONSTER_TEMPLATES) {
     def: m.def,
     spd: m.spd,
     sprite: m.kind,
-    skills: m.skill ? [{ ...m.skill, pp: 4 }, bodySkill(`${m.kind}-strike`, 'Strike', m.element, 0, 22)] : [bodySkill(`${m.kind}-strike`, 'Strike', m.element, 0, 22)],
+    skills: (m.skills && m.skills.length ? m.skills : [{ id: `${m.kind}-strike`, name: 'Strike', element: m.element, power: 22, target: 'enemy' }]).map((s) => ({ ...s, pp: 4 })),
     djinn: [],
   };
 }
@@ -571,21 +578,73 @@ export function applyBody(character, bodyId) {
 }
 
 const SPAWN_POINTS = [
-  [{ x: 300, y: 170 }, { x: 300, y: 340 }, { x: 560, y: 256 }],
+  [{ x: 300, y: 170 }, { x: 300, y: 340 }, { x: 560, y: 256 }, { x: 150, y: 256 }],
   [{ x: 130, y: 160 }, { x: 640, y: 350 }, { x: 384, y: 300 }, { x: 384, y: 150 }],
   [{ x: 280, y: 170 }, { x: 280, y: 350 }, { x: 610, y: 256 }, { x: 120, y: 170 }],
+];
+
+// Floor themes: each depth picks a seeded theme so floors look and feel different.
+export const FLOOR_THEMES = [
+  { id: 'stone', name: 'Sunken Stone', floorA: '#302a23', floorB: '#28221c', grout: 'rgba(0,0,0,0.28)', wall: '#4d3f2d', wallDark: '#161109', accent: '#f0c97a', glow: 'rgba(240,201,122,0.16)', props: ['torch', 'banner', 'rubble', 'bones'] },
+  { id: 'moss', name: 'Mossgrown Halls', floorA: '#273127', floorB: '#1f281f', grout: 'rgba(0,0,0,0.3)', wall: '#3e4c35', wallDark: '#10160f', accent: '#9be07f', glow: 'rgba(155,224,127,0.16)', props: ['moss', 'torch', 'rubble', 'roots'] },
+  { id: 'ember', name: 'Cinder Depths', floorA: '#35231c', floorB: '#2c1c16', grout: 'rgba(0,0,0,0.32)', wall: '#5c3323', wallDark: '#1a0d09', accent: '#ff9d5c', glow: 'rgba(255,157,92,0.2)', props: ['torch', 'ember', 'bones', 'rubble'] },
+  { id: 'frost', name: 'Frostbound Crypt', floorA: '#222c36', floorB: '#1b242d', grout: 'rgba(0,0,0,0.3)', wall: '#3d5266', wallDark: '#0d141b', accent: '#9fd8ff', glow: 'rgba(159,216,255,0.18)', props: ['crystal', 'torch', 'rubble', 'bones'] },
+  { id: 'void', name: 'Violet Abyss', floorA: '#2b2037', floorB: '#231a2e', grout: 'rgba(0,0,0,0.32)', wall: '#4a3366', wallDark: '#130b1c', accent: '#c99bff', glow: 'rgba(201,155,255,0.18)', props: ['crystal', 'banner', 'torch', 'rubble'] },
+  { id: 'gilded', name: 'Gilded Ruins', floorA: '#332c1c', floorB: '#2b2517', grout: 'rgba(0,0,0,0.3)', wall: '#6e5526', wallDark: '#1b140a', accent: '#ffd98a', glow: 'rgba(255,217,138,0.2)', props: ['torch', 'banner', 'crystal', 'rubble'] },
+];
+
+export const UNIQUE_NPCS = [
+  { name: 'Mira', title: 'Lantern Keeper' },
+  { name: 'Orin', title: 'Lost Cartographer' },
+  { name: 'Sable', title: 'Echo Merchant' },
+  { name: 'Tamsin', title: 'Soul Archivist' },
+  { name: 'Kael', title: 'Wandering Blade' },
+  { name: 'Ysolde', title: 'Rune Singer' },
+  { name: 'Bram', title: 'Depth Hermit' },
+  { name: 'Nyra', title: 'Tide Oracle' },
+];
+
+const BOSS_TITLES = ['Vault Warden', 'Cinder Tyrant', 'Abyss Colossus', 'Ruin Sovereign', 'Void Devourer', 'Sunken King'];
+
+const PROP_ANCHORS = [
+  { x: 86, y: 78 }, { x: 250, y: 78 }, { x: 430, y: 78 }, { x: 600, y: 78 }, { x: 696, y: 84 },
+  { x: 72, y: 200 }, { x: 72, y: 330 }, { x: 696, y: 200 }, { x: 696, y: 330 },
+  { x: 110, y: 440 }, { x: 300, y: 440 }, { x: 480, y: 440 }, { x: 660, y: 440 },
 ];
 
 export const FLOOR_COUNTS = {
   depth1: [1, 1, 1],
 };
 
+// Growth curve: depth 100 is about 55x depth 1 for combat stats.
+export function powerScale(depth, cap = 55) {
+  const d = Math.max(1, Math.floor(Number(depth) || 1));
+  return Math.pow(cap, (d - 1) / 99);
+}
+
 export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   const d = Math.max(1, Math.floor(Number(depth) || 1));
   const seed = hashString(`${worldSeed}:depth:${d}`);
   const rand = mulberry32(seed);
+  const theme = FLOOR_THEMES[Math.floor(rand() * FLOOR_THEMES.length)];
   const rooms = [];
   for (let i = 0; i < ROOM_COUNT; i += 1) {
+    const props = [];
+    const propCount = 3 + Math.floor(rand() * 3);
+    const used = new Set();
+    for (let p = 0; p < propCount; p += 1) {
+      let ai = Math.floor(rand() * PROP_ANCHORS.length);
+      let guard = 0;
+      while (used.has(ai) && guard < 14) {
+        ai = (ai + 1) % PROP_ANCHORS.length;
+        guard += 1;
+      }
+      used.add(ai);
+      const anchor = PROP_ANCHORS[ai];
+      const kind = theme.props[(p + i + Math.floor(rand() * 2)) % theme.props.length];
+      props.push({ kind, x: anchor.x + Math.round((rand() - 0.5) * 26), y: anchor.y + Math.round((rand() - 0.5) * 12) });
+    }
+    if (!props.some((p) => p.kind === 'torch')) props.push({ kind: 'torch', x: 384 + (i % 2 ? 96 : -96), y: 76 });
     rooms.push({
       id: `d${d}-r${i}`,
       index: i,
@@ -599,12 +658,18 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
         maxY: ROOM_H - WALK_MARGIN,
       },
       pillars: PILLARS.map((p) => ({ ...p })),
+      props,
       entry: { x: ENTRY_X, y: ENTRY_Y },
     });
   }
-  const extra = d <= 2 ? 0 : Math.min(2, Math.floor((d - 1) / 2));
+  const extra = d <= 2 ? 0 : Math.min(3, Math.floor((d - 1) / 2));
   const counts = [1 + extra, 1 + extra, 1 + extra];
   const pool = MONSTER_TEMPLATES.filter((m) => d >= m.minDepth);
+  const hpScale = powerScale(d, 55);
+  const atkScale = powerScale(d, 55);
+  const defScale = powerScale(d, 55);
+  const expScale = powerScale(d, 40);
+  const goldScale = powerScale(d, 30);
   const enemies = [];
   let n = 0;
   for (let r = 0; r < ROOM_COUNT; r += 1) {
@@ -615,12 +680,7 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
       const point = SPAWN_POINTS[r][c % SPAWN_POINTS[r].length];
       const jx = Math.round((rand() - 0.5) * 24);
       const jy = Math.round((rand() - 0.5) * 24);
-      const hp = Math.round(template.hp * (1 + 0.28 * (d - 1)));
-      const atk = Math.round(template.atk * (1 + 0.22 * (d - 1)));
-      const def = Math.round(template.def * (1 + 0.2 * (d - 1)));
-      const spd = template.spd + Math.floor(d / 4);
-      const exp = Math.round(template.exp * (1 + 0.35 * (d - 1)));
-      const gold = Math.round(template.gold * (1 + 0.3 * (d - 1)));
+      const hp = Math.round(template.hp * hpScale);
       enemies.push({
         id: `d${d}-e${n}`,
         depth: d,
@@ -635,22 +695,65 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
         y: clampNum(point.y + jy, WALK_MARGIN + 24, ROOM_H - WALK_MARGIN - 24, point.y),
         maxHp: hp,
         hp,
-        atk,
-        def,
-        spd,
-        exp,
-        gold,
+        atk: Math.round(template.atk * atkScale),
+        def: Math.round(template.def * defScale),
+        spd: template.spd + Math.floor(d / 4),
+        exp: Math.round(template.exp * expScale),
+        gold: Math.round(template.gold * goldScale),
+        skills: (template.skills || []).map((s) => ({ ...s })),
         skill: template.skill ? { ...template.skill } : null,
         drops: rollLoot(rand, 1 + (rand() < 0.35 ? 1 : 0), d),
         alive: true,
       });
     }
   }
-  const chestGold = Math.round(15 * d + 10 + rand() * 20 * d);
+  // Boss every 10 floors: guards the vault (room 3).
+  let bossId = null;
+  if (d % 10 === 0) {
+    const bossT = pool[pool.length - 1];
+    const bossName = `${BOSS_TITLES[(Math.floor(d / 10) - 1) % BOSS_TITLES.length]} of Depth ${d}`;
+    const bossHp = Math.round(bossT.hp * hpScale * 2.6);
+    bossId = `d${d}-boss`;
+    enemies.push({
+      id: bossId,
+      depth: d,
+      kind: bossT.kind,
+      name: bossName,
+      level: d + 2,
+      isBoss: true,
+      element: bossT.element,
+      weak: bossT.weak,
+      roomId: `d${d}-r2`,
+      roomIndex: 2,
+      x: 468,
+      y: 356,
+      maxHp: bossHp,
+      hp: bossHp,
+      atk: Math.round(bossT.atk * atkScale * 1.7),
+      def: Math.round(bossT.def * defScale * 1.5),
+      spd: bossT.spd + Math.floor(d / 3),
+      exp: Math.round(bossT.exp * expScale * 4),
+      gold: Math.round(bossT.gold * goldScale * 5),
+      skills: (bossT.skills || []).map((s) => ({ ...s, power: Math.round(s.power * 1.4) })),
+      skill: bossT.skills ? { ...bossT.skills[0] } : null,
+      drops: rollLoot(rand, 4, d),
+      alive: true,
+    });
+  }
+  // Unique NPC every 5 floors, waiting in the entry room.
+  let npc = null;
+  if (d % 5 === 0) {
+    const pick = UNIQUE_NPCS[(Math.floor(d / 5) - 1) % UNIQUE_NPCS.length];
+    npc = { id: `d${d}-npc`, name: pick.name, title: pick.title, depth: d, roomIndex: 0, x: 520, y: 170 };
+  }
+  const chestGold = Math.round((15 * d + 10 + rand() * 20 * d) * Math.min(8, goldScale));
   const chestLoot = rollLoot(rand, 2 + Math.floor(d / 4), d);
   return {
     depth: d,
     seed,
+    theme,
+    npc,
+    bossId,
     rooms,
     enemies,
     chest: {
@@ -679,6 +782,9 @@ export function publicFloor(floor, { includeEnemies = true } = {}) {
   return {
     depth: floor.depth,
     cleared: !!floor.cleared,
+    theme: floor.theme ? { ...floor.theme } : null,
+    npc: floor.npc ? { ...floor.npc } : null,
+    bossId: floor.bossId || null,
     rooms: floor.rooms.map((r) => ({
       id: r.id,
       index: r.index,
@@ -687,6 +793,7 @@ export function publicFloor(floor, { includeEnemies = true } = {}) {
       doorEast: !!r.doorEast,
       bounds: { ...r.bounds },
       pillars: (r.pillars || []).map((p) => ({ ...p })),
+      props: (r.props || []).map((p) => ({ ...p })),
       solids: solidRectsForRoom(floor, r.index),
       entry: { ...r.entry },
     })),
@@ -720,6 +827,7 @@ export function publicFloor(floor, { includeEnemies = true } = {}) {
           y: e.y,
           hp: e.hp,
           maxHp: e.maxHp,
+          isBoss: !!e.isBoss,
           alive: !!e.alive,
         }))
       : undefined,
@@ -819,6 +927,8 @@ export function makeMonsterCombatant(enemy, side = 'B') {
     side,
     name: enemy.name,
     isMonster: true,
+    isBoss: !!enemy.isBoss,
+    kind: enemy.kind || 'monster',
     isAgent: false,
     element: enemy.element,
     weak: enemy.weak || null,
@@ -830,7 +940,7 @@ export function makeMonsterCombatant(enemy, side = 'B') {
     atk: enemy.atk,
     def: enemy.def,
     spd: enemy.spd,
-    skills: enemy.skill ? [{ ...enemy.skill }] : [],
+    skills: (enemy.skills && enemy.skills.length ? enemy.skills : enemy.skill ? [enemy.skill] : []).map((s) => ({ ...s })),
     djinn: [],
     defending: false,
     alive: enemy.hp > 0,
@@ -907,6 +1017,7 @@ export function publicBattle(battle) {
     round: battle.round,
     phase: battle.phase,
     winnerSide: battle.winnerSide,
+    escaped: !!battle.escaped,
     expiresAt: battle.expiresAt,
     sides: {
       A: battle.sides.A.map((c) => ({ ...c, skills: c.skills.map((s) => ({ ...s })), djinn: c.djinn.map((d) => ({ ...d })) })),
@@ -996,7 +1107,40 @@ export function validateBattleAction(battle, actor, raw) {
     if (standbyCount(battle, actor.side, element) < tier.cost) return { error: 'not_enough_standby' };
     return { type: 'summon', element: tier.element || element, cost: tier.cost, name: tier.name, power: tier.power };
   }
+  if (type === 'run') {
+    if (battle.kind === 'pvp') return { error: 'cannot_flee_pvp' };
+    return { type: 'run' };
+  }
+  if (type === 'item') {
+    const itemId = cleanBattleId(action.itemId).slice(0, 40);
+    if (!itemId) return { error: 'unknown_item' };
+    const itemName = String(action.itemName || '').slice(0, 60);
+    const itemKind = battleItemKind(itemId, itemName);
+    if (itemKind === 'run') {
+      if (battle.kind === 'pvp') return { error: 'cannot_flee_pvp' };
+      return { type: 'item', itemId, itemName, itemKind: 'run' };
+    }
+    const target = pickAlly(action.targetId);
+    if (!target) return { error: 'invalid_target' };
+    return { type: 'item', itemId, itemName, itemKind, power: battleItemPower(itemId, itemName), targetId: target.id };
+  }
   return { error: 'unknown_action' };
+}
+
+// Battle items: any carried loot can be used. Herbs heal, ethers restore PP, smoke/bombs flee.
+export function battleItemKind(itemId, itemName = '') {
+  const key = `${itemId || ''} ${itemName || ''}`.toLowerCase();
+  if (/smoke|bomb|flee|escape/.test(key)) return 'run';
+  if (/ether|mana|dew|tonic|elixir/.test(key)) return 'pp';
+  return 'heal';
+}
+
+export function battleItemPower(itemId, itemName = '') {
+  const kind = battleItemKind(itemId, itemName);
+  if (kind === 'pp') return 25;
+  if (itemId === 'healing-herb') return 40;
+  if (kind === 'heal') return 30;
+  return 0;
 }
 
 export function allActionsSubmitted(battle) {
@@ -1166,6 +1310,24 @@ function applyBattleAction(battle, actor, action, events, rand) {
       const final = hitTarget(battle, events, target, summonDamage(actor, target, tier.power, action.element, rand));
       pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
     }
+  } else if (action.type === 'item') {
+    const target = pickAlly(action.targetId);
+    if (!target) return;
+    const kind = action.itemKind || battleItemKind(action.itemId, action.itemName);
+    const label = action.itemName || action.itemId;
+    if (kind === 'pp') {
+      const gain = Math.min(target.maxPp - target.pp, action.power || 25);
+      target.pp = Math.max(0, Math.min(target.maxPp, target.pp + gain));
+      events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gain, pp: target.pp, maxPp: target.maxPp });
+      pushLog(battle, events, `${actor.name} uses ${label}. ${target.name} recovers ${gain} PP.`, { actorId: actor.id, targetId: target.id });
+    } else {
+      const heal = action.power || 30;
+      const before = target.hp;
+      target.hp = Math.min(target.maxHp, target.hp + heal);
+      const gained = target.hp - before;
+      events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gained, hp: target.hp, maxHp: target.maxHp });
+      pushLog(battle, events, `${actor.name} uses ${label}. ${target.name} recovers ${gained} HP.`, { actorId: actor.id, targetId: target.id });
+    }
   } else if (action.type === 'defend') {
     actor.defending = true;
     pushLog(battle, events, `${actor.name} guards.`, { actorId: actor.id });
@@ -1187,6 +1349,16 @@ export function resolveBattleRound(battle, rand = Math.random, now = Date.now())
     }
   }
   entries.sort((a, b) => b.actor.spd + rand() * 3 - (a.actor.spd + rand() * 3));
+  const escape = entries.find((e) => e.action.type === 'run' || (e.action.type === 'item' && e.action.itemKind === 'run'));
+  if (escape && battle.kind === 'pve') {
+    pushLog(battle, events, `${escape.actor.name} escapes from the battle!`, { actorId: escape.actor.id, escaped: true });
+    battle.phase = 'ended';
+    battle.endedAt = now;
+    battle.winnerSide = null;
+    battle.escaped = true;
+    battle.pending = {};
+    return { events, ended: true, winnerSide: null, escaped: true };
+  }
   for (const entry of entries) {
     if (!entry.actor.alive) continue;
     applyBattleAction(battle, entry.actor, entry.action, events, rand);

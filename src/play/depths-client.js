@@ -43,6 +43,8 @@ const ERRORS = {
   not_allowed: 'The server rejected that message.',
   target_in_battle: 'That hero is already in a battle.',
   target_down: 'That hero is down.',
+  item_not_owned: 'You do not carry that item.',
+  cannot_flee_pvp: 'You cannot flee a duel.',
   network: 'Cannot reach the depths server. Check your connection and try again.',
 };
 
@@ -87,6 +89,7 @@ export class DepthsClient {
     this.battle = null;
     this.battleKind = '';
     this.battlePending = null;
+    this.battleSub = null;
     this.battleWaiting = false;
     this.battleEndInfo = null;
     this.ws = null;
@@ -550,6 +553,7 @@ export class DepthsClient {
       this.battle = msg.battle;
       this.battleKind = msg.kind || msg.battle?.kind || 'pve';
       this.battlePending = null;
+      this.battleSub = null;
       this.battleWaiting = false;
       this.battleEndInfo = null;
       this.battleLog = (msg.battle?.log || []).slice(-12);
@@ -562,6 +566,7 @@ export class DepthsClient {
       this.battle = msg.battle || this.battle;
       this.battleWaiting = false;
       this.battlePending = null;
+      this.battleSub = null;
       for (const ev of msg.events || []) {
         if (ev && ev.text) this.battleLog.push(ev.text);
       }
@@ -577,6 +582,7 @@ export class DepthsClient {
     if (type === 'battle_end') {
       this.battleWaiting = false;
       this.battlePending = null;
+      this.battleSub = null;
       if (msg.character) this.character = msg.character;
       for (const ev of msg.events || []) {
         if (ev && ev.text) this.battleLog.push(ev.text);
@@ -776,6 +782,24 @@ export class DepthsClient {
     }
   }
 
+  floorHint(roomIdx) {
+    const f = this.floor;
+    const c = this.character;
+    if (!f || !c) return '';
+    const chest = f.chest || {};
+    const ladder = f.ladder || {};
+    const depth = c.depth || f.depth || 1;
+    const cleared = f.cleared || this.room?.cleared;
+    if (chest.opened && ladder.unlocked) return `Ladder open in the vault (room 3, east) — descend to Depth ${depth + 1}.`;
+    if (cleared && !chest.opened) return 'Floor clear! Open the glowing chest in the vault (room 3, east) to unlock the ladder.';
+    const bits = [];
+    const bossAlive = (f.enemies || []).some((e) => e.isBoss && e.alive);
+    if (bossAlive) bits.push('A floor boss guards the vault.');
+    if (f.npc) bits.push(f.npc.roomIndex === roomIdx ? `Unique NPC ${f.npc.name} (${f.npc.title}) is here.` : `Unique NPC ${f.npc.name} waits in room 1.`);
+    bits.push(`Defeat all monsters, then open the chest in the room 3 vault (east). Ladder to Depth ${depth + 1} is there.`);
+    return bits.join(' ');
+  }
+
   refreshStatus() {
     const c = this.character;
     if (!c) return;
@@ -803,6 +827,7 @@ export class DepthsClient {
         <span>Loot ${loot}</span>
         <span>Depth ${c.depth}${c.deepestDepth ? ` (best ${c.deepestDepth})` : ''}</span>
       </div>
+      <div class="dp-status__row dp-status__row--hint">${esc(this.floorHint(roomIdx))}</div>
     `;
   }
 
@@ -854,6 +879,7 @@ export class DepthsClient {
     const end = this.battleEndInfo;
     if (end) {
       const won = end.result === 'victory';
+      const fled = end.result === 'fled';
       const rewardLines = [];
       if (end.rewards) {
         if (end.rewards.exp) rewardLines.push(`+${end.rewards.exp} EXP`);
@@ -868,9 +894,9 @@ export class DepthsClient {
       }
       if (end.kind === 'pvp' && !won) rewardLines.push('You kept your level, stats and gold.');
       this.battleResultEl.hidden = false;
-      this.battleResultEl.className = `dp-battle__result ${won ? 'is-win' : 'is-lose'}`;
+      this.battleResultEl.className = `dp-battle__result ${won || fled ? 'is-win' : 'is-lose'}`;
       this.battleResultEl.innerHTML = `
-        <strong>${won ? 'Victory!' : end.result === 'defeat' ? 'Defeat' : 'Battle over'}</strong>
+        <strong>${won ? 'Victory!' : fled ? 'Escaped!' : end.result === 'defeat' ? 'Defeat' : 'Battle over'}</strong>
         ${rewardLines.length ? `<p>${esc(rewardLines.join(' · '))}</p>` : ''}
         <button type="button" class="dp-btn dp-btn--primary" data-dp="battle-close">Return to the depths</button>
       `;
@@ -908,29 +934,57 @@ export class DepthsClient {
       this.battleCmdsEl.innerHTML = '';
       return;
     }
-    this.battleMsgEl.textContent = `Choose an action. PP ${Math.round(me.pp)}/${me.maxPp}.`;
-    const cmds = ['<button type="button" class="dp-cmd dp-cmd--primary" data-bact="attack">Attack</button>'];
-    for (const s of me.skills || []) {
-      const can = me.pp >= s.pp;
-      cmds.push(`<button type="button" class="dp-cmd" data-bskill="${esc(s.id)}" ${can ? '' : 'disabled'}>${esc(s.name)} <small>${s.pp} PP</small></button>`);
-    }
-    for (const d of me.djinn || []) {
-      if (d.state === 'set') cmds.push(`<button type="button" class="dp-cmd" data-bdjinn="${esc(d.id)}">Djinn: ${esc(d.name)} <small>set</small></button>`);
-      else if (d.state === 'standby') cmds.push(`<button type="button" class="dp-cmd" data-bdset="${esc(d.id)}">Set ${esc(d.name)} <small>standby</small></button>`);
-      else cmds.push(`<button type="button" class="dp-cmd" disabled>${esc(d.name)} <small>recovering</small></button>`);
-    }
-    for (const element of Object.keys(SUMMONS)) {
-      let count = 0;
-      for (const c of b.sides?.[mySide] || []) {
-        for (const d of c.djinn || []) if (d.element === element && d.state === 'standby') count += 1;
+    if (this.battleSub === 'skill') {
+      this.battleMsgEl.textContent = `Skills and Tame abilities. PP ${Math.round(me.pp)}/${Math.round(me.maxPp)}.`;
+      const cmds = [];
+      for (const s of me.skills || []) {
+        const can = me.pp >= s.pp;
+        cmds.push(`<button type="button" class="dp-cmd" data-bskill="${esc(s.id)}" ${can ? '' : 'disabled'}>${esc(s.name)} <small>${s.pp} PP</small></button>`);
       }
-      for (const tier of SUMMONS[element]) {
-        if (count >= tier.cost) {
-          cmds.push(`<button type="button" class="dp-cmd" data-bsummon="${element}" data-bcost="${tier.cost}">Summon ${esc(tier.name)} <small>${tier.cost} standby</small></button>`);
+      for (const d of me.djinn || []) {
+        if (d.state === 'set') cmds.push(`<button type="button" class="dp-cmd" data-bdjinn="${esc(d.id)}">Tame: ${esc(d.name)} <small>set</small></button>`);
+        else if (d.state === 'standby') cmds.push(`<button type="button" class="dp-cmd" data-bdset="${esc(d.id)}">Set ${esc(d.name)} <small>standby</small></button>`);
+        else cmds.push(`<button type="button" class="dp-cmd" disabled>${esc(d.name)} <small>recovering</small></button>`);
+      }
+      for (const element of Object.keys(SUMMONS)) {
+        let count = 0;
+        for (const c of b.sides?.[mySide] || []) {
+          for (const d of c.djinn || []) if (d.element === element && d.state === 'standby') count += 1;
+        }
+        for (const tier of SUMMONS[element]) {
+          if (count >= tier.cost) {
+            cmds.push(`<button type="button" class="dp-cmd" data-bsummon="${element}" data-bcost="${tier.cost}">Tame Burst: ${esc(tier.name)} <small>${tier.cost} standby</small></button>`);
+          }
         }
       }
+      cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
+      this.battleCmdsEl.innerHTML = cmds.join('');
+      return;
     }
-    cmds.push('<button type="button" class="dp-cmd" data-bact="defend">Defend</button>');
+
+    if (this.battleSub === 'item') {
+      this.battleMsgEl.textContent = 'Use an item from your loot.';
+      const items = (this.character?.loot || []).filter((i) => (i.qty || 1) > 0);
+      const cmds = items.map((i) => {
+        const key = `${i.id} ${i.name || ''}`.toLowerCase();
+        const kind = /smoke|bomb|flee|escape/.test(key) ? 'run' : /ether|mana|dew|tonic|elixir/.test(key) ? 'pp' : 'heal';
+        const tag = kind === 'run' ? 'escape' : kind === 'pp' ? '+PP' : 'heal';
+        return `<button type="button" class="dp-cmd" data-bitem="${esc(i.id)}" data-bkind="${kind}" data-bname="${esc(i.name || i.id)}">${esc(i.name || i.id)} <small>x${i.qty || 1} · ${tag}</small></button>`;
+      });
+      if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No items in your loot</button>');
+      cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
+      this.battleCmdsEl.innerHTML = cmds.join('');
+      return;
+    }
+
+    this.battleMsgEl.textContent = `Choose an action. PP ${Math.round(me.pp)}/${Math.round(me.maxPp)}.`;
+    const cmds = [
+      '<button type="button" class="dp-cmd dp-cmd--primary" data-bact="attack">ATTACK</button>',
+      `<button type="button" class="dp-cmd" data-bsub="skill">SKILL <small>${(me.skills || []).length} skills</small></button>`,
+      `<button type="button" class="dp-cmd" data-bsub="item">ITEM <small>${(this.character?.loot || []).length} stacks</small></button>`,
+      '<button type="button" class="dp-cmd" data-bact="defend">DEFEND</button>',
+      `<button type="button" class="dp-cmd" data-bact="run" ${b.kind === 'pvp' ? 'disabled title="You cannot flee a duel"' : ''}>RUN</button>`,
+    ];
     this.battleCmdsEl.innerHTML = cmds.join('');
   }
 
@@ -938,6 +992,7 @@ export class DepthsClient {
     if (!this.battle) return;
     this.battleWaiting = true;
     this.battlePending = null;
+    this.battleSub = null;
     this.send({ type: 'battle_action', battleId: this.battle.id, action });
     this.renderBattle();
   }
@@ -951,6 +1006,13 @@ export class DepthsClient {
     const foes = (b.sides?.[foeSide] || []).filter((c) => c.alive && c.hp > 0);
     const allies = (b.sides?.[mySide] || []).filter((c) => c.alive && c.hp > 0);
 
+    const subBtn = target.closest('[data-bsub]');
+    if (subBtn) {
+      this.battleSub = subBtn.getAttribute('data-bsub') === 'main' ? null : subBtn.getAttribute('data-bsub');
+      this.battlePending = null;
+      this.renderBattle();
+      return;
+    }
     const targetBtn = target.closest('[data-btarget]');
     if (targetBtn) {
       const id = targetBtn.getAttribute('data-btarget');
@@ -978,6 +1040,23 @@ export class DepthsClient {
         }
       } else if (kind === 'defend') {
         this.sendBattleAction({ type: 'defend' });
+      } else if (kind === 'run') {
+        this.sendBattleAction({ type: 'run' });
+      }
+      return;
+    }
+    const itemBtn = target.closest('[data-bitem]');
+    if (itemBtn) {
+      const itemId = itemBtn.getAttribute('data-bitem');
+      const kind = itemBtn.getAttribute('data-bkind') || 'heal';
+      const itemName = itemBtn.getAttribute('data-bname') || itemId;
+      if (kind === 'run') {
+        this.sendBattleAction({ type: 'item', itemId, itemName });
+      } else if (allies.length === 1) {
+        this.sendBattleAction({ type: 'item', itemId, itemName, targetId: allies[0].id });
+      } else {
+        this.battlePending = { mode: 'ally', label: itemName, action: { type: 'item', itemId, itemName } };
+        this.renderBattle();
       }
       return;
     }
@@ -1005,7 +1084,7 @@ export class DepthsClient {
       const djinnId = djinnBtn.getAttribute('data-bdjinn');
       if (foes.length === 1) this.sendBattleAction({ type: 'djinn', djinnId, targetId: foes[0].id });
       else {
-        this.battlePending = { mode: 'foe', label: 'Djinn strike', action: { type: 'djinn', djinnId } };
+        this.battlePending = { mode: 'foe', label: 'Tame strike', action: { type: 'djinn', djinnId } };
         this.renderBattle();
       }
       return;
@@ -1176,6 +1255,444 @@ export class DepthsClient {
     this.raf = requestAnimationFrame(this.frame);
   }
 
+  drawDungeonScene(ctx, t, room, roomInfo) {
+    const theme = this.floor?.theme || {
+      floorA: '#302a23', floorB: '#28221c', grout: 'rgba(0,0,0,0.28)', wall: '#4d3f2d', wallDark: '#161109',
+      accent: '#f0c97a', glow: 'rgba(240,201,122,0.16)',
+    };
+    const depth = this.floor?.depth || 1;
+    const drawGlow = (x, y, r, alpha) => {
+      const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, `rgba(255,214,140,${alpha})`);
+      g.addColorStop(1, 'rgba(255,214,140,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const tag = (x, y, text, color, bg = 'rgba(10,8,6,0.74)') => {
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      const w = ctx.measureText(text).width + 10;
+      ctx.fillStyle = bg;
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(x - w / 2, y - 11, w, 14, 4);
+        ctx.fill();
+      } else ctx.fillRect(x - w / 2, y - 11, w, 14);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y);
+    };
+    // Backdrop + stone tile floor
+    ctx.fillStyle = theme.wallDark;
+    ctx.fillRect(0, 0, 768, 512);
+    for (let ty = 1; ty < 15; ty += 1) {
+      for (let tx = 1; tx < 23; tx += 1) {
+        const even = (tx + ty) % 2 === 0;
+        ctx.fillStyle = even ? theme.floorA : theme.floorB;
+        ctx.fillRect(tx * 32, ty * 32, 32, 32);
+        ctx.fillStyle = 'rgba(255,255,255,0.04)';
+        ctx.fillRect(tx * 32, ty * 32, 32, 2);
+        ctx.fillStyle = theme.grout;
+        ctx.fillRect(tx * 32, ty * 32 + 30, 32, 2);
+        ctx.fillRect(tx * 32 + 30, ty * 32, 2, 32);
+        if ((tx * 7 + ty * 13 + depth * 5) % 11 === 0) {
+          ctx.fillStyle = 'rgba(0,0,0,0.2)';
+          ctx.fillRect(tx * 32 + 8, ty * 32 + 11, 12, 3);
+        }
+      }
+    }
+    // Outer wall bricks
+    const brick = (x, y, w, h) => {
+      ctx.fillStyle = theme.wall;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      ctx.fillRect(x, y, w, 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.fillRect(x, y + h - 3, w, 3);
+    };
+    for (let x = 0; x < 768; x += 48) {
+      brick(x + 1, 0, 46, 15);
+      brick(x + 25, 16, 46, 15);
+      brick(x + 1, 481, 46, 15);
+      brick(x + 25, 497, 46, 15);
+    }
+    for (let y = 32; y < 480; y += 32) {
+      brick(0, y + 1, 15, 30);
+      brick(16, y + 17, 15, 30);
+      brick(753, y + 1, 15, 30);
+      brick(737, y + 17, 15, 30);
+    }
+    // Doorways with warm glow
+    const doorY = 256;
+    const drawDoor = (side) => {
+      const west = side === 'west';
+      const x = west ? 0 : 736;
+      ctx.fillStyle = '#070605';
+      ctx.fillRect(x, doorY - 50, 32, 100);
+      const grad = ctx.createLinearGradient(x, 0, x + 32, 0);
+      const pulse = 0.45 + 0.15 * Math.sin(t * 3 + (west ? 0 : 1.4));
+      grad.addColorStop(west ? 0 : 1, 'rgba(255,220,150,0)');
+      grad.addColorStop(west ? 1 : 0, `rgba(255,220,150,${pulse})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, doorY - 46, 32, 92);
+      ctx.strokeStyle = theme.wall;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      const fx = west ? 30 : 738;
+      ctx.moveTo(fx, doorY - 50);
+      ctx.lineTo(fx, doorY + 50);
+      ctx.stroke();
+    };
+    if (roomInfo.doorWest) drawDoor('west');
+    if (roomInfo.doorEast) drawDoor('east');
+    // Room props
+    for (const pr of roomInfo.props || []) {
+      const px = pr.x;
+      const py = pr.y;
+      if (pr.kind === 'torch') {
+        const flick = 0.82 + 0.18 * Math.sin(t * 9 + px * 0.2);
+        drawGlow(px, py - 10, 76 * flick, 0.22);
+        ctx.fillStyle = '#3a2a18';
+        ctx.fillRect(px - 3, py - 4, 6, 20);
+        ctx.fillStyle = '#6b4d28';
+        ctx.fillRect(px - 7, py - 8, 14, 5);
+        ctx.fillStyle = '#ffb54a';
+        ctx.beginPath();
+        ctx.moveTo(px, py - 27 * flick);
+        ctx.quadraticCurveTo(px + 8, py - 13, px, py - 9);
+        ctx.quadraticCurveTo(px - 8, py - 13, px, py - 27 * flick);
+        ctx.fill();
+        ctx.fillStyle = '#fff0b8';
+        ctx.beginPath();
+        ctx.ellipse(px, py - 14, 2.6, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pr.kind === 'crystal') {
+        drawGlow(px, py, 46, 0.18);
+        ctx.fillStyle = theme.accent;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 20);
+        ctx.lineTo(px + 9, py + 8);
+        ctx.lineTo(px - 9, py + 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.moveTo(px, py - 20);
+        ctx.lineTo(px + 3, py + 6);
+        ctx.lineTo(px - 2, py + 6);
+        ctx.closePath();
+        ctx.fill();
+      } else if (pr.kind === 'banner') {
+        ctx.fillStyle = '#221a12';
+        ctx.fillRect(px - 11, py - 22, 22, 4);
+        ctx.fillStyle = theme.wall;
+        ctx.fillRect(px - 8, py - 18, 16, 30);
+        ctx.fillStyle = theme.accent;
+        ctx.fillRect(px - 8, py - 18, 16, 4);
+        ctx.beginPath();
+        ctx.moveTo(px - 8, py + 12);
+        ctx.lineTo(px, py + 18);
+        ctx.lineTo(px + 8, py + 12);
+        ctx.closePath();
+        ctx.fill();
+      } else if (pr.kind === 'rubble') {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(px, py + 6, 14, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = theme.wall;
+        ctx.fillRect(px - 9, py - 2, 10, 8);
+        ctx.fillRect(px + 2, py + 1, 7, 6);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(px - 9, py - 2, 10, 2);
+      } else if (pr.kind === 'moss' || pr.kind === 'roots') {
+        ctx.fillStyle = pr.kind === 'moss' ? 'rgba(120,180,96,0.4)' : 'rgba(120,90,60,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(px, py, 16, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(190,230,150,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(px - 5, py - 2, 6, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pr.kind === 'bones') {
+        ctx.strokeStyle = 'rgba(232,224,204,0.75)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(px - 9, py - 4);
+        ctx.lineTo(px + 9, py + 4);
+        ctx.moveTo(px - 9, py + 4);
+        ctx.lineTo(px + 9, py - 4);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(232,224,204,0.85)';
+        ctx.beginPath();
+        ctx.arc(px - 9, py, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pr.kind === 'ember') {
+        const flick = 0.6 + 0.4 * Math.sin(t * 5 + px);
+        ctx.fillStyle = `rgba(255,120,60,${0.35 + 0.3 * flick})`;
+        ctx.beginPath();
+        ctx.ellipse(px, py + 2, 13, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,210,120,${0.4 + 0.4 * flick})`;
+        ctx.fillRect(px - 2, py - 8 - flick * 4, 4, 8);
+      }
+    }
+    // Pillars
+    for (const p of roomInfo.pillars || []) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(p.x + 4, p.y + p.h - 4, p.w, 8);
+      ctx.fillStyle = theme.wall;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(p.x, p.y, p.w, 8);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(p.x + p.w - 6, p.y, 6, p.h);
+      ctx.fillRect(p.x - 4, p.y - 6, p.w + 8, 8);
+      ctx.fillRect(p.x - 4, p.y + p.h - 4, p.w + 8, 8);
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x, p.y, p.w, p.h);
+    }
+    // Magic chest
+    const chest = room?.chest;
+    if (chest && chest.roomIndex === room?.roomIndex) {
+      const x = chest.x - 20;
+      const y = chest.y - 18;
+      if (!chest.opened) drawGlow(chest.x, chest.y, chest.unlocked ? 56 : 28, chest.unlocked ? 0.3 : 0.1);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(chest.x, chest.y + 20, 22, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = chest.opened ? '#4e3a1c' : chest.unlocked ? '#c9973c' : '#6d5330';
+      ctx.fillRect(x, y, 40, 36);
+      ctx.fillStyle = chest.opened ? '#2f2211' : '#f0cf7a';
+      ctx.fillRect(x + 3, y + 3, 34, 7);
+      ctx.fillStyle = chest.opened ? '#231a0d' : '#8a6a35';
+      ctx.fillRect(x + 3, y + 16, 34, 3);
+      if (!chest.opened) {
+        ctx.fillStyle = chest.unlocked ? '#fff2c4' : '#b39258';
+        ctx.fillRect(x + 16, y + 14, 8, 11);
+        ctx.fillStyle = '#2a1f10';
+        ctx.fillRect(x + 19, y + 18, 2, 4);
+      }
+      ctx.strokeStyle = '#17110b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, 40, 36);
+      if (chest.unlocked && !chest.opened) {
+        const pulse = 0.4 + 0.3 * Math.sin(t * 4);
+        ctx.strokeStyle = `rgba(255,224,130,${pulse})`;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x - 4, y - 4, 48, 44);
+      }
+    }
+    // Ladder
+    const ladder = room?.ladder;
+    if (ladder && ladder.roomIndex === room?.roomIndex) {
+      const x = ladder.x - 20;
+      const y = ladder.y - 20;
+      if (ladder.unlocked) drawGlow(ladder.x, ladder.y, 52, 0.24);
+      ctx.fillStyle = '#0a0705';
+      ctx.beginPath();
+      ctx.ellipse(ladder.x, ladder.y + 2, 22, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = ladder.unlocked ? '#f0cf7a' : '#6b5b45';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 2, y, 36, 34);
+      ctx.beginPath();
+      for (let i = 1; i <= 4; i += 1) {
+        ctx.moveTo(x + 2, y + i * 7);
+        ctx.lineTo(x + 38, y + i * 7);
+      }
+      ctx.stroke();
+      if (ladder.unlocked) {
+        const pulse = 0.4 + 0.3 * Math.sin(t * 4 + 1);
+        ctx.strokeStyle = `rgba(255,224,130,${pulse})`;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x - 4, y - 4, 48, 42);
+      }
+    }
+    // Unique NPC every 5 floors
+    const npc = this.floor?.npc;
+    if (npc && npc.roomIndex === room?.roomIndex) {
+      const bob = Math.sin(t * 2) * 1.2;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(npc.x, npc.y + 16, 14, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = theme.wall;
+      ctx.beginPath();
+      ctx.moveTo(npc.x, npc.y - 32 + bob);
+      ctx.lineTo(npc.x + 15, npc.y + 14);
+      ctx.lineTo(npc.x - 15, npc.y + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(npc.x - 2, npc.y - 26 + bob, 4, 34);
+      ctx.fillStyle = '#f6d9b0';
+      ctx.beginPath();
+      ctx.arc(npc.x, npc.y - 30 + bob, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = theme.wallDark;
+      ctx.fillRect(npc.x - 6, npc.y - 38 + bob, 12, 4);
+      ctx.fillStyle = '#12100e';
+      ctx.fillRect(npc.x - 4, npc.y - 32 + bob, 2, 2);
+      ctx.fillRect(npc.x + 2, npc.y - 32 + bob, 2, 2);
+      tag(npc.x, npc.y - 48, `${npc.name} · ${npc.title}`, '#ffe08a');
+    }
+    // Monsters
+    for (const e of room?.enemies || []) {
+      const col = ELEMENT_COLOR[e.element] || '#9a6fc0';
+      const big = !!e.isBoss;
+      const r = big ? 21 : 15;
+      const bob = Math.sin(t * 2.2 + e.x * 0.05) * 1.5;
+      if (big) drawGlow(e.x, e.y + bob, 62, 0.22);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + r + 2, r * 1.05, r * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(e.x, e.y + bob);
+      const dark = 'rgba(0,0,0,0.45)';
+      if (e.kind === 'bat') {
+        ctx.fillStyle = dark;
+        ctx.beginPath();
+        ctx.moveTo(-r, -4);
+        ctx.lineTo(-r * 1.9, -14);
+        ctx.lineTo(-r * 1.3, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(r, -4);
+        ctx.lineTo(r * 1.9, -14);
+        ctx.lineTo(r * 1.3, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-8, -r + 3);
+        ctx.lineTo(-5, -r - 7);
+        ctx.lineTo(-2, -r + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(8, -r + 3);
+        ctx.lineTo(5, -r - 7);
+        ctx.lineTo(2, -r + 2);
+        ctx.closePath();
+        ctx.fill();
+      } else if (e.kind === 'slime') {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(-r, r);
+        ctx.quadraticCurveTo(-r * 1.1, -r * 0.8, 0, -r);
+        ctx.quadraticCurveTo(r * 1.1, -r * 0.8, r, r);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.35, -r * 0.45, r * 0.3, r * 0.18, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.kind === 'skeleton') {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.2, r * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-r * 0.5, r * 0.3, r, r * 0.45);
+        ctx.fillStyle = '#12100e';
+        ctx.fillRect(-r * 0.42, -r * 0.35, r * 0.28, r * 0.3);
+        ctx.fillRect(r * 0.14, -r * 0.35, r * 0.28, r * 0.3);
+        ctx.fillStyle = '#e8e0cc';
+        ctx.fillRect(-r * 0.4, -r * 0.42, r * 0.22, r * 0.12);
+        ctx.fillRect(r * 0.16, -r * 0.42, r * 0.22, r * 0.12);
+        ctx.fillStyle = '#12100e';
+        for (let i = -2; i <= 2; i += 1) ctx.fillRect(i * r * 0.16 - 1, r * 0.5, 2, r * 0.25);
+      } else if (e.kind === 'wisp') {
+        drawGlow(0, 0, r * 2.2, 0.25);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.5);
+        ctx.quadraticCurveTo(r, -r * 0.2, r * 0.6, r * 0.6);
+        ctx.quadraticCurveTo(0, r * 1.2, -r * 0.6, r * 0.6);
+        ctx.quadraticCurveTo(-r, -r * 0.2, 0, -r * 1.5);
+        ctx.fill();
+      } else if (e.kind === 'wraith') {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.2);
+        ctx.quadraticCurveTo(r, -r * 0.4, r * 0.9, r);
+        ctx.lineTo(r * 0.3, r * 0.6);
+        ctx.lineTo(-r * 0.3, r);
+        ctx.lineTo(-r * 0.9, r);
+        ctx.quadraticCurveTo(-r, -r * 0.4, 0, -r * 1.2);
+        ctx.fill();
+        ctx.fillStyle = '#0d0a14';
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.25, r * 0.5, r * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.kind === 'golem' || e.kind === 'chimera') {
+        ctx.fillStyle = col;
+        ctx.fillRect(-r, -r * 0.9, r * 2, r * 1.8);
+        ctx.fillRect(-r * 1.3, -r * 0.4, r * 0.4, r * 1.1);
+        ctx.fillRect(r * 0.9, -r * 0.5, r * 0.45, r * 1.2);
+        if (e.kind === 'chimera') {
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.7, -r * 0.9);
+          ctx.lineTo(-r * 1.1, -r * 1.7);
+          ctx.lineTo(-r * 0.3, -r * 1.0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(r * 0.7, -r * 0.9);
+          ctx.lineTo(r * 1.1, -r * 1.7);
+          ctx.lineTo(r * 0.3, -r * 1.0);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(-r, -r * 0.9, r * 2, 4);
+      } else {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.5, r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-r * 0.75, 0, r * 1.5, r);
+        ctx.fillRect(-r * 1.15, 2, r * 0.45, r * 0.8);
+        ctx.fillRect(r * 0.7, 2, r * 0.45, r * 0.8);
+      }
+      // Eyes
+      ctx.fillStyle = big ? '#ffd98a' : '#fff6dd';
+      ctx.fillRect(-r * 0.52, -r * 0.42, r * 0.34, r * 0.28);
+      ctx.fillRect(r * 0.18, -r * 0.42, r * 0.34, r * 0.28);
+      ctx.fillStyle = '#12100e';
+      ctx.fillRect(-r * 0.44, -r * 0.36, r * 0.14, r * 0.14);
+      ctx.fillRect(r * 0.28, -r * 0.36, r * 0.14, r * 0.14);
+      ctx.restore();
+      if (big) {
+        ctx.fillStyle = '#ffd45e';
+        ctx.beginPath();
+        ctx.moveTo(e.x - 14, e.y - r * 1.05 + bob);
+        ctx.lineTo(e.x - 10, e.y - r * 1.6 + bob);
+        ctx.lineTo(e.x - 4, e.y - r * 1.2 + bob);
+        ctx.lineTo(e.x, e.y - r * 1.7 + bob);
+        ctx.lineTo(e.x + 4, e.y - r * 1.2 + bob);
+        ctx.lineTo(e.x + 10, e.y - r * 1.6 + bob);
+        ctx.lineTo(e.x + 14, e.y - r * 1.05 + bob);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const hpW = big ? 68 : 46;
+      ctx.fillStyle = 'rgba(10,8,6,0.78)';
+      ctx.fillRect(e.x - hpW / 2, e.y - r - 26 + bob, hpW, 6);
+      ctx.fillStyle = big ? '#ffb347' : '#d6493a';
+      ctx.fillRect(e.x - hpW / 2 + 1, e.y - r - 25 + bob, (hpW - 2) * Math.max(0, e.hp / Math.max(1, e.maxHp)), 4);
+      tag(e.x, e.y - r - 32 + bob, `${big ? '★ ' : ''}${e.name}`, big ? '#ffd98a' : '#f6ecd8');
+    }
+  }
+
   draw(t) {
     const ctx = this.ctx;
     const can = this.canvas;
@@ -1208,140 +1725,7 @@ export class DepthsClient {
 
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (w / 2 - camX * scale), dpr * (h / 2 - camY * scale));
 
-    // Dungeon floor
-    ctx.fillStyle = '#2a2119';
-    ctx.fillRect(0, 0, 768, 512);
-    for (let ty = 0; ty < 16; ty += 1) {
-      for (let tx = 0; tx < 24; tx += 1) {
-        const dark = (tx + ty) % 2 === 0;
-        ctx.fillStyle = dark ? '#2d241b' : '#272019';
-        ctx.fillRect(tx * 32, ty * 32, 32, 32);
-      }
-    }
-    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= 768; x += 32) {
-      ctx.beginPath();
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, 512);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= 512; y += 32) {
-      ctx.beginPath();
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(768, y + 0.5);
-      ctx.stroke();
-    }
-    // Outer walls
-    ctx.strokeStyle = '#120e0a';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(0, 0, 768, 512);
-    ctx.strokeStyle = '#4a3823';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(2, 2, 764, 508);
-    // Door gaps (west/east) when the room connects
-    const doorY = 256;
-    if (roomInfo.doorWest) {
-      ctx.fillStyle = '#0c0906';
-      ctx.fillRect(0, doorY - 56, 10, 112);
-      ctx.fillStyle = 'rgba(245,200,110,0.28)';
-      ctx.fillRect(6, doorY - 44, 6, 88);
-    }
-    if (roomInfo.doorEast) {
-      ctx.fillStyle = '#0c0906';
-      ctx.fillRect(758, doorY - 56, 10, 112);
-      ctx.fillStyle = 'rgba(245,200,110,0.28)';
-      ctx.fillRect(756, doorY - 44, 6, 88);
-    }
-    // Pillars
-    for (const p of roomInfo.pillars || []) {
-      ctx.fillStyle = '#3d2e1d';
-      ctx.fillRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = '#5a442b';
-      ctx.fillRect(p.x, p.y, p.w, 8);
-      ctx.strokeStyle = '#17110b';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(p.x, p.y, p.w, p.h);
-    }
-    // Chest
-    const chest = room?.chest;
-    if (chest && chest.roomIndex === room?.roomIndex) {
-      const x = chest.x - 18;
-      const y = chest.y - 18;
-      ctx.fillStyle = chest.opened ? '#5a4320' : chest.unlocked ? '#c9973c' : '#6d5330';
-      ctx.fillRect(x, y, 36, 36);
-      ctx.fillStyle = chest.opened ? '#3a2a14' : '#f0cf7a';
-      ctx.fillRect(x + 4, y + 4, 28, 6);
-      if (!chest.opened) {
-        ctx.fillStyle = chest.unlocked ? '#fff2c4' : '#b39258';
-        ctx.fillRect(x + 15, y + 14, 6, 9);
-        if (chest.unlocked) {
-          const pulse = 0.35 + 0.25 * Math.sin(t * 4);
-          ctx.strokeStyle = `rgba(255,224,130,${pulse})`;
-          ctx.lineWidth = 3;
-          ctx.strokeRect(x - 4, y - 4, 44, 44);
-        }
-      }
-      ctx.strokeStyle = '#17110b';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, 36, 36);
-    }
-    // Ladder
-    const ladder = room?.ladder;
-    if (ladder && ladder.roomIndex === room?.roomIndex) {
-      const x = ladder.x - 18;
-      const y = ladder.y - 18;
-      ctx.fillStyle = '#0c0906';
-      ctx.fillRect(x, y, 36, 36);
-      ctx.strokeStyle = ladder.unlocked ? '#f0cf7a' : '#6b5b45';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(x + 4, y + 2, 28, 32);
-      ctx.beginPath();
-      for (let i = 1; i <= 3; i += 1) {
-        ctx.moveTo(x + 4, y + 2 + i * 8);
-        ctx.lineTo(x + 32, y + 2 + i * 8);
-      }
-      ctx.stroke();
-      if (ladder.unlocked) {
-        const pulse = 0.35 + 0.25 * Math.sin(t * 4 + 1);
-        ctx.strokeStyle = `rgba(255,224,130,${pulse})`;
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x - 4, y - 4, 44, 44);
-      }
-    }
-    // Enemies
-    for (const e of room?.enemies || []) {
-      const col = ELEMENT_COLOR[e.element] || '#9a6fc0';
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y + 14, 15, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, 15, Math.PI, 0);
-      ctx.lineTo(e.x + 15, e.y + 12);
-      ctx.lineTo(e.x - 15, e.y + 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#15100b';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = '#fff6dd';
-      ctx.fillRect(e.x - 7, e.y - 4, 5, 5);
-      ctx.fillRect(e.x + 2, e.y - 4, 5, 5);
-      ctx.fillStyle = '#12100e';
-      ctx.fillRect(e.x - 6, e.y - 3, 2, 2);
-      ctx.fillRect(e.x + 3, e.y - 3, 2, 2);
-      // HP bar + name
-      ctx.fillStyle = 'rgba(10,8,6,0.75)';
-      ctx.fillRect(e.x - 22, e.y - 36, 44, 6);
-      ctx.fillStyle = '#d6493a';
-      ctx.fillRect(e.x - 21, e.y - 35, 42 * Math.max(0, e.hp / Math.max(1, e.maxHp)), 4);
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#f6ecd8';
-      ctx.fillText(e.name, e.x, e.y - 40);
-    }
+    this.drawDungeonScene(ctx, t, room, roomInfo);
     // Actors: other players, agents, then the hero
     const others = [...(room?.players || []).filter((p) => p.id !== this.myId), ...(room?.agents || []).filter((a) => a.id !== this.myId)];
     const drawActor = (a, isMe) => {
@@ -1370,13 +1754,18 @@ export class DepthsClient {
       ctx.font = 'bold 10px sans-serif';
       ctx.textAlign = 'center';
       const label = isMe ? 'YOU' : a.agentTag ? `${a.name} [AGENT]` : a.name;
+      const tw = ctx.measureText(label).width + 10;
+      ctx.fillStyle = 'rgba(10,8,6,0.74)';
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(a.x - tw / 2, a.y - 50, tw, 14, 4);
+        ctx.fill();
+      } else ctx.fillRect(a.x - tw / 2, a.y - 50, tw, 14);
       ctx.fillStyle = isMe ? '#f5d27a' : a.agentTag ? '#ffe08a' : '#f6ecd8';
-      ctx.fillText(label, a.x, a.y - 38);
+      ctx.fillText(label, a.x, a.y - 39);
       if (a.agentTag) {
-        ctx.fillStyle = 'rgba(20,16,10,0.85)';
-        const tw = ctx.measureText(label).width + 8;
         ctx.fillStyle = '#d9b25f';
-        ctx.fillRect(a.x - tw / 2, a.y - 51, tw, 3);
+        ctx.fillRect(a.x - tw / 2 + 4, a.y - 37, tw - 8, 2);
       }
       if (!isMe) {
         ctx.fillStyle = 'rgba(10,8,6,0.75)';
@@ -1393,7 +1782,7 @@ export class DepthsClient {
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(245,210,122,0.9)';
-      ctx.fillText('Floor clear — open the chest in the Sunken Vault.', 384, 32);
+      ctx.fillText('Floor clear — open the glowing chest in the vault (room 3).', 384, 32);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }

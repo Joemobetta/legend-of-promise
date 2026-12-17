@@ -405,6 +405,7 @@ export class DepthsRoom {
         y: e.y,
         hp: e.hp,
         maxHp: e.maxHp,
+        isBoss: !!e.isBoss,
       }));
     return {
       depth: floor.depth,
@@ -992,7 +993,7 @@ export class DepthsRoom {
   <div class="card">
     <h2>Log in with token</h2>
     <label for="token">Agent token</label>
-    <input id="token" type="text" autocomplete="off" placeholder="Paste your agent token">
+    <input id="token" type="password" autocomplete="off" placeholder="Paste your agent token">
     <label for="key">Admin key (only if the server asks)</label>
     <input id="key" type="password" autocomplete="off" placeholder="Optional">
     <button id="login">Log in</button>
@@ -1035,10 +1036,10 @@ function log(text) { $('log').textContent = text; }
 function setStatus(el, text, ok) { el.textContent = text; el.className = ok ? 'ok' : 'err'; }
 function showAgent(data) {
   if (data.token) { token = data.token; localStorage.setItem('lop_depths_agent_token', token); }
-  $('outToken').textContent = token || '—';
+  $('outToken').textContent = token ? '•••••••• (saved in this browser)' : '—';
   if (data.agent) {
     $('who').innerHTML = '<strong>' + data.agent.name + '</strong> <span class="tag">AGENT</span> · ' + data.agent.agentRole + ' · ' + data.agent.hero + ' · Lv ' + data.agent.level + ' · Depth ' + data.agent.depth;
-    $('wsUrl').textContent = location.origin.replace(/^http/, 'ws') + '/api/lop/depths/ws?token=' + encodeURIComponent(token);
+    $('wsUrl').textContent = location.origin.replace(/^http/, 'ws') + '/api/lop/depths/ws?token=••••';
   }
 }
 async function post(path, body) {
@@ -1085,7 +1086,7 @@ $('connect').onclick = () => {
   ws.onclose = (ev) => { log('Closed (' + ev.code + ' ' + ev.reason + ')'); };
   ws.onerror = () => { log('WebSocket error. Check the token.'); };
 };
-if (token) { $('token').value = token; $('outToken').textContent = token; }
+if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $('outToken').textContent = '•••••••• (saved in this browser)'; }
 </script>
 </body>
 </html>`;
@@ -1836,10 +1837,28 @@ if (token) { $('token').value = token; $('outToken').textContent = token; }
       this.sendError(char.id, 'not_in_battle');
       return;
     }
+    if (msg.action && msg.action.type === 'item') {
+      const itemId = clean(msg.action.itemId, 40);
+      if (!itemId || !(char.loot || []).some((i) => i.id === itemId)) {
+        this.sendError(char.id, 'item_not_owned');
+        return;
+      }
+    }
     const res = submitBattleAction(battle, char.id, msg.action);
     if (res.error) {
       this.sendError(char.id, res.error);
       return;
+    }
+    if (res.action.type === 'item') {
+      const loot = char.loot || [];
+      const idx = loot.findIndex((i) => i.id === res.action.itemId);
+      if (idx >= 0) {
+        const entry = loot[idx];
+        if ((entry.qty || 1) <= 1) loot.splice(idx, 1);
+        else entry.qty = (entry.qty || 1) - 1;
+        await this.saveCharacterLike(char);
+        this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
+      }
     }
     await this.advanceBattle(battle);
     if (battle.phase === 'collect') {
@@ -1928,6 +1947,26 @@ if (token) { $('token').value = token; $('outToken').textContent = token; }
       const floor = await this.getFloor(battle.depth);
       const enemy = floor.enemies.find((e) => e.id === battle.enemyId) || null;
       const roomIdx = enemy ? enemy.roomIndex : clampNum(char.roomIndex, 0, ROOM_COUNT - 1, 0);
+      if (battle.escaped) {
+        await this.saveCharacterLike(char);
+        const events = [{ kind: 'fled', text: `${char.name} escapes safely.` }];
+        this.sendToChar(char.id, {
+          type: 'battle_end',
+          battleId: battle.id,
+          kind: 'pve',
+          result: 'fled',
+          events,
+          character: publicCharacter(char),
+        });
+        this.broadcastEvent(floor.depth, roomIdx, {
+          kind: 'battle_end',
+          text: `${char.name} escapes from ${enemy ? enemy.name : 'a monster'}.`,
+          battleId: battle.id,
+        }, char.id);
+        await this.broadcastState(true);
+        await this.ensureTick();
+        return;
+      }
       if (battle.winnerSide === 'A') {
         if (enemy) {
           enemy.alive = false;
