@@ -175,47 +175,158 @@ class Client {
     }
     await this.stop();
   }
+  // ---- DRAFT: grid BFS path walking over the current room solids (5-room layouts are not simple lanes) ----
+  _gridCells() {
+    const xs = [];
+    const ys = [];
+    for (let x = 72; x <= 696; x += 8) xs.push(x);
+    for (let y = 72; y <= 440; y += 8) ys.push(y);
+    return { xs, ys };
+  }
+  _cellFree(x, y, solids, R = 16) {
+    if (x - R < 56 || x + R > 712 || y - R < 56 || y + R > 456) return false;
+    for (const s of solids || []) {
+      if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return false;
+    }
+    return true;
+  }
+  _bfsPath(start, goalFn, solids) {
+    const { xs, ys } = this._gridCells();
+    const cols = xs.length;
+    const rows = ys.length;
+    const free = new Uint8Array(cols * rows);
+    for (let c = 0; c < cols; c += 1) for (let r = 0; r < rows; r += 1) free[r * cols + c] = this._cellFree(xs[c], ys[r], solids) ? 1 : 0;
+    let startIdx = -1;
+    let sd = Infinity;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        if (!free[r * cols + c]) continue;
+        const d = Math.hypot(xs[c] - start.x, ys[r] - start.y);
+        if (d < sd) { sd = d; startIdx = r * cols + c; }
+      }
+    }
+    if (startIdx < 0 || sd > 30) return null;
+    const prev = new Int32Array(cols * rows).fill(-2);
+    prev[startIdx] = -1;
+    const q = [startIdx];
+    let goalIdx = -1;
+    for (let qi = 0; qi < q.length; qi += 1) {
+      const cur = q[qi];
+      const c = cur % cols;
+      const r = (cur - c) / cols;
+      if (goalFn(xs[c], ys[r])) { goalIdx = cur; break; }
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nc = c + dc;
+        const nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+        const ni = nr * cols + nc;
+        if (!free[ni] || prev[ni] !== -2) continue;
+        prev[ni] = cur;
+        q.push(ni);
+      }
+    }
+    if (goalIdx < 0) return null;
+    const path = [];
+    for (let cur = goalIdx; cur >= 0; cur = prev[cur]) {
+      const c = cur % cols;
+      const r = (cur - c) / cols;
+      path.push({ x: xs[c], y: ys[r] });
+    }
+    path.reverse();
+    return path;
+  }
+  async _walkGoal(goalCellFn, doneFn, timeoutMs = 20000) {
+    const t0 = Date.now();
+    let lastPos = this.me();
+    let lastProgress = Date.now();
+    while (Date.now() - t0 < timeoutMs) {
+      if (doneFn()) { this._dir = null; await this.moveInput(null, false); return true; }
+      const me = this.me();
+      const path = this._bfsPath(me, goalCellFn, this.state.solids);
+      if (!path || !path.length) {
+        this._dir = null;
+        await this.moveInput(null, false);
+        throw new Error(`no path from ${Math.round(me.x)},${Math.round(me.y)} in room ${this.state.roomIndex}`);
+      }
+      let wi = 0;
+      while (wi < path.length - 1 && Math.hypot(path[wi].x - me.x, path[wi].y - me.y) < 10) wi += 1;
+      const node = path[wi];
+      const dx = node.x - me.x;
+      const dy = node.y - me.y;
+      const dir = Math.abs(dx) >= Math.abs(dy) && Math.abs(dx) > 0.5 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      const ax = dir === 'right' || dir === 'left' ? 'x' : 'y';
+      const goal = node[ax] + (dir === 'right' || dir === 'down' ? 4 : -4);
+      if (this._dir !== dir) { this._dir = dir; await this.moveInput(dir, true); }
+      const t1 = Date.now();
+      let p0 = { x: me.x, y: me.y };
+      let idle = 0;
+      while (Date.now() - t1 < 600) {
+        await sleep(22);
+        if (doneFn()) break;
+        const now = this.me();
+        const cur = now[ax];
+        if (dir === 'right' || dir === 'down' ? cur >= goal : cur <= goal) break;
+        if (Math.hypot(now.x - p0.x, now.y - p0.y) < 0.2) { idle += 1; if (idle >= 5) break; } else { idle = 0; p0 = { x: now.x, y: now.y }; }
+      }
+      const now = this.me();
+      if (Math.hypot(now.x - lastPos.x, now.y - lastPos.y) > 1) { lastPos = { x: now.x, y: now.y }; lastProgress = Date.now(); }
+      else if (Date.now() - lastProgress > 2500) {
+        this._dir = null;
+        await this.moveInput(null, false);
+        await sleep(80);
+        lastProgress = Date.now();
+      }
+    }
+    this._dir = null;
+    await this.moveInput(null, false);
+    return false;
+  }
   async goToRoom(targetRoom) {
     if (this.state.roomIndex === targetRoom) return;
-    if (Math.abs(this.me().y - 256) > 28) await this.walkVerticalTo(256, 20);
-    const start = Date.now();
-    while (Date.now() - start < 25000) {
-      this._dir = null;
-      const cur = this.state.roomIndex;
-      if (cur === targetRoom) return;
-      const dir = targetRoom > cur ? 'right' : 'left';
-      await this.moveInput(dir, true);
-      const before = cur;
-      await sleep(150);
-      let changed = false;
-      const t0 = Date.now();
-      while (Date.now() - t0 < 7000) {
-        if (this.state.roomIndex !== before) {
-          changed = true;
-          break;
-        }
-        await sleep(50);
+    this._dir = null;
+    const t0 = Date.now();
+    let guard = 0;
+    while (this.state.roomIndex !== targetRoom && Date.now() - t0 < 45000 && guard < 12) {
+      guard += 1;
+      const rb = this.state.roomIndex;
+      const dir = targetRoom > rb ? 'right' : 'left';
+      const goalCell = dir === 'right' ? (x) => x >= 696 : (x) => x <= 72;
+      try {
+        await this._walkGoal(goalCell, () => this.state.roomIndex !== rb, 15000);
+      } catch (e) {
+        await this.moveInput(null, false);
+        throw new Error(`door move failed from room ${rb} to ${targetRoom}: ${e.message}`);
       }
-      await this.stop();
-      if (!changed) throw new Error(`door move failed from room ${before} to ${targetRoom}`);
+      if (this.state.roomIndex !== rb) continue;
+      // At the door edge column: push through the door.
+      this._dir = dir;
+      await this.moveInput(dir, true);
+      const tw = Date.now();
+      while (Date.now() - tw < 1400 && this.state.roomIndex === rb) await sleep(25);
+      this._dir = null;
+      await this.moveInput(null, false);
+      if (this.state.roomIndex === rb) {
+        // Nudge vertically to another free edge cell and try again.
+        await sleep(80);
+        const me = this.me();
+        const yj = me.y < 260 ? 'down' : 'up';
+        await this.pushInto(yj, 160);
+      }
     }
-    throw new Error('goToRoom timeout');
+    if (this.state.roomIndex !== targetRoom) throw new Error(`goToRoom timeout (at room ${this.state.roomIndex}, want ${targetRoom})`);
+  }
+  async walkPath(point, tol = 12, timeoutMs = 20000) {
+    await this._walkGoal(
+      (x, y) => Math.hypot(x - point.x, y - point.y) <= Math.max(tol, 12),
+      () => Math.hypot(this.me().x - point.x, this.me().y - point.y) <= tol,
+      timeoutMs
+    );
+    const me = this.me();
+    return Math.hypot(me.x - point.x, me.y - point.y);
   }
   async walkNear(point, range = 85) {
-    const me = this.me();
-    const tolX = Math.max(24, range * 0.4);
-    const vault = this.state.roomIndex === 2;
-    // The vault center line is blocked by the solid ladder. Cross between west and
-    // east sides through the clear lane north of the ladder and pillars (y=204).
-    const crosses = vault && ((me.x < 415 && point.x > 425) || (me.x > 415 && point.x < 343));
-    if (crosses) {
-      if (Math.abs(me.y - 204) > 12) await this.walkVerticalTo(204, 12);
-      await this.walkHorizontalTo(point.x, tolX);
-      await sleep(100);
-    }
-    await this.walkAxisToward(point, range, 3500);
-    const end = this.me();
-    return Math.hypot(end.x - point.x, end.y - point.y);
+    const tol = Math.min(55, Math.max(24, range - 25));
+    return this.walkPath(point, tol, 15000);
   }
   async fight(enemyId, displayName = 'enemy') {
     this.lastEnd = null;
@@ -302,7 +413,7 @@ async function main() {
   const B = await new Client('B', regB.data.token).connect();
   check(A.state.players.length === 1 && A.state.agents.length === 0, 'A welcome has own player, 0 agents');
   check(B.state.players.length === 2, 'B sees both players in shared room');
-  check(A.floor.rooms.length === 3 && A.state.enemies.length === 1, 'floor has 3 rooms, depth1 room0 has 1 monster');
+  check(A.floor.rooms.length === 5 && A.state.enemies.length >= 1, `floor has 5 rooms, depth1 room0 has ${A.state.enemies.length} monster`);
 
   // Server refuses client stat/state writes.
   A.errors.length = 0;
@@ -396,52 +507,59 @@ async function main() {
   const transferredQty = (pvpEndA.transfers?.loot || []).reduce((n, i) => n + (i.qty || 1), 0);
   check(postL.loot.length === 0 && transferredQty === preL.loot, `transferred loot = loser loot before battle (${transferredQty})`);
 
-  // Winner finishes floor: room1 -> room2, fight last monster.
-  W.lastEnd = null;
-  await W.goToRoom(2);
-  await W.waitFor(() => W.state.roomIndex === 2 && W.state.enemies.length === 1, 6000, 'vault monster');
-  const e2 = W.state.enemies[0];
-
-  // Collision: chest + locked ladder are exposed as solid boxes; locked ladder blocks the center line.
-  await W.waitFor(() => W.state.solids && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'locked'), 3000, 'locked ladder solid in room state');
-  check(
-    W.state.solids.some((s) => s.kind === 'chest') && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'locked'),
-    'vault room state exposes solid chest + locked ladder boxes'
-  );
-  // Ladder sits on the upper side (opposite the vault door): approach from its left on the same line.
-  const ladderLockedAt = W.state.ladder;
-  await W.walkVerticalTo(ladderLockedAt.y, 12);
-  await W.walkHorizontalTo(ladderLockedAt.x - 85, 14);
-  await W.walkVerticalTo(ladderLockedAt.y, 14);
-  await W.pushInto('right', 1400);
-  let me = W.me();
-  check(
-    me.x <= ladderLockedAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && me.x > ladderLockedAt.x - 80,
-    `locked ladder blocks player (x=${Math.round(me.x)})`
-  );
-  // If the winner is too hurt to win, retry: monster death keeps things and respawns at entry.
-  let end2 = null;
-  for (let attempt = 0; attempt < 3 && !(end2 && end2.result === 'victory'); attempt += 1) {
-    if (W.state.roomIndex !== 2) await W.goToRoom(2);
-    if (W.state.enemies.length) {
-      await W.walkNear({ x: e2.x, y: e2.y }, 85);
+  // Winner finishes the 5-room floor: rooms 2 (store), 3 (chest dais) and 4 (ladder pit) still hold monsters.
+  const remainingRooms = [2, 3, 4];
+  const roomNames = { 2: 'store', 3: 'chest dais', 4: 'ladder pit' };
+  let lockedLadderChecked = false;
+  let chestSolidChecked = false;
+  for (const room of remainingRooms) {
+    await W.goToRoom(room);
+    await W.waitFor(() => W.state.roomIndex === room && W.state.enemies.length >= 1, 6000, `room ${room} monster`);
+    if (room === 3 && !chestSolidChecked) {
+      check(W.state.solids.some((s) => s.kind === 'chest'), 'chest dais room state exposes solid chest box');
+      chestSolidChecked = true;
     }
-    W.lastEnd = null;
-    end2 = await W.fight(e2.id, e2.name);
-    if (end2.result === 'defeat') {
-      await W.waitFor(() => W.state.roomIndex === 0, 4000, 'respawn state after monster defeat');
-      check(W.character.hp === W.character.maxHp, 'monster death keeps progress and respawns at entry');
-      check(W.character.loot.length >= 0, 'monster death keeps loot');
+    if (room === 4 && !lockedLadderChecked) {
+      await W.waitFor(() => W.state.solids && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'locked'), 3000, 'locked ladder solid in room state');
+      check(true, 'ladder pit room state exposes solid locked ladder box');
+      // Locked ladder solid: approach along its row from the west and push into it.
+      const ladderLockedAt = W.state.ladder;
+      const dLad = await W.walkPath({ x: ladderLockedAt.x - 85, y: ladderLockedAt.y }, 12, 15000);
+      check(dLad <= 45, `reached locked ladder approach (${Math.round(dLad)}px)`);
+      await W.pushInto('right', 900);
+      const meLad = W.me();
+      check(
+        meLad.x <= ladderLockedAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && meLad.x > ladderLockedAt.x - 80,
+        `locked ladder blocks player (x=${Math.round(meLad.x)})`
+      );
+      lockedLadderChecked = true;
     }
+    let endThis = null;
+    for (let attempt = 0; attempt < 6 && !(endThis && endThis.result === 'victory'); attempt += 1) {
+      if (W.state.roomIndex !== room) await W.goToRoom(room);
+      const alive = W.state.enemies[0];
+      if (!alive) { endThis = { result: 'victory' }; break; }
+      await W.walkNear({ x: alive.x, y: alive.y }, 85);
+      W.lastEnd = null;
+      endThis = await W.fight(alive.id, alive.name);
+      if (endThis.result === 'defeat') {
+        await W.waitFor(() => W.state.roomIndex === 0 && W.character.hp > 0, 4000, 'respawn state after monster defeat');
+        check(W.character.hp === W.character.maxHp, 'monster death keeps progress and respawns at entry');
+        check(W.character.loot.length >= 0, 'monster death keeps loot');
+      }
+    }
+    check(endThis && endThis.result === 'victory', `floor1 ${roomNames[room]} monster defeated`);
+    if (room === 4) check(W.state.roomIndex === 4 && W.state.enemies.length === 0, 'floor1 final monster defeated');
   }
-  check(end2.result === 'victory', 'floor1 final monster defeated');
   await W.waitFor(() => W.state.cleared && W.state.chest.unlocked, 5000, 'floor cleared + chest unlocked');
   check(true, 'all floor monsters dead -> chest unlocked');
 
-  // Chest solid: approach from the north, push down, and stop before the chest box.
-  await W.walkNear({ x: W.state.chest.x, y: W.state.chest.y }, 85);
-  await W.walkVerticalTo(300, 12);
-  await W.walkHorizontalTo(W.state.chest.x, 10);
+  // Chest solid (room 4, chest dais): approach from the north, push down, and stop before the chest box.
+  await W.goToRoom(3);
+  await W.waitFor(() => W.state.roomIndex === 3, 4000, 'back in chest dais room');
+  // Aim well left of the east door (x=700) so the walk never crosses into the next room; x=670 still overlaps the chest box.
+  const dChest = await W.walkPath({ x: W.state.chest.x - 17, y: W.state.chest.y - 120 }, 10, 15000);
+  check(dChest <= 45, `reached chest approach (${Math.round(dChest)}px)`);
   const beforeChestPush = W.me();
   await W.pushInto('down', 1600);
   const afterChestPush = W.me();
@@ -457,20 +575,18 @@ async function main() {
   check(true, 'chest opened -> ladder unlocked');
   const goldBeforeDescend = W.character.gold;
 
-  // Open ladder solid: approach from the west along the center line and push into it.
-  check(
-    W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'open'),
-    'vault room state exposes locked -> open ladder box after unlock'
-  );
-  await W.walkVerticalTo(204, 12);
-  await W.walkHorizontalTo(W.state.ladder.x - 85, 14);
-  await W.walkVerticalTo(W.state.ladder.y, 14);
-  await W.pushInto('right', 1500);
-  me = W.me();
+  // Open ladder solid (room 5, ladder pit): go there, check the open box, approach along the ladder row and push into it.
+  await W.goToRoom(4);
+  await W.waitFor(() => W.state.roomIndex === 4 && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'open'), 5000, 'open ladder solid in ladder pit');
+  check(true, 'ladder pit room state exposes locked -> open ladder box after unlock');
   const ladderOpenAt = W.state.ladder;
+  const dOpen = await W.walkPath({ x: ladderOpenAt.x - 85, y: ladderOpenAt.y }, 12, 15000);
+  check(dOpen <= 45, `reached open ladder approach (${Math.round(dOpen)}px)`);
+  await W.pushInto('right', 900);
+  const meOpen = W.me();
   check(
-    me.x <= ladderOpenAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && me.x > ladderOpenAt.x - 80,
-    `open ladder blocks player (x=${Math.round(me.x)})`
+    meOpen.x <= ladderOpenAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && meOpen.x > ladderOpenAt.x - 80,
+    `open ladder blocks player (x=${Math.round(meOpen.x)})`
   );
 
   // Ladder -> depth 2 (interact from next to the solid ladder).

@@ -17,6 +17,14 @@ const HEROES = [
 ];
 const TOWN_W = 1792;
 const TOWN_H = 1344;
+// DRAFT: painted bridge-town well (x 704..960, y 640..896); the roof top was walkable in the tile grid.
+const TOWN_WELL_BLOCK = { x: 704, y: 640, w: 256, h: 256 };
+// DRAFT: vendors stand on the ground in front of the stalls, not on the painted awnings (Navi report #7/#8).
+const TOWN_VENDOR_POS = {
+  produce: { x: 1000, y: 720 },
+  potion: { x: 1260, y: 780 },
+  smith: { x: 1312, y: 560 },
+};
 const HOUSE_W = 384;
 const HOUSE_H = 320;
 const TILE = 32;
@@ -777,6 +785,9 @@ export class HomeBaseClient {
     for (const [dx, dy] of [[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry], [0, 0], [0, -ry], [0, ry], [-rx, 0], [rx, 0]]) {
       if (this.inGrid(TOWN_GRID, TOWN_TILE, x + dx, y + dy) === '1') return true;
     }
+    // DRAFT (Navi report #7/#8): the well roof sits in open row 10 of the tile grid, so block the whole well body explicitly.
+    const well = TOWN_WELL_BLOCK;
+    if (x + rx > well.x && x - rx < well.x + well.w && y + ry > well.y && y - ry < well.y + well.h) return true;
     return false;
   }
 
@@ -1007,27 +1018,86 @@ export class HomeBaseClient {
       ctx.arc(232 + life * 40, 74 - life * 90, 14 + life * 16, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Real animated sprite slots: two market vendors and a smith (placeholder names).
-    const sheet = images.heroDown;
-    const vendor = (x, y, frame, name) => {
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    // DRAFT (Navi report #7/#8): the old code drew the hero sprite sheet on the market awnings, which looked like
+    // duplicate hero heads/bodies. Draw distinct vendor figures on the ground in front of the stalls instead.
+    const vendor = (x, y, style, name) => {
+      const bob = Math.sin(t * 2.2 + x * 0.01) * 1.6;
+      const top = y - 44 + bob;
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
       ctx.beginPath();
-      ctx.ellipse(x, y + 26, 26, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 26, 27, 8, 0, 0, Math.PI * 2);
       ctx.fill();
-      if (sheet) {
-        const col = Math.floor(t * 2 + frame) % 2;
-        ctx.drawImage(sheet, col * 32, 0, 32, 32, x - 34, y - 46, 68, 68);
-      } else {
-        ctx.fillStyle = '#d9c7a3';
+      const skin = '#e7b98f';
+      const robe = style === 'produce' ? '#3f6b3a' : style === 'potion' ? '#2f4f8f' : '#4a3a2c';
+      const apron = style === 'produce' ? '#a53a2c' : style === 'potion' ? '#d8d2e8' : '#7a4a22';
+      const hat = style === 'produce' ? '#d9b25a' : style === 'potion' ? '#5b3f9a' : '#2b2b2e';
+      // body robe
+      ctx.fillStyle = robe;
+      ctx.beginPath();
+      ctx.moveTo(x - 15, top + 22);
+      ctx.quadraticCurveTo(x - 22, y + 6, x - 18, y + 24);
+      ctx.lineTo(x + 18, y + 24);
+      ctx.quadraticCurveTo(x + 22, y + 6, x + 15, top + 22);
+      ctx.closePath();
+      ctx.fill();
+      // apron
+      ctx.fillStyle = apron;
+      ctx.beginPath();
+      ctx.moveTo(x - 9, top + 26);
+      ctx.lineTo(x + 9, top + 26);
+      ctx.lineTo(x + 11, y + 22);
+      ctx.lineTo(x - 11, y + 22);
+      ctx.closePath();
+      ctx.fill();
+      // arms
+      ctx.fillStyle = robe;
+      ctx.beginPath();
+      ctx.ellipse(x - 18, top + 30, 6, 11, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(x + 18, top + 30, 6, 11, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      // head
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.arc(x, top + 8, 11, 0, Math.PI * 2);
+      ctx.fill();
+      // hair / hat
+      if (style === 'produce') {
+        ctx.fillStyle = hat;
         ctx.beginPath();
-        ctx.arc(x, y, 22, 0, Math.PI * 2);
+        ctx.ellipse(x, top + 1, 22, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(x, top - 4, 12, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8b2f24';
+        ctx.fillRect(x - 12, top - 5, 24, 3);
+      } else if (style === 'potion') {
+        ctx.fillStyle = hat;
+        ctx.beginPath();
+        ctx.moveTo(x - 14, top + 1);
+        ctx.lineTo(x + 14, top + 1);
+        ctx.lineTo(x + 2, top - 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e8d27a';
+        ctx.fillRect(x - 14, top - 1, 28, 4);
+      } else {
+        ctx.fillStyle = hat;
+        ctx.beginPath();
+        ctx.arc(x, top + 3, 11.5, Math.PI, Math.PI * 2);
         ctx.fill();
       }
-      if (this.nearMarket()) tag(x, y - 54, name, '#ffe3a8');
+      // eyes
+      ctx.fillStyle = '#2a1c14';
+      ctx.beginPath();
+      ctx.arc(x - 4, top + 9, 1.4, 0, Math.PI * 2);
+      ctx.arc(x + 4, top + 9, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      if (this.nearMarket() || this.nearSmith()) tag(x, y - 54, name, '#ffe3a8');
     };
-    vendor(TOWN_NPC.produce.x, TOWN_NPC.produce.y, 0, 'Produce Seller');
-    vendor(TOWN_NPC.potion.x, TOWN_NPC.potion.y, 1, 'Potion Seller');
-    vendor(TOWN_NPC.smith.x, TOWN_NPC.smith.y, 0, 'Blacksmith');
+    vendor(TOWN_VENDOR_POS.produce.x, TOWN_VENDOR_POS.produce.y, 'produce', 'Produce Seller');
+    vendor(TOWN_VENDOR_POS.potion.x, TOWN_VENDOR_POS.potion.y, 'potion', 'Potion Seller');
+    vendor(TOWN_VENDOR_POS.smith.x, TOWN_VENDOR_POS.smith.y, 'smith', 'Blacksmith');
     if (this.nearHouseDoor() && !this.door) tag(TOWN_POINTS.houseDoor.x, TOWN_POINTS.houseDoor.y - 56, 'Your House', '#ffe3a8');
     if (this.nearProduce()) tag(TOWN_POINTS.marketFront.x, TOWN_POINTS.marketFront.y - 56, 'Produce Seller · Interact: hand in Iron Shard', '#ffe3a8');
     if (this.nearPotion()) tag(TOWN_POINTS.potionFront.x, TOWN_POINTS.potionFront.y - 56, 'Potion Seller · Interact: buy herb / hand in Ether Drop', '#ffe3a8');

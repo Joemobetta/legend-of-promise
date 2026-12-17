@@ -21,8 +21,8 @@ class Bot {
     return this;
   }
   onMessage(msg) {
-    if (msg.type === 'welcome') { this.character = msg.character; this.state = msg.room; }
-    else if (msg.type === 'room' || msg.type === 'descend') { if (msg.character) this.character = msg.character; if (msg.room) this.state = msg.room; }
+    if (msg.type === 'welcome') { this.character = msg.character; this.state = msg.room; this.floor = msg.floor || this.floor; }
+    else if (msg.type === 'room' || msg.type === 'descend') { if (msg.character) this.character = msg.character; if (msg.room) this.state = msg.room; if (msg.floor) this.floor = msg.floor || this.floor; }
     else if (msg.type === 'state') this.state = msg;
     else if (msg.type === 'character') this.character = msg.character;
     else if (msg.type === 'battle_start' || msg.type === 'battle_update') this.battles.set(msg.battle.id, msg.battle);
@@ -80,47 +80,174 @@ class Bot {
     }
     await this.stop();
   }
-  async goToRoom(target) {
-    if (this.state.roomIndex === target) return;
-    if (Math.abs(this.me().y - 256) > 28) await this.walkV(256, 20);
-    const t0 = Date.now();
-    while (Date.now() - t0 < 25000) {
-      this._dir = null;
-      const cur = this.state.roomIndex;
-      if (cur === target) return;
-      const dir = target > cur ? 'right' : 'left';
-      let changed = false;
-      for (const lane of [256, 430, 100, 340, 180, 300, 212, 400, 120, 460]) {
-        if (this.state.roomIndex !== cur) { changed = true; break; }
-        if (Math.abs(this.me().y - lane) > 16) await this.walkV(Math.max(86, Math.min(430, lane)), 16, 2800);
-        await this.move(dir, true);
-        const t1 = Date.now();
-        while (Date.now() - t1 < 5200) { if (this.state.roomIndex !== cur) { changed = true; break; } await sleep(50); }
-        await this.stop();
-        if (changed) break;
+
+  // ---------- grid pathfinder (BFS over room bounds + solids + pillars) ----------
+  roomBounds() {
+    const r = this.floor && this.floor.rooms && this.floor.rooms[this.state?.roomIndex];
+    const b = r && r.bounds;
+    return b ? { minX: b.minX, maxX: b.maxX, minY: b.minY, maxY: b.maxY } : { minX: 56, maxX: 712, minY: 56, maxY: 456 };
+  }
+  roomPillars() {
+    const r = this.floor && this.floor.rooms && this.floor.rooms[this.state?.roomIndex];
+    return (r && r.pillars) || [];
+  }
+  walkableAt(x, y, pad = 14) {
+    const b = this.roomBounds();
+    if (x < b.minX + pad || x > b.maxX - pad || y < b.minY + pad || y > b.maxY - pad) return false;
+    for (const p of this.roomPillars()) {
+      if (x + pad > p.x && x - pad < p.x + p.w && y + pad > p.y && y - pad < p.y + p.h) return false;
+    }
+    for (const s of this.state?.solids || []) {
+      if (x + pad > s.x && x - pad < s.x + s.w && y + pad > s.y && y - pad < s.y + s.h) return false;
+    }
+    return true;
+  }
+  lineClear(x1, y1, x2, y2, pad = 14) {
+    const d = Math.hypot(x2 - x1, y2 - y1); const n = Math.max(1, Math.ceil(d / 6));
+    for (let i = 0; i <= n; i += 1) { const t = i / n; if (!this.walkableAt(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, pad)) return false; }
+    return true;
+  }
+  planPath(point, arrive = 60) {
+    const G = 8; const b = this.roomBounds();
+    const me = this.me();
+    const minX = b.minX + 14, maxX = b.maxX - 14, minY = b.minY + 14, maxY = b.maxY - 14;
+    const cols = Math.floor((maxX - minX) / G) + 1; const rows = Math.floor((maxY - minY) / G) + 1;
+    const cx = (i) => minX + i * G; const cy = (j) => minY + j * G;
+    const toCell = (x, y) => [Math.max(0, Math.min(cols - 1, Math.round((x - minX) / G))), Math.max(0, Math.min(rows - 1, Math.round((y - minY) / G)))];
+    const walk = (i, j) => i >= 0 && i < cols && j >= 0 && j < rows && this.walkableAt(cx(i), cy(j), 14);
+    const [si, sj] = toCell(me.x, me.y);
+    const starts = [[si, sj]];
+    if (!walk(si, sj)) { for (let r = 1; r <= 3 && starts.length < 9; r += 1) for (let di = -r; di <= r; di += 1) for (let dj = -r; dj <= r; dj += 1) if (walk(si + di, sj + dj)) starts.push([si + di, sj + dj]); }
+    const key = (i, j) => j * cols + i;
+    const prev = new Map(); const q = []; const seen = new Set();
+    for (const [a, b2] of starts) { if (walk(a, b2)) { seen.add(key(a, b2)); prev.set(key(a, b2), null); q.push([a, b2]); } }
+    let goal = null; let best = null; let bestD = Infinity;
+    while (q.length) {
+      const [i, j] = q.shift();
+      const d = Math.hypot(cx(i) - point.x, cy(j) - point.y);
+      if (d <= arrive) { goal = [i, j]; break; }
+      if (d < bestD) { bestD = d; best = [i, j]; }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ni = i + di, nj = j + dj; const k = key(ni, nj);
+        if (!walk(ni, nj) || seen.has(k)) continue;
+        seen.add(k); prev.set(k, [i, j]); q.push([ni, nj]);
       }
-      if (!changed) throw new Error(`door move failed ${cur} -> ${target}`);
+    }
+    if (!goal) goal = best; // closest reachable cell
+    if (!goal) return null;
+    const cells = []; let cur = goal;
+    while (cur) { cells.push(cur); cur = prev.get(key(cur[0], cur[1])); }
+    cells.reverse();
+    let pts = cells.map(([i, j]) => ({ x: cx(i), y: cy(j) }));
+    // string-pull from the actual hero position
+    const out = []; let from = { x: me.x, y: me.y }; let idx = 0;
+    while (idx < pts.length) {
+      let far = idx;
+      for (let k = pts.length - 1; k > idx; k -= 1) { if (this.lineClear(from.x, from.y, pts[k].x, pts[k].y, 11)) { far = k; break; } }
+      out.push(pts[far]); from = pts[far]; idx = far + 1;
+    }
+    return out;
+  }
+  async driveAxis(axis, target, tol, ms = 900) {
+    const t0 = Date.now(); let stuck = 0;
+    while (Date.now() - t0 < ms) {
+      const me = this.me();
+      const diff = target - me[axis];
+      if (Math.abs(diff) <= tol) break;
+      const dir = axis === 'x' ? (diff > 0 ? 'right' : 'left') : (diff > 0 ? 'down' : 'up');
+      if (this._dir !== dir) { this._dir = dir; await this.move(dir, true); }
+      const before = me[axis]; await sleep(95);
+      const after = this.me()[axis];
+      if (Math.abs(after - before) < 0.25) { stuck += 1; if (stuck >= 9) break; } else stuck = 0;
     }
   }
-  async walkNear(point, range = 80) {
-    const reach = range;
+  async moveTo(point, arrive = 60, timeout = 30000) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeout) {
+      const me = this.me();
+      const d0 = Math.hypot(me.x - point.x, me.y - point.y);
+      if (d0 <= arrive) { await this.stop(); return true; }
+      const path = this.planPath(point, arrive);
+      if (!path || !path.length) break;
+      let ok = true;
+      for (const wp of path) {
+        const m = this.me();
+        if (Math.hypot(m.x - point.x, m.y - point.y) <= arrive) break;
+        const dx = wp.x - m.x, dy = wp.y - m.y;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+          // prefer the bigger delta, but step off an axis only when the next step is walkable
+          const sx = Math.sign(dx), sy = Math.sign(dy);
+          const tryX = () => this.walkableAt(m.x + sx * 8, m.y, 13);
+          const tryY = () => this.walkableAt(m.x, m.y + sy * 8, 13);
+          let order = Math.abs(dx) >= Math.abs(dy) ? ['x', 'y'] : ['y', 'x'];
+          if (order[0] === 'x' && Math.abs(dx) > 3 && !tryX() && Math.abs(dy) > 3 && tryY()) order = ['y', 'x'];
+          if (order[0] === 'y' && Math.abs(dy) > 3 && !tryY() && Math.abs(dx) > 3 && tryX()) order = ['x', 'y'];
+          if (order[0] === 'x' && Math.abs(dx) > 3) await this.driveAxis('x', wp.x, 3, 700);
+          else if (order[0] === 'y' && Math.abs(dy) > 3) await this.driveAxis('y', wp.y, 3, 700);
+          const m2 = this.me();
+          const dx2 = wp.x - m2.x, dy2 = wp.y - m2.y;
+          if (Math.abs(dy2) > 3 && Math.abs(dy2) >= Math.abs(dx2)) { if (this.walkableAt(m2.x, m2.y + Math.sign(dy2) * 8, 13)) await this.driveAxis('y', wp.y, 3, 700); }
+          else if (Math.abs(dx2) > 3) { if (this.walkableAt(m2.x + Math.sign(dx2) * 8, m2.y, 13)) await this.driveAxis('x', wp.x, 3, 700); }
+          await this.stop();
+        }
+        const m3 = this.me();
+        const moved = Math.hypot(m3.x - m.x, m3.y - m.y);
+        if (moved < 2) { ok = false; break; }
+      }
+      if (!ok) await sleep(80);
+    }
+    await this.stop();
+    const m = this.me();
+    return Math.hypot(m.x - point.x, m.y - point.y) <= arrive + 4;
+  }
+  async walkNear(point, range = 62) {
+    const ok = await this.moveTo(point, Math.max(24, range), 22000);
+    if (ok) return;
+    // fall back to the old lane sweep for odd rooms
     const dist = () => { const m = this.me(); return Math.hypot(m.x - point.x, m.y - point.y); };
-    if (dist() <= reach) return;
-    await this.walkAxis(point, range, 2500);
-    if (dist() <= reach) return;
-    // Back out to the entry-side corridor first (arena pillars can trap the hero in a side pocket).
-    await this.walkH(90, 20, 4500);
+    if (dist() <= range + 4) return;
     for (const lane of [430, point.y, 256, 100, 180, 340]) {
       const y = Math.max(90, Math.min(430, lane));
       await this.walkV(y, 14, 2500);
       await this.walkH(point.x, Math.max(24, range * 0.4), 6000);
       await this.walkV(point.y, 14, 2800);
-      if (dist() <= reach) return;
+      if (dist() <= range) return;
       await this.walkV(y, 14, 2500);
       await this.walkH(point.x, Math.max(24, range * 0.4), 6000);
-      if (dist() <= reach) return;
+      if (dist() <= range) return;
     }
   }
+  async goToRoom(target) {
+    if (this.state.roomIndex === target) return;
+    if (process.env.ADV_DEBUG) console.log('DBG goToRoom', this.state.roomIndex, '->', target, 'me', Math.round(this.me().x), Math.round(this.me().y));
+    const t0 = Date.now();
+    while (Date.now() - t0 < 40000) {
+      this._dir = null;
+      const cur = this.state.roomIndex;
+      if (cur === target) return;
+      const dir = target > cur ? 'right' : 'left';
+      const b = this.roomBounds();
+      const doorX = dir === 'right' ? b.maxX - 13 : b.minX + 13;
+      const lanes = [this.me().y, 256, 410, 110, 340, 180, 430];
+      let changed = false;
+      for (const lane of lanes) {
+        if (this.state.roomIndex !== cur) { changed = true; break; }
+        const y = Math.max(b.minY + 16, Math.min(b.maxY - 16, lane));
+        await this.moveTo({ x: doorX, y }, 10, 7000);
+        await this.stop();
+        if (process.env.ADV_DEBUG) console.log('DBG door pos', Math.round(this.me().x), Math.round(this.me().y), 'want', doorX, y);
+        await this.move(dir, true);
+        const t1 = Date.now();
+        while (Date.now() - t1 < 2600) { if (this.state.roomIndex !== cur) { changed = true; break; } await sleep(40); }
+        await this.stop();
+        if (changed) break;
+      }
+      if (!changed) { if (process.env.ADV_DEBUG) console.log('DBG door try failed', cur, 'me', Math.round(this.me().x), Math.round(this.me().y), 'bounds', JSON.stringify(this.roomBounds()), 'solids', (this.state.solids||[]).length); await sleep(150); }
+      if (Date.now() - t0 > 36000) break;
+    }
+    if (this.state.roomIndex !== target) throw new Error(`door move failed ${this.state.roomIndex} -> ${target}`);
+  }
+
   async fight(enemyId) {
     this.lastEnd = null;
     this.send({ type: 'interact', target: 'enemy', id: enemyId });
@@ -225,10 +352,9 @@ class Bot {
     }
     const lad = this.state.ladder;
     if (lad && lad.roomIndex !== this.state.roomIndex) await this.goToRoom(lad.roomIndex);
-    if (Math.abs(this.me().y - 204) > 12) await this.walkV(204, 12);
-    await this.walkH(lad.x - 85, 14);
-    await this.walkV(lad.y, 12);
-    await this.push('right', 1200);
+    await this.walkNear({ x: lad.x, y: lad.y - 20 }, 74);
+    await sleep(120);
+    this.errors = [];
     this.send({ type: 'interact', target: 'ladder' });
     await this.waitFor(() => this.character.depth > depthBefore, 8000, 'descend');
     await this.waitFor(() => this.state && this.state.roomIndex === 0, 5000, 'new floor room0');

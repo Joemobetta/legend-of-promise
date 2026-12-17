@@ -1,5 +1,5 @@
 // DRAFT 5-room layouts generated from Navi's feed JSON (nothing final).
-// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
+// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
 // Floors without JSON data keep the 3-room layout.
 
 export const FLOOR_LAYOUTS = {
@@ -564,12 +564,6 @@ export const FLOOR_LAYOUTS = {
       "y": 39,
       "w": 295,
       "h": 117
-     },
-     {
-      "x": 563,
-      "y": 181,
-      "w": 128,
-      "h": 150
      },
      {
       "x": 525,
@@ -1269,12 +1263,6 @@ export const FLOOR_LAYOUTS = {
       "y": 116,
       "w": 174,
       "h": 313
-     },
-     {
-      "x": 322,
-      "y": 231,
-      "w": 198,
-      "h": 248
      }
     ],
     "spawns": []
@@ -2925,12 +2913,6 @@ export const FLOOR_LAYOUTS = {
       "y": 39,
       "w": 443,
       "h": 164
-     },
-     {
-      "x": 482,
-      "y": 203,
-      "w": 208,
-      "h": 132
      },
      {
       "x": 91,
@@ -5794,6 +5776,200 @@ export const FLOOR_LAYOUTS = {
   },
   "bossRoom": 1,
   "bossSpawn": null
+ },
+ "29": {
+  "depth": 29,
+  "name": "The Inkwell Cartographer Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.27,
+     0.63,
+     0.73,
+     0.99
+    ],
+    "solids": [
+     {
+      "x": 273,
+      "y": 348,
+      "w": 58,
+      "h": 36
+     },
+     {
+      "x": 438,
+      "y": 348,
+      "w": 58,
+      "h": 36
+     },
+     {
+      "x": 326,
+      "y": 323,
+      "w": 31,
+      "h": 46
+     },
+     {
+      "x": 411,
+      "y": 323,
+      "w": 31,
+      "h": 46
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_compass_arena_boss",
+    "label": "Center Compass Arena Boss",
+    "crop": [
+     0.31,
+     0.25,
+     0.69,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 276,
+      "y": 169,
+      "w": 61,
+      "h": 41
+     },
+     {
+      "x": 430,
+      "y": 169,
+      "w": 61,
+      "h": 41
+     },
+     {
+      "x": 261,
+      "y": 271,
+      "w": 69,
+      "h": 41
+     },
+     {
+      "x": 434,
+      "y": 271,
+      "w": 69,
+      "h": 41
+     },
+     {
+      "x": 250,
+      "y": 138,
+      "w": 31,
+      "h": 46
+     },
+     {
+      "x": 488,
+      "y": 138,
+      "w": 31,
+      "h": 46
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_store",
+    "label": "Store",
+    "crop": [
+     0.69,
+     0.31,
+     1,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 557,
+      "y": 174,
+      "w": 188,
+      "h": 41
+     },
+     {
+      "x": 553,
+      "y": 236,
+      "w": 196,
+      "h": 41
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0,
+     0.31,
+     0.31,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 81,
+      "y": 225,
+      "w": 54,
+      "h": 31
+     },
+     {
+      "x": 54,
+      "y": 215,
+      "w": 108,
+      "h": 67
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "Ladder Star Pit",
+    "crop": [
+     0.31,
+     0.02,
+     0.69,
+     0.27
+    ],
+    "solids": [
+     {
+      "x": 307,
+      "y": 67,
+      "w": 58,
+      "h": 51
+     },
+     {
+      "x": 403,
+      "y": 67,
+      "w": 58,
+      "h": 51
+     },
+     {
+      "x": 261,
+      "y": 82,
+      "w": 23,
+      "h": 26
+     },
+     {
+      "x": 484,
+      "y": 82,
+      "w": 23,
+      "h": 26
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 108,
+   "y": 241
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 67
+  },
+  "bossRoom": 1,
+  "bossSpawn": {
+   "x": 384,
+   "y": 241
+  }
  }
 };
 

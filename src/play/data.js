@@ -60,6 +60,7 @@ export const ART = {
   floorLush26: '/assets/play/lop-depths-floor-26.webp',
   floorLush27: '/assets/play/lop-depths-floor-27.webp',
   floorLush28: '/assets/play/lop-depths-floor-28.webp',
+  floorLush29: '/assets/play/lop-depths-floor-29.webp',
   fx: '/assets/play/fx.png',
 };
 
@@ -110,7 +111,7 @@ export const TEXT = {
   spring: ['Cold spring water, clear as glass. You fill a flask for Wren.'],
   promiseKept: ['Promise #001 kept.'],
   objectiveLoaf: 'Find the mage clearing north of the camp.',
-  objectiveLoafHint: 'Leave camp by the south path or the deep forest, then walk north through the forest.',
+  objectiveLoafHint: 'Leave camp by the south path, then walk north through the forest path to the mage clearing.',
   promiseTitle: "Promise #001 — Help Wren's garden bloom before the festival.",
   promiseSub: 'Spring water, oven ash, and an answer from Elder Maud.',
   promiseKeptTitle: 'Promise #001 — Kept.',
@@ -505,7 +506,8 @@ const MAP_ELDER_TENT = {
     { x: 300, y: 302, w: 96, h: 64 }, // crates bottom-right
     { x: 196, y: 58, w: 56, h: 64 }, // center post
   ],
-  npcs: [{ id: 'elder', name: 'Elder', x: 224, y: 158, facing: 'down', sprite: 'elder' }],
+  // DRAFT: no NPC inside the tent. The Elder stands outside in camp only (Navi report #7 duplicate Elder).
+  npcs: [],
   hotspots: [
     {
       id: 'exit-elder-tent',
@@ -794,6 +796,27 @@ function makeTileMap(tile, region) {
       }
       map.npcs = [npc];
     }
+  }
+  // DRAFT Navi report #7 fixes for tile maps.
+  if (tile.id === 'L4-8') {
+    // The shared forest-instance painting has a painted campfire and villager figures at the
+    // bottom-right. The old Dungeon 42 POI hotspot sat on top of them (1090,900). Move the
+    // placeholder POI to the rocky cliff at the top-right, away from the painted camp.
+    for (const hs of map.hotspots) {
+      if (hs.kind === 'poi') { hs.x = 1040; hs.y = 235; hs.radius = 40; }
+    }
+    // Walking north from L4-8 now goes straight to L4-6 Forest Path (then north to L4-5 Mage
+    // Ambush Clearing) instead of bouncing back into the camp, so the mage clearing is reachable.
+    map.tile = {
+      ...tile,
+      connections: (tile.connections || []).map((c) => (c.dir === 'north' ? { ...c, to: 'L4-6' } : c)),
+    };
+  }
+  // Guaranteed first main-world encounter outside the camp: tall-grass / forest path tiles
+  // trigger the existing Hollow Husk battle once (Navi report #7: zero battles in the forest).
+  const encBiomes = new Set(['deep_forest', 'path', 'forest', 'plains', 'forest_clearing', 'snow', 'mountain']);
+  if (!map.gridWalk && tile.id !== 'L4-7' && encBiomes.has(tile.biome) && !map.encounter) {
+    map.encounter = { x: 765, y: 470, radius: 46 };
   }
   return map;
 }
