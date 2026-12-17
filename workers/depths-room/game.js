@@ -297,6 +297,7 @@ export function normalizeCharacter(raw) {
   out.team = Array.isArray(raw.team) ? raw.team : [];
   out.loot = normalizeLoot(raw.loot);
   out.weaponTier = Math.max(0, Math.floor(Number(raw.weaponTier) || 0));
+  out.weaponPath = ['blade', 'aegis', 'staff'].includes(raw.weaponPath) ? raw.weaponPath : 'blade';
   out.vault = {
     gold: Math.max(0, Math.floor(Number(raw.vault && raw.vault.gold) || 0)),
     loot: normalizeLoot(raw.vault && raw.vault.loot),
@@ -343,7 +344,9 @@ export function publicCharacter(c) {
     tames: (c.tames || []).map((i) => ({ ...i })),
     team: (c.team || []).map((i) => ({ ...i })),
     weaponTier: c.weaponTier || 0,
-    attackPower: (c.atk || 0) + 2 * (c.weaponTier || 0),
+    weaponPath: c.weaponPath || 'blade',
+    attackPower: (c.atk || 0) + (c.weaponPath === 'aegis' ? 0 : c.weaponPath === 'staff' ? 1 : 2) * (c.weaponTier || 0),
+    defensePower: (c.def || 0) + (c.weaponPath === 'aegis' ? 2 * (c.weaponTier || 0) : 0),
     gold: c.gold || 0,
     deepestDepth: c.deepestDepth || 1,
     depth: c.depth || 1,
@@ -900,6 +903,20 @@ function cleanBattleId(v) {
 }
 
 export function makeHeroCombatant(c, side) {
+  // Weapon paths (DRAFT): blade = +2 ATK/tier; aegis = +2 DEF +4 HP/tier; staff = +1 ATK +4 PP/tier.
+  // Each forged tier unlocks one weapon skill (tier 1, 2, 3).
+  const tier = c.weaponTier || 0;
+  const path = c.weaponPath || 'blade';
+  const atkBonus = (path === 'aegis' ? 0 : path === 'staff' ? 1 : 2) * tier;
+  const defBonus = path === 'aegis' ? 2 * tier : 0;
+  const hpBonus = path === 'aegis' ? 4 * tier : 0;
+  const ppBonus = path === 'staff' ? 4 * tier : 0;
+  const maxHp = c.maxHp + hpBonus;
+  const maxPp = c.maxPp + ppBonus;
+  const skills = (c.skills || []).map((s) => ({ ...s }));
+  if (tier >= 1) skills.push({ id: 'weapon-cleave', name: path === 'staff' ? 'Arcane Bolt' : path === 'aegis' ? 'Shield Bash' : 'Cleave', element: c.element, pp: 5, power: 34, target: 'enemy' });
+  if (tier >= 2) skills.push({ id: 'weapon-tempest', name: path === 'staff' ? 'Starfall' : path === 'aegis' ? 'Bulwark Wave' : 'Tempest Edge', element: c.element, pp: 9, power: 24, target: 'allEnemies' });
+  if (tier >= 3) skills.push({ id: 'weapon-aegis', name: path === 'staff' ? 'Mend Light' : 'Renewing Ward', element: c.element, pp: 7, power: 34, target: 'ally' });
   return {
     id: c.id,
     ownerId: c.id,
@@ -913,14 +930,14 @@ export function makeHeroCombatant(c, side) {
     element: c.element,
     weak: null,
     level: c.level,
-    hp: Math.max(0, Math.round(c.hp)),
-    maxHp: c.maxHp,
-    pp: Math.max(0, Math.round(c.pp)),
-    maxPp: c.maxPp,
-    atk: c.atk + 2 * (c.weaponTier || 0),
-    def: c.def,
+    hp: Math.min(maxHp, Math.max(0, Math.round(c.hp) + hpBonus)),
+    maxHp,
+    pp: Math.min(maxPp, Math.max(0, Math.round(c.pp) + ppBonus)),
+    maxPp,
+    atk: c.atk + atkBonus,
+    def: c.def + defBonus,
     spd: c.spd,
-    skills: (c.skills || []).map((s) => ({ ...s })),
+    skills,
     djinn: (c.djinn || []).map((d) => ({ id: d.id, name: d.name, element: d.element, state: d.state || 'set', recover: d.recover || 0 })),
     defending: false,
     alive: c.hp > 0,

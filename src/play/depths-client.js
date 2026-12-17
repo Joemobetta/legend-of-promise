@@ -1405,11 +1405,16 @@ export class DepthsClient {
     }
     if (this.battle && !this.battleEl.hidden) {
       if (target.closest('[data-dp="battle-close"]')) {
+        const el = this.battleEl;
+        el.classList.add('is-closing');
         this.battle = null;
         this.battleEndInfo = null;
-        this.battleEl.hidden = true;
         playMusic('dark');
-        this.refreshActions();
+        window.setTimeout(() => {
+          el.classList.remove('is-closing');
+          el.hidden = true;
+          this.refreshActions();
+        }, 240);
         return;
       }
       if (target.closest('.dp-battle__cmds')) {
@@ -1576,22 +1581,36 @@ export class DepthsClient {
       ctx.fillStyle = color;
       ctx.fillText(text, x, y);
     };
-    // Backdrop + stone tile floor
-    ctx.fillStyle = theme.wallDark;
-    ctx.fillRect(0, 0, 768, 512);
-    for (let ty = 1; ty < 15; ty += 1) {
-      for (let tx = 1; tx < 23; tx += 1) {
-        const even = (tx + ty) % 2 === 0;
-        ctx.fillStyle = even ? theme.floorA : theme.floorB;
-        ctx.fillRect(tx * 32, ty * 32, 32, 32);
-        ctx.fillStyle = 'rgba(255,255,255,0.04)';
-        ctx.fillRect(tx * 32, ty * 32, 32, 2);
-        ctx.fillStyle = theme.grout;
-        ctx.fillRect(tx * 32, ty * 32 + 30, 32, 2);
-        ctx.fillRect(tx * 32 + 30, ty * 32, 2, 32);
-        if ((tx * 7 + ty * 13 + depth * 5) % 11 === 0) {
-          ctx.fillStyle = 'rgba(0,0,0,0.2)';
-          ctx.fillRect(tx * 32 + 8, ty * 32 + 11, 12, 3);
+    // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
+    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : null;
+    if (lush) {
+      const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
+      const cw = 1000;
+      const ch = 700;
+      const cx = ri === 0 ? 0 : ri === 1 ? 396 : 792;
+      const cy = ri === 0 ? 644 : ri === 1 ? 322 : 644;
+      ctx.fillStyle = '#07050a';
+      ctx.fillRect(0, 0, 768, 512);
+      ctx.drawImage(lush, cx, cy, cw, ch, 0, 0, 768, 512);
+      ctx.fillStyle = 'rgba(6,4,12,0.10)';
+      ctx.fillRect(0, 0, 768, 512);
+    } else {
+      ctx.fillStyle = theme.wallDark;
+      ctx.fillRect(0, 0, 768, 512);
+      for (let ty = 1; ty < 15; ty += 1) {
+        for (let tx = 1; tx < 23; tx += 1) {
+          const even = (tx + ty) % 2 === 0;
+          ctx.fillStyle = even ? theme.floorA : theme.floorB;
+          ctx.fillRect(tx * 32, ty * 32, 32, 32);
+          ctx.fillStyle = 'rgba(255,255,255,0.04)';
+          ctx.fillRect(tx * 32, ty * 32, 32, 2);
+          ctx.fillStyle = theme.grout;
+          ctx.fillRect(tx * 32, ty * 32 + 30, 32, 2);
+          ctx.fillRect(tx * 32 + 30, ty * 32, 2, 32);
+          if ((tx * 7 + ty * 13 + depth * 5) % 11 === 0) {
+            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            ctx.fillRect(tx * 32 + 8, ty * 32 + 11, 12, 3);
+          }
         }
       }
     }

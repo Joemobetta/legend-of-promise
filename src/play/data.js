@@ -31,6 +31,8 @@ export const ART = {
   huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
   battleBackdrop: '/assets/play/battle-backdrop.webp',
   bridgeTown: '/assets/play/lop-home-base-bridge-town.webp',
+  floorLush2: '/assets/play/lop-depths-floor-02.webp',
+  floorLush3: '/assets/play/lop-depths-floor-03.webp',
   fx: '/assets/play/fx.png',
 };
 

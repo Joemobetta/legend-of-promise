@@ -118,6 +118,17 @@ export class HomeBaseClient {
             <div class="hb-chest__log" id="hb-chest-log"></div>
           </div>
         </div>
+        <div class="hb-chest" id="hb-forge" hidden>
+          <div class="hb-chest__card">
+            <header class="hb-chest__head">
+              <strong>Blacksmith</strong>
+              <button type="button" class="dp-btn dp-btn--ghost" data-hb="forge-close">Close</button>
+            </header>
+            <p class="hb-chest__note">Pick a weapon path, then forge one tier. Cost: 25 + 15 per tier in gold (draft). Each tier unlocks a weapon skill in battle.</p>
+            <div class="hb-chest__cols" id="hb-forge-cols"></div>
+            <div class="hb-chest__log" id="hb-forge-log"></div>
+          </div>
+        </div>
       </div>
     `;
     this.el.addEventListener('click', (e) => this.onClick(e));
@@ -332,22 +343,57 @@ export class HomeBaseClient {
     }
   }
 
-  async forge() {
+  openForge() {
+    this.renderForge();
+    const m = this.el.querySelector('#hb-forge');
+    if (m) m.hidden = false;
+  }
+
+  renderForge(logText) {
+    const c = this.character || {};
+    const tier = c.weaponTier || 0;
+    const cost = 25 + 15 * tier;
+    const cur = c.weaponPath || 'blade';
+    const cols = this.el.querySelector('#hb-forge-cols');
+    if (!cols) return;
+    const paths = [
+      ['blade', 'Blade', '+2 ATK per tier. Skills: Cleave (1), Tempest Edge (2), Renewing Ward (3).'],
+      ['aegis', 'Aegis', '+2 DEF and +4 HP per tier. Skills: Shield Bash (1), Bulwark Wave (2), Renewing Ward (3).'],
+      ['staff', 'Staff', '+1 ATK and +4 PP per tier. Skills: Arcane Bolt (1), Starfall (2), Mend Light (3).'],
+    ];
+    cols.innerHTML =
+      paths
+        .map(
+          ([id, name, desc]) =>
+            `<button type="button" class="hb-forge__opt${id === cur ? ' is-on' : ''}" data-hb="forge-pick" data-path="${id}"><strong>${name}</strong><span>${desc}</span></button>`,
+        )
+        .join('') +
+      `<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb="forge-do" data-path="${cur}">Forge ${paths.find((p) => p[0] === cur)[1]} tier ${tier + 1} for ${cost} gold</button>`;
+    const log = this.el.querySelector('#hb-forge-log');
+    if (log && logText !== undefined) log.textContent = logText;
+  }
+
+  async forge(path) {
     if (!this.token || this.busy) return;
     this.busy = true;
     try {
       const res = await fetch(`${API}/forge`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ token: this.token }),
+        body: JSON.stringify({ token: this.token, path: path || undefined }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        this.addLog(data && data.error === 'not_enough_gold' ? `The smith needs ${data.cost || 25} gold for the next weapon upgrade.` : 'The smith cannot help now.');
+        const msg = data && data.error === 'not_enough_gold' ? `The smith needs ${data.cost || 25} gold for the next weapon upgrade.` : 'The smith cannot help now.';
+        this.addLog(msg);
+        this.renderForge(msg);
         return;
       }
       this.character = data.character || this.character;
-      this.addLog(`The smith sharpened your weapon. +2 ATK (weapon tier ${data.weaponTier}).`);
+      const p = data.weaponPath || 'blade';
+      const msg = `Forged ${p} tier ${data.weaponTier}. Your battle skills now include the tier ${data.weaponTier} skill.`;
+      this.addLog(msg);
+      this.renderForge(msg);
       this.updateHud();
     } catch {
       this.addLog('Cannot reach the server.');
@@ -427,7 +473,7 @@ export class HomeBaseClient {
     }
     if (this.nearHouseDoor()) return 'Interact or walk up: enter your house';
     if (this.nearMarket()) return 'Interact: market — buy a Healing Herb (5 gold)';
-    if (this.nearSmith()) return `Interact: forge weapon (+2 ATK, ${25 + 15 * (this.character.weaponTier || 0)} gold)`;
+    if (this.nearSmith()) return `Interact: open the blacksmith (weapon +2 ATK, ${25 + 15 * (this.character.weaponTier || 0)} gold)`;
     if (this.nearGate()) return 'Interact: enter LEGENDS DEPTHS';
     if (p.y < 130) return 'North path to the main world (opens in a later draft)';
     return 'House NW · Market centre · Blacksmith NE · Depths gate south';
@@ -483,6 +529,17 @@ export class HomeBaseClient {
   async onClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    const forgeBtn = target.closest('[data-hb="forge-pick"], [data-hb="forge-do"], [data-hb="forge-close"]');
+    if (forgeBtn) {
+      const kind = forgeBtn.getAttribute('data-hb');
+      if (kind === 'forge-close') {
+        const m = this.el.querySelector('#hb-forge');
+        if (m) m.hidden = true;
+      } else {
+        this.forge(forgeBtn.getAttribute('data-path'));
+      }
+      return;
+    }
     const heroBtn = target.closest('[data-hb-hero]');
     if (heroBtn) {
       this.selectedHero = heroBtn.getAttribute('data-hb-hero');
@@ -534,7 +591,7 @@ export class HomeBaseClient {
     if (this.scene === 'town') {
       if (this.nearHouseDoor()) this.startDoor('enter-house');
       else if (this.nearMarket()) this.buyHerb();
-      else if (this.nearSmith()) this.forge();
+      else if (this.nearSmith()) this.openForge();
       else if (this.nearGate()) {
         this.game.closeHomeBase();
         this.game.openDepths();
@@ -717,7 +774,7 @@ export class HomeBaseClient {
           </span>
         </div>
         ${rows(stored, 'withdraw-item', 'The chest is empty.')}
-        <p class="hb-empty">Weapon tier: ${c.weaponTier || 0} · ATK ${c.attackPower ?? c.atk}</p>
+        <p class="hb-empty">Weapon: ${esc(c.weaponPath || 'blade')} tier ${c.weaponTier || 0} · ATK ${c.attackPower ?? c.atk}${c.defensePower != null ? ` · DEF ${c.defensePower}` : ''}</p>
       </div>
     `;
   }

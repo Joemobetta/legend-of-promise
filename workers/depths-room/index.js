@@ -631,14 +631,17 @@ export class DepthsRoom {
     body = body && typeof body === 'object' ? body : {};
     const char = await this.authChar(new URL(`http://x/?token=${encodeURIComponent(clean(body.token, 200))}`), request);
     if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
+    const paths = ['blade', 'aegis', 'staff'];
+    const wantPath = paths.includes(body.path) ? body.path : null;
     const cost = 25 + 15 * (char.weaponTier || 0);
     if ((char.gold || 0) < cost) return json({ ok: false, error: 'not_enough_gold', cost }, 400);
     char.gold -= cost;
     char.weaponTier = (char.weaponTier || 0) + 1;
+    if (wantPath) char.weaponPath = wantPath;
     char.updatedAt = Date.now();
     await this.saveCharacterLike(char);
     this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
-    return json({ ok: true, cost, weaponTier: char.weaponTier, character: publicCharacter(char) });
+    return json({ ok: true, cost, weaponTier: char.weaponTier, weaponPath: char.weaponPath || 'blade', character: publicCharacter(char) });
   }
 
   // Market vendor (DRAFT): buy a Healing Herb for gold.
