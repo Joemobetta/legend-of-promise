@@ -103,7 +103,7 @@ class Bot {
     }
   }
   async walkNear(point, range = 80) {
-    const reach = Math.max(range, 200); // fight challenge range is 260, so 200 is enough
+    const reach = range;
     const dist = () => { const m = this.me(); return Math.hypot(m.x - point.x, m.y - point.y); };
     if (dist() <= reach) return;
     await this.walkAxis(point, range, 2500);
@@ -163,9 +163,11 @@ class Bot {
   }
   async clearFloor() {
     const killed = new Set();
-    const lastRoom = (this.floor?.rooms?.length || 3) - 1;
+    const lastRoom = Math.max(2, this.state?.chest?.roomIndex ?? 2, this.state?.ladder?.roomIndex ?? 2);
+    for (let pass = 0; pass < 2; pass += 1) {
     for (let room = 0; room <= lastRoom; room += 1) {
       if (this.state.roomIndex !== room) await this.goToRoom(room);
+      await sleep(550);
       for (let guard = 0; guard < 10; guard += 1) {
         const enemies = (this.state.enemies || []).filter((e) => !killed.has(e.id) && e.alive !== false && e.hp !== 0);
         if (!enemies.length) break;
@@ -191,6 +193,8 @@ class Bot {
         await sleep(250);
       }
     }
+    if (this.state.chest && this.state.chest.unlocked) break;
+    }
   }
   async openAndDescend() {
     await sleep(600);
@@ -200,7 +204,18 @@ class Bot {
     if (chest) {
       await this.walkNear({ x: chest.x, y: chest.y }, 72);
       this.send({ type: 'interact', target: 'chest' });
-      await this.waitFor(() => this.state.chest && this.state.chest.opened && this.state.ladder && this.state.ladder.unlocked, 6000, 'chest+ladder');
+      try {
+        await this.waitFor(() => this.state.chest && this.state.chest.opened && this.state.ladder && this.state.ladder.unlocked, 6000, 'chest+ladder');
+      } catch (err) {
+        if (process.env.ADV_DEBUG) console.log('DBG chest retry', JSON.stringify(this.errors.slice(-2)), 'chest', JSON.stringify(this.state.chest));
+        await this.clearFloor();
+        if (chest) {
+          if (chest.roomIndex !== this.state.roomIndex) await this.goToRoom(chest.roomIndex);
+          await this.walkNear({ x: chest.x, y: chest.y }, 72);
+          this.send({ type: 'interact', target: 'chest' });
+        }
+        await this.waitFor(() => this.state.chest && this.state.chest.opened && this.state.ladder && this.state.ladder.unlocked, 8000, 'chest+ladder');
+      }
     }
     const lad = this.state.ladder;
     if (lad && lad.roomIndex !== this.state.roomIndex) await this.goToRoom(lad.roomIndex);

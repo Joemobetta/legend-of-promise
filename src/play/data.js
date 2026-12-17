@@ -365,7 +365,9 @@ const MAP_ENCAMPMENT = {
     { x1: 1740, y1: 735, x2: 1905, y2: 855 }, // east forest path
   ],
   blocked: [
-    { x: 700, y: 15, w: 530, h: 288 }, // elder tent
+    { x: 700, y: 15, w: 530, h: 250 }, // elder tent upper canvas
+    { x: 700, y: 250, w: 244, h: 104 }, // elder tent canvas left of flap (Navi report #4)
+    { x: 1006, y: 250, w: 224, h: 104 }, // elder tent canvas right of flap (Navi report #4)
     { x: 240, y: 232, w: 245, h: 170 }, // top-left hut
     { x: 500, y: 302, w: 245, h: 188 }, // mid-left tent (canvas to bottom, Navi report #2)
     { x: 122, y: 390, w: 290, h: 215 }, // far-left tent (canvas top + west, Navi report #2)
@@ -499,7 +501,7 @@ const MAP_ELDER_TENT = {
       label: 'Leave the elder tent',
       x: 224,
       y: 366,
-      radius: 36,
+      radius: 54, // E prompt shows from the spawn point too (Navi report #3)
       to: 'encampment',
       toX: 975,
       toY: 360,

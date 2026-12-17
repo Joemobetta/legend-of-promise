@@ -1661,7 +1661,7 @@ export class WorldScene {
     const t = now / 1000;
     const bob = Math.sin(t * 2.6 + (npc.id === 'tatl' ? 0 : 1.4)) * 5 - 34;
     const size = 30 * s;
-    const col = npc.id === 'tael' ? '190, 130, 255' : '255, 228, 120';
+    const col = npc.id === 'tael' ? '255, 228, 120' : '190, 130, 255'; // Tael gold, Tatl purple (Navi report #3)
     ctx.save();
     const glow = ctx.createRadialGradient(x, y + bob * s, 1, x, y + bob * s, 34 * s);
     glow.addColorStop(0, `rgba(${col}, 0.55)`);
@@ -1672,6 +1672,7 @@ export class WorldScene {
     ctx.fill();
     const facing = this.npcFacing[npc.id] || npc.facing || 'down';
     drawNpc(ctx, npc.sprite, facing, x, y + bob * s, size, 0);
+    this.drawNameTag(ctx, x, y + bob * s - 34 * s, npc.name || npc.id, s, npc.id === 'tael' ? '#F5D27A' : '#D9B8FF', npc.id === 'tael' ? 'rgba(245, 210, 122, 0.8)' : 'rgba(217, 184, 255, 0.8)');
     for (let i = 0; i < 5; i++) {
       const a = t * 1.7 + i * 1.25;
       const rr = (10 + ((t * 14 + i * 9) % 22)) * s;
