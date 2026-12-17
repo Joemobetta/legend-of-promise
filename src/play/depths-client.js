@@ -1179,7 +1179,7 @@ export class DepthsClient {
       if (!sheet) return false;
       const hitAt = fx.hurt[c.id];
       const atkAt = fx.attack[c.id];
-      const isHurt = hitAt != null && nowT - hitAt < 0.16;
+      const isHurt = hitAt != null && nowT - hitAt < 0.42;
       const lunge = atkAt != null && nowT - atkAt >= 0 && nowT - atkAt < 0.42 ? (nowT - atkAt) / 0.42 : -1;
       let row = 0;
       let frame = Math.floor(tt * (c.kind === 'bat' ? 8 : 5) + i) % 4;
@@ -1194,7 +1194,7 @@ export class DepthsClient {
       ctx.drawImage(sheet, frame * 64, row * 64, 64, 64, x - size / 2 + dx, y - 44 * big + dy, size, size);
       if (isHurt) {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, 1 - (nowT - hitAt) / 0.16) * 0.6;
+        ctx.globalAlpha = Math.max(0, 1 - (nowT - hitAt) / 0.42) * 0.6;
         ctx.fillStyle = '#fff1e2';
         ctx.beginPath();
         ctx.ellipse(x + dx, y - 12 * big + dy, 27 * big, 29 * big, 0, 0, Math.PI * 2);
