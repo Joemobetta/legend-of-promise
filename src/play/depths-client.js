@@ -1347,6 +1347,16 @@ export class DepthsClient {
         ctx.closePath();
         ctx.fill();
       }
+      // DRAFT: hurt flash for silhouette foes too (no sprite sheet), same 0.42s hold as sprite foes.
+      if (fx.hurt[c.id] != null && nowT - fx.hurt[c.id] < 0.42) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - (nowT - fx.hurt[c.id]) / 0.42) * 0.65;
+        ctx.fillStyle = '#fff1e2';
+        ctx.beginPath();
+        ctx.ellipse(x, y - 8 * big, 30 * big, 32 * big, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
       if (!c.alive) {
         ctx.fillStyle = 'rgba(8,6,12,0.6)';
