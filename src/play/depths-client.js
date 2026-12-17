@@ -1627,7 +1627,7 @@ export class DepthsClient {
       ctx.fillText(text, x, y);
     };
     // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
-    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : depth === 14 ? images.floorLush14 : depth === 15 ? images.floorLush15 : depth === 16 ? images.floorLush16 : depth === 17 ? images.floorLush17 : depth === 18 ? images.floorLush18 : depth === 19 ? images.floorLush19 : null;
+    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : depth === 14 ? images.floorLush14 : depth === 15 ? images.floorLush15 : depth === 16 ? images.floorLush16 : depth === 17 ? images.floorLush17 : depth === 18 ? images.floorLush18 : depth === 19 ? images.floorLush19 : depth === 20 ? images.floorLush20 : depth === 21 ? images.floorLush21 : depth === 22 ? images.floorLush22 : depth === 23 ? images.floorLush23 : depth === 24 ? images.floorLush24 : depth === 25 ? images.floorLush25 : null;
     if (lush) {
       const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
       // DRAFT per-floor crops [x, y, w, h] in sheet pixels (sheets are 1792x1344).
@@ -1986,6 +1986,15 @@ export class DepthsClient {
       const r = big ? 21 : 15;
       const bob = Math.sin(t * 2.2 + e.x * 0.05) * 1.5;
       if (big) drawGlow(e.x, e.y + bob, 62, 0.22);
+      // DRAFT: bright ring + name tag so every monster is easy to see in dark rooms (Navi report #4/#6).
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 214, 120, ${0.55 + 0.25 * Math.sin(t * 3 + e.x)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + r + 2, r * 1.35, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      tag(e.x, e.y - r - 14, `${e.name || 'Monster'}${big ? ' · BOSS' : ''}`, '#ffd27a');
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.beginPath();
       ctx.ellipse(e.x, e.y + r + 2, r * 1.05, r * 0.36, 0, 0, Math.PI * 2);

@@ -48,6 +48,12 @@ export const ART = {
   floorLush17: '/assets/play/lop-depths-floor-17.webp',
   floorLush18: '/assets/play/lop-depths-floor-18.webp',
   floorLush19: '/assets/play/lop-depths-floor-19.webp',
+  floorLush20: '/assets/play/lop-depths-floor-20.webp',
+  floorLush21: '/assets/play/lop-depths-floor-21.webp',
+  floorLush22: '/assets/play/lop-depths-floor-22.webp',
+  floorLush23: '/assets/play/lop-depths-floor-23.webp',
+  floorLush24: '/assets/play/lop-depths-floor-24.webp',
+  floorLush25: '/assets/play/lop-depths-floor-25.webp',
   fx: '/assets/play/fx.png',
 };
 

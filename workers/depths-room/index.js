@@ -54,6 +54,21 @@ import {
 } from './game.js';
 
 const ROOM_ID = 'depths';
+// DRAFT: pick a clear landing spot at a room door (Navi report #6: returning west spawned on a crate).
+function doorSpot(room, floor, x, yPref) {
+  const minY = Math.ceil(room.bounds.minY + 40);
+  const maxY = Math.floor(room.bounds.maxY - 40);
+  const ys = [yPref, ENTRY_Y, 300, 212, 350, 160, 144, 420, 256];
+  for (const dx of [0, -18, 18, -36, 36, -54, 54]) {
+    for (const y of ys) {
+      const yy = Math.round(clampNum(y, minY, maxY, ENTRY_Y));
+      const xx = x + dx;
+      if (!blockedAt(room, xx, yy, HERO_RADIUS, floor)) return { x: xx, y: yy };
+    }
+  }
+  return { x: room.entry.x, y: room.entry.y };
+}
+
 const KEY = {
   meta: 'depths:meta',
   char: (id) => `depths:character:${id}`,
@@ -242,6 +257,13 @@ export class DepthsRoom {
       // DRAFT: floor data upgraded to Navi's 5-room JSON layout (or a newer revision); rebuild this floor once.
       floor = generateFloor(d, this.meta.worldSeed || DEPTHS_WORLD_SEED);
       floor.createdAt = Date.now();
+      this.floors.set(d, floor);
+      await this.storage.put(KEY.floor(d), floor);
+    }
+    // DRAFT: if every monster is dead but the clear flag was lost, repair it on load (Navi report #6).
+    if (floor && floor.chest && !floor.chest.unlocked && Array.isArray(floor.enemies) && floor.enemies.length && floor.enemies.every((e) => !e.alive)) {
+      floor.cleared = true;
+      floor.chest.unlocked = true;
       this.floors.set(d, floor);
       await this.storage.put(KEY.floor(d), floor);
     }
@@ -1598,8 +1620,11 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         let changedRoom = false;
         if (room.doorEast && char.x >= room.bounds.maxX - HERO_RADIUS - 0.6 && inp.dir === 'right') {
           const next = prevRoom + 1;
+          const nroom = floor.rooms[next];
+          const spot = doorSpot(nroom, floor, nroom.bounds.minX + HERO_RADIUS + 10, char.y);
           char.roomIndex = next;
-          char.x = floor.rooms[next].bounds.minX + HERO_RADIUS + 10;
+          char.x = spot.x;
+          char.y = spot.y;
           char.facing = 'right';
           moved = true;
           changedRoom = true;
@@ -1609,8 +1634,11 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
           this.broadcastEvent(floor.depth, next, { kind: 'enter_room', text: `${char.name} enters the room.`, charId }, charId);
         } else if (room.doorWest && char.x <= room.bounds.minX + HERO_RADIUS + 0.6 && inp.dir === 'left') {
           const next = prevRoom - 1;
+          const nroom = floor.rooms[next];
+          const spot = doorSpot(nroom, floor, nroom.bounds.maxX - HERO_RADIUS - 10, char.y);
           char.roomIndex = next;
-          char.x = floor.rooms[next].bounds.maxX - HERO_RADIUS - 10;
+          char.x = spot.x;
+          char.y = spot.y;
           char.facing = 'left';
           moved = true;
           changedRoom = true;

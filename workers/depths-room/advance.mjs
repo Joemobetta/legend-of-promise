@@ -90,7 +90,7 @@ class Bot {
       if (cur === target) return;
       const dir = target > cur ? 'right' : 'left';
       let changed = false;
-      for (const lane of [256, 430, 100, 340, 180]) {
+      for (const lane of [256, 430, 100, 340, 180, 300, 212, 400, 120, 460]) {
         if (this.state.roomIndex !== cur) { changed = true; break; }
         if (Math.abs(this.me().y - lane) > 16) await this.walkV(Math.max(86, Math.min(430, lane)), 16, 2800);
         await this.move(dir, true);
