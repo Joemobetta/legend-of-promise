@@ -29,9 +29,11 @@ export const ART = {
   huskBattle: '/assets/play/husk-battle.png',
   babyHusk: '/assets/play/lop-baby-husk-opponent-64.png',
   gloomSlime: '/assets/play/lop-gloom-slime-sprite.png',
+  boneSentry: '/assets/play/lop-bone-sentry-battle-anim-64.png',
   huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
   battleBackdrop: '/assets/play/battle-backdrop.webp',
   bridgeTown: '/assets/play/lop-home-base-bridge-town.webp',
+  floorLush1: '/assets/play/lop-depths-floor-01.webp',
   floorLush2: '/assets/play/lop-depths-floor-02.webp',
   floorLush3: '/assets/play/lop-depths-floor-03.webp',
   floorLush5: '/assets/play/lop-depths-floor-05.webp',
@@ -57,6 +59,7 @@ export const ART = {
   floorLush25: '/assets/play/lop-depths-floor-25.webp',
   floorLush26: '/assets/play/lop-depths-floor-26.webp',
   floorLush27: '/assets/play/lop-depths-floor-27.webp',
+  floorLush28: '/assets/play/lop-depths-floor-28.webp',
   fx: '/assets/play/fx.png',
 };
 

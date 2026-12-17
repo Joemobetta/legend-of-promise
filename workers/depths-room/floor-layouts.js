@@ -1,8 +1,187 @@
 // DRAFT 5-room layouts generated from Navi's feed JSON (nothing final).
-// Depths: 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
+// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
 // Floors without JSON data keep the 3-room layout.
 
 export const FLOOR_LAYOUTS = {
+ "1": {
+  "depth": 1,
+  "name": "The Drowned Bellworks (lush remake)",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.26,
+     0.6,
+     0.74,
+     0.99
+    ],
+    "solids": [
+     {
+      "x": 269,
+      "y": 348,
+      "w": 38,
+      "h": 31
+     },
+     {
+      "x": 461,
+      "y": 348,
+      "w": 38,
+      "h": 31
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_bell_arena",
+    "label": "Center Bell Arena",
+    "crop": [
+     0.27,
+     0.3,
+     0.73,
+     0.64
+    ],
+    "solids": [
+     {
+      "x": 303,
+      "y": 207,
+      "w": 61,
+      "h": 49
+     },
+     {
+      "x": 407,
+      "y": 207,
+      "w": 61,
+      "h": 49
+     },
+     {
+      "x": 250,
+      "y": 179,
+      "w": 27,
+      "h": 46
+     },
+     {
+      "x": 495,
+      "y": 179,
+      "w": 27,
+      "h": 46
+     },
+     {
+      "x": 276,
+      "y": 276,
+      "w": 61,
+      "h": 31
+     },
+     {
+      "x": 430,
+      "y": 276,
+      "w": 69,
+      "h": 31
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_store",
+    "label": "Store",
+    "crop": [
+     0,
+     0.28,
+     0.3,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 77,
+      "y": 169,
+      "w": 123,
+      "h": 31
+     },
+     {
+      "x": 23,
+      "y": 241,
+      "w": 46,
+      "h": 46
+     },
+     {
+      "x": 154,
+      "y": 256,
+      "w": 46,
+      "h": 36
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0.7,
+     0.28,
+     1,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 649,
+      "y": 200,
+      "w": 77,
+      "h": 36
+     },
+     {
+      "x": 626,
+      "y": 215,
+      "w": 27,
+      "h": 51
+     },
+     {
+      "x": 722,
+      "y": 225,
+      "w": 27,
+      "h": 46
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "Ladder Star Pit",
+    "crop": [
+     0.33,
+     0.01,
+     0.67,
+     0.32
+    ],
+    "solids": [
+     {
+      "x": 311,
+      "y": 67,
+      "w": 58,
+      "h": 56
+     },
+     {
+      "x": 399,
+      "y": 67,
+      "w": 58,
+      "h": 56
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 687,
+   "y": 218
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 72
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
+ },
  "2": {
   "depth": 2,
   "name": "The Cinderroot Vault",
@@ -5404,6 +5583,209 @@ export const FLOOR_LAYOUTS = {
   "chest": {
    "x": 111,
    "y": 228
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 36
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
+ },
+ "28": {
+  "depth": 28,
+  "name": "The Firefly Reedmarsh Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.27,
+     0.62,
+     0.73,
+     0.99
+    ],
+    "solids": [
+     {
+      "x": 276,
+      "y": 348,
+      "w": 46,
+      "h": 36
+     },
+     {
+      "x": 438,
+      "y": 348,
+      "w": 46,
+      "h": 36
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_reedmarsh_arena",
+    "label": "Center Reedmarsh Arena",
+    "crop": [
+     0.3,
+     0.24,
+     0.71,
+     0.64
+    ],
+    "solids": [
+     {
+      "x": 300,
+      "y": 195,
+      "w": 54,
+      "h": 77
+     },
+     {
+      "x": 415,
+      "y": 195,
+      "w": 54,
+      "h": 77
+     },
+     {
+      "x": 242,
+      "y": 159,
+      "w": 58,
+      "h": 67
+     },
+     {
+      "x": 242,
+      "y": 256,
+      "w": 58,
+      "h": 51
+     },
+     {
+      "x": 468,
+      "y": 159,
+      "w": 58,
+      "h": 67
+     },
+     {
+      "x": 468,
+      "y": 256,
+      "w": 58,
+      "h": 51
+     },
+     {
+      "x": 276,
+      "y": 276,
+      "w": 81,
+      "h": 41
+     },
+     {
+      "x": 411,
+      "y": 276,
+      "w": 81,
+      "h": 41
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_store",
+    "label": "Store",
+    "crop": [
+     0,
+     0.28,
+     0.31,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 23,
+      "y": 179,
+      "w": 69,
+      "h": 102
+     },
+     {
+      "x": 46,
+      "y": 266,
+      "w": 54,
+      "h": 31
+     },
+     {
+      "x": 154,
+      "y": 256,
+      "w": 31,
+      "h": 26
+     },
+     {
+      "x": 77,
+      "y": 154,
+      "w": 46,
+      "h": 31
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0.7,
+     0.27,
+     1,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 630,
+      "y": 189,
+      "w": 108,
+      "h": 61
+     },
+     {
+      "x": 637,
+      "y": 225,
+      "w": 23,
+      "h": 26
+     },
+     {
+      "x": 714,
+      "y": 225,
+      "w": 27,
+      "h": 26
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "Ladder Star Pit",
+    "crop": [
+     0.31,
+     0,
+     0.69,
+     0.28
+    ],
+    "solids": [
+     {
+      "x": 315,
+      "y": 56,
+      "w": 138,
+      "h": 56
+     },
+     {
+      "x": 461,
+      "y": 77,
+      "w": 38,
+      "h": 31
+     },
+     {
+      "x": 269,
+      "y": 77,
+      "w": 38,
+      "h": 31
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 691,
+   "y": 215
   },
   "ladderRoom": 4,
   "ladder": {

@@ -824,6 +824,11 @@ export class DepthsClient {
     const roomName = roomInfo?.name || `Depth ${c.depth} · Room ${roomIdx + 1}`;
     const expMax = c.expToNext || 60 * Math.max(1, c.level) ** 2;
     const loot = (c.loot || []).reduce((n, i) => n + (i.qty || 1), 0);
+    const cb = this.battle ? this.myCombatant() : null;
+    const hpNow = cb ? cb.hp : c.hp;
+    const hpMax = cb ? cb.maxHp : c.maxHp;
+    const ppNow = cb ? cb.pp : c.pp;
+    const ppMax = cb ? cb.maxPp : c.maxPp;
     this.statusEl.innerHTML = `
       <div class="dp-status__row dp-status__row--name">
         <strong>${esc(c.name)}</strong>${c.agentTag ? ' <span class="dp-tag">AGENT</span>' : ''}
@@ -831,10 +836,10 @@ export class DepthsClient {
       </div>
       <div class="dp-status__row">
         <span class="dp-stat">Lv ${c.level}</span>
-        <span class="dp-stat">HP ${Math.max(0, Math.ceil(c.hp))}/${c.maxHp}</span>
-        ${bar(c.hp / Math.max(1, c.maxHp), 'bar--hp')}
-        <span class="dp-stat">PP ${Math.max(0, Math.ceil(c.pp))}/${c.maxPp}</span>
-        ${bar(c.pp / Math.max(1, c.maxPp), 'bar--pp')}
+        <span class="dp-stat">HP ${Math.max(0, Math.ceil(hpNow))}/${hpMax}</span>
+        ${bar(hpNow / Math.max(1, hpMax), 'bar--hp')}
+        <span class="dp-stat">PP ${Math.max(0, Math.ceil(ppNow))}/${ppMax}</span>
+        ${bar(ppNow / Math.max(1, ppMax), 'bar--pp')}
       </div>
       <div class="dp-status__row dp-status__row--meta">
         <span>EXP ${c.exp}/${expMax}</span>
@@ -868,6 +873,7 @@ export class DepthsClient {
       return;
     }
     this.battleEl.hidden = false;
+    this.refreshStatus();
     const me = this.myCombatant();
     const mySide = this.battleSideOf(me);
     const foeSide = mySide === 'A' ? 'B' : 'A';
@@ -1071,9 +1077,15 @@ export class DepthsClient {
     }
     ctx.setTransform((cw / W) * 1, 0, 0, cw / W, 0, 0);
     const viewH = ch / (cw / W);
-    // Backdrop (stone hall with torches)
+    // Backdrop: the current room's own art when present (Navi report #6), else the generic backdrop.
     const bg = images.battleBackdrop;
-    if (bg) {
+    const bd = this._backdrop;
+    if (bd && bd.img) {
+      const s = Math.max(W / bd.cw, viewH / bd.ch);
+      const dw = bd.cw * s;
+      const dh = bd.ch * s;
+      ctx.drawImage(bd.img, bd.cx, bd.cy, bd.cw, bd.ch, (W - dw) / 2, (viewH - dh) / 2, dw, dh);
+    } else if (bg) {
       const s = Math.max(W / bg.width, viewH / bg.height);
       const dw = bg.width * s;
       const dh = bg.height * s;
@@ -1085,7 +1097,7 @@ export class DepthsClient {
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, viewH + 10);
     }
-    ctx.fillStyle = 'rgba(8,6,12,0.28)';
+    ctx.fillStyle = 'rgba(8,6,12,0.34)';
     ctx.fillRect(0, 0, W, viewH + 10);
     const me = this.myCombatant();
     const mySide = this.battleSideOf(me);
@@ -1114,6 +1126,10 @@ export class DepthsClient {
         const frame = Math.floor(t * 5 + i) % 4;
         const row = 1 + (Math.floor(t * 2 + i) % 2);
         ctx.drawImage(husk, frame * 64, row * 64, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
+      } else if (c.kind === 'skeleton' && images.boneSentry) {
+        // DRAFT: Navi Bone Sentry battle animation sheet (64px frames, row 0).
+        const bf = Math.floor(t * 5 + i) % 4;
+        ctx.drawImage(images.boneSentry, bf * 64, 0, 64, 64, x - 36 * big, y - 44 * big, 72 * big, 72 * big);
       } else if (c.kind === 'slime' && images.gloomSlime) {
         // DRAFT: Navi Gloom Slime battle animation sheet (256x384, 64px frames, row 0).
         const frame = Math.floor(t * 5 + i) % 4;
@@ -1302,7 +1318,9 @@ export class DepthsClient {
       const heroImg = isMe && images.heroBattle ? images.heroBattle : backSheet;
       if (heroImg) {
         if (heroImg === images.heroBattle) {
-          ctx.drawImage(heroImg, 0, 0, Math.min(128, heroImg.width), Math.min(160, heroImg.height), x - 40, y - 52, 80, 100);
+          // DRAFT: hero-battle.png is a 4x5 sheet of 64px frames; draw ONE cell (Navi report #4: 4 duplicate backs).
+          const hf = Math.floor(t * 6 + i) % 4;
+          ctx.drawImage(heroImg, hf * 64, 0, 64, 64, x - 36, y - 50, 72, 72);
         } else {
           const row = heroImg === images.heroUp ? 0 : (FACE_ROW.up ?? 1);
           ctx.drawImage(heroImg, 0, row * 32, 32, 32, x - 36, y - 44, 78, 78);
@@ -1631,7 +1649,7 @@ export class DepthsClient {
       ctx.fillText(text, x, y);
     };
     // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
-    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : depth === 14 ? images.floorLush14 : depth === 15 ? images.floorLush15 : depth === 16 ? images.floorLush16 : depth === 17 ? images.floorLush17 : depth === 18 ? images.floorLush18 : depth === 19 ? images.floorLush19 : depth === 20 ? images.floorLush20 : depth === 21 ? images.floorLush21 : depth === 22 ? images.floorLush22 : depth === 23 ? images.floorLush23 : depth === 24 ? images.floorLush24 : depth === 25 ? images.floorLush25 : depth === 26 ? images.floorLush26 : depth === 27 ? images.floorLush27 : null;
+    const lush = depth === 1 ? images.floorLush1 : depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : depth === 14 ? images.floorLush14 : depth === 15 ? images.floorLush15 : depth === 16 ? images.floorLush16 : depth === 17 ? images.floorLush17 : depth === 18 ? images.floorLush18 : depth === 19 ? images.floorLush19 : depth === 20 ? images.floorLush20 : depth === 21 ? images.floorLush21 : depth === 22 ? images.floorLush22 : depth === 23 ? images.floorLush23 : depth === 24 ? images.floorLush24 : depth === 25 ? images.floorLush25 : depth === 26 ? images.floorLush26 : depth === 27 ? images.floorLush27 : depth === 28 ? images.floorLush28 : null;
     if (lush) {
       const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
       // DRAFT per-floor crops [x, y, w, h] in sheet pixels (sheets are 1792x1344).
@@ -1656,6 +1674,7 @@ export class DepthsClient {
       ctx.fillStyle = '#07050a';
       ctx.fillRect(0, 0, 768, 512);
       ctx.drawImage(lush, cx, cy, cw, ch, 0, 0, 768, 512);
+      this._backdrop = { img: lush, cx, cy, cw, ch };
       ctx.fillStyle = 'rgba(6,4,12,0.10)';
       ctx.fillRect(0, 0, 768, 512);
     } else {
