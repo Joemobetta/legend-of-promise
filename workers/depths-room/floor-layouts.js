@@ -1,5 +1,5 @@
 // DRAFT 5-room layouts generated from Navi's feed JSON (nothing final).
-// Depths: 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
+// Depths: 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
 // Floors without JSON data keep the 3-room layout.
 
 export const FLOOR_LAYOUTS = {
@@ -3643,6 +3643,225 @@ export const FLOOR_LAYOUTS = {
   "bossSpawn": {
    "x": 384,
    "y": 269
+  }
+ },
+ "19": {
+  "depth": 19,
+  "name": "The Briarheart Hedge Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "Spawn Seal",
+    "crop": [
+     0.26,
+     0.62,
+     0.74,
+     0.985
+    ],
+    "solids": [
+     {
+      "x": 104,
+      "y": 182,
+      "w": 64,
+      "h": 176
+     },
+     {
+      "x": 600,
+      "y": 182,
+      "w": 64,
+      "h": 176
+     },
+     {
+      "x": 128,
+      "y": 372,
+      "w": 160,
+      "h": 91
+     },
+     {
+      "x": 480,
+      "y": 372,
+      "w": 160,
+      "h": 91
+     },
+     {
+      "x": 168,
+      "y": 56,
+      "w": 72,
+      "h": 105
+     },
+     {
+      "x": 528,
+      "y": 56,
+      "w": 72,
+      "h": 105
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "center_briarheart_arena",
+    "label": "Center Briarheart Arena",
+    "crop": [
+     0.29,
+     0.27,
+     0.71,
+     0.65
+    ],
+    "solids": [
+     {
+      "x": 302,
+      "y": 155,
+      "w": 164,
+      "h": 155
+     },
+     {
+      "x": 247,
+      "y": 424,
+      "w": 55,
+      "h": 64
+     },
+     {
+      "x": 466,
+      "y": 424,
+      "w": 55,
+      "h": 64
+     },
+     {
+      "x": 82,
+      "y": 24,
+      "w": 55,
+      "h": 97
+     },
+     {
+      "x": 631,
+      "y": 24,
+      "w": 55,
+      "h": 97
+     }
+    ],
+    "spawns": [
+     {
+      "x": 567,
+      "y": 310
+     },
+     {
+      "x": 201,
+      "y": 310
+     },
+     {
+      "x": 384,
+      "y": 397
+     }
+    ]
+   },
+   {
+    "key": "e_store",
+    "label": "Store",
+    "crop": [
+     0.695,
+     0.315,
+     0.99,
+     0.67
+    ],
+    "solids": [
+     {
+      "x": 195,
+      "y": 36,
+      "w": 521,
+      "h": 151
+     },
+     {
+      "x": 521,
+      "y": 137,
+      "w": 156,
+      "h": 260
+     },
+     {
+      "x": 26,
+      "y": 151,
+      "w": 78,
+      "h": 260
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_chest_dais",
+    "label": "Chest Dais",
+    "crop": [
+     0.01,
+     0.315,
+     0.3,
+     0.67
+    ],
+    "solids": [
+     {
+      "x": 238,
+      "y": 137,
+      "w": 186,
+      "h": 87
+     },
+     {
+      "x": 199,
+      "y": 94,
+      "w": 79,
+      "h": 79
+     },
+     {
+      "x": 397,
+      "y": 231,
+      "w": 80,
+      "h": 72
+     },
+     {
+      "x": 93,
+      "y": 231,
+      "w": 79,
+      "h": 72
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_pit",
+    "label": "Ladder Pit",
+    "crop": [
+     0.33,
+     0.015,
+     0.675,
+     0.27
+    ],
+    "solids": [
+     {
+      "x": 178,
+      "y": 221,
+      "w": 156,
+      "h": 241
+     },
+     {
+      "x": 423,
+      "y": 221,
+      "w": 156,
+      "h": 241
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 331,
+   "y": 180
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 378,
+   "y": 291
+  },
+  "bossRoom": 1,
+  "bossSpawn": {
+   "x": 384,
+   "y": 243
   }
  }
 };

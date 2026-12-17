@@ -780,7 +780,7 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   if (d % 10 === 0) {
     const bossT = pool[pool.length - 1];
     const bossName = `${BOSS_TITLES[(Math.floor(d / 10) - 1) % BOSS_TITLES.length]} of Depth ${d}`;
-    const bossHp = Math.round(bossT.hp * hpScale * 2.6);
+    const bossHp = Math.round(bossT.hp * hpScale * 1.9);
     bossId = `d${d}-boss`;
     enemies.push({
       id: bossId,
@@ -797,8 +797,8 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
       y: layout && layout.bossSpawn ? layout.bossSpawn.y : 356,
       maxHp: bossHp,
       hp: bossHp,
-      atk: Math.round(bossT.atk * atkScale * 1.7),
-      def: Math.round(bossT.def * defScale * 1.5),
+      atk: Math.round(bossT.atk * atkScale * 1.1),
+      def: Math.round(bossT.def * defScale * 1.35),
       spd: bossT.spd + Math.floor(d / 3),
       exp: Math.round(bossT.exp * expScale * 4),
       gold: Math.round(bossT.gold * goldScale * 5),

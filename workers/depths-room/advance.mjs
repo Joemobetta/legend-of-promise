@@ -103,30 +103,58 @@ class Bot {
     }
   }
   async walkNear(point, range = 80) {
-    const me = this.me();
-    const tolX = Math.max(24, range * 0.4);
-    const vault = this.state.roomIndex === 2;
-    const crosses = vault && ((me.x < 415 && point.x > 425) || (me.x > 415 && point.x < 343));
-    if (crosses) {
-      if (Math.abs(me.y - 204) > 12) await this.walkV(204, 12);
-      await this.walkH(point.x, tolX);
-      await sleep(100);
+    const reach = Math.max(range, 200); // fight challenge range is 260, so 200 is enough
+    const dist = () => { const m = this.me(); return Math.hypot(m.x - point.x, m.y - point.y); };
+    if (dist() <= reach) return;
+    await this.walkAxis(point, range, 2500);
+    if (dist() <= reach) return;
+    for (const lane of [point.y, 256, 180, 100, 430, 340]) {
+      const y = Math.max(90, Math.min(430, lane));
+      await this.walkV(y, 14, 2500);
+      await this.walkH(point.x, Math.max(24, range * 0.4), 6000);
+      await this.walkV(point.y, 14, 2800);
+      if (dist() <= reach) return;
+      await this.walkV(y, 14, 2500);
+      await this.walkH(point.x, Math.max(24, range * 0.4), 6000);
+      if (dist() <= reach) return;
     }
-    await this.walkAxis(point, range, 3500);
   }
   async fight(enemyId) {
     this.lastEnd = null;
     this.send({ type: 'interact', target: 'enemy', id: enemyId });
     const start = await this.waitFor(() => { for (const b of this.battles.values()) if (b.kind === 'pve') return b; return null; }, 8000, 'battle_start');
     const id = start.id; const sent = new Set(); const t0 = Date.now();
-    while (Date.now() - t0 < 45000) {
+    const herbEntry = (this.character?.loot || []).find((i) => i.id === 'healing-herb');
+    let herbs = herbEntry ? (herbEntry.qty || 1) : 0;
+    while (Date.now() - t0 < 75000) {
       if (this.lastEnd && this.lastEnd.battleId === id) break;
       const b = this.battles.get(id);
       if (b && b.phase === 'collect' && !sent.has(b.round)) {
         sent.add(b.round);
         const side = b.sides.A.some((c) => c.id === this.character.id) ? 'A' : 'B';
-        const foe = b.sides[side === 'A' ? 'B' : 'A'].find((c) => c.alive) || b.sides[side === 'A' ? 'B' : 'A'][0];
-        this.send({ type: 'battle_action', battleId: id, action: { type: 'attack', targetId: foe.id } });
+        const foes = (b.sides[side === 'A' ? 'B' : 'A'] || []).filter((c) => c.alive);
+        const allies = (b.sides[side] || []).filter((c) => c.alive);
+        const meC = allies.find((c) => c.id === this.character.id) || allies[0];
+        const foe = foes.slice().sort((x, y) => x.hp - y.hp)[0] || foes[0];
+        const hurt = allies.slice().sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
+        const skills = meC.skills || [];
+        const findSkill = (pred) => skills.find((s) => pred(s) && meC.pp >= s.pp);
+        const healSkill = findSkill((s) => s.target === 'ally');
+        const aoe = findSkill((s) => s.target === 'allEnemies');
+        const single = findSkill((s) => s.target !== 'ally' && s.target !== 'allEnemies');
+        let action = null;
+        if (hurt && hurt.hp / hurt.maxHp < 0.55) {
+          if (healSkill) action = { type: 'skill', skillId: healSkill.id, targetId: hurt.id };
+          else if (herbs > 0) { action = { type: 'item', itemId: 'healing-herb', itemName: 'Healing Herb', targetId: hurt.id }; herbs -= 1; }
+        }
+        if (!action && foes.length >= 2 && aoe) action = { type: 'skill', skillId: aoe.id };
+        if (!action && single) {
+          // Save 7 PP for the heal skill when HP is not full.
+          const reserve = healSkill ? 7 : 0;
+          if (meC.pp >= single.pp + reserve) action = { type: 'skill', skillId: single.id, targetId: foe.id };
+        }
+        if (!action) action = { type: 'attack', targetId: foe.id };
+        this.send({ type: 'battle_action', battleId: id, action });
       }
       await sleep(60);
     }
@@ -149,13 +177,11 @@ class Bot {
           this.errors = [];
           try { end = await this.fight(e.id); } catch (err) {
             if (process.env.ADV_DEBUG) console.log('DBG fight fail', err.message, 'errors', JSON.stringify(this.errors.slice(-2)), 'me', Math.round(this.me().x), Math.round(this.me().y));
-            // Try the other axis order around pillars/corners.
-            await this.walkV(e.y, 20, 3000);
-            await this.walkH(e.x, 26, 4000);
-            await sleep(200);
+            await sleep(300);
           }
         }
         if (!end) throw new Error('could not reach enemy');
+        if (process.env.ADV_DEBUG) console.log('DBG end', e.id, end.result, 'hp', this.character.hp, '/', this.character.maxHp);
         if (end.result === 'victory') killed.add(e.id);
         if (end.result !== 'victory') {
           await this.waitFor(() => this.state.roomIndex === 0 && this.character.hp > 0, 8000, 'respawn');
