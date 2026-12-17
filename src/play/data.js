@@ -6,6 +6,7 @@ import { WORLD100 } from './world100.js';
 import { INSTANCE_V2 } from './instances-v2.js';
 import { INSTANCE_V2_EXTRA } from './instances-v2-extra.js';
 import { INSTANCE_V2_MORE } from './instances-v2-more.js';
+import { buildNestedWorld } from './world-tree.js';
 
 const ALL_INSTANCES = { ...INSTANCE_V2.instances, ...INSTANCE_V2_EXTRA.instances, ...INSTANCE_V2_MORE.instances };
 
@@ -827,6 +828,15 @@ export const MAPS = {
   encampment: MAP_ENCAMPMENT,
   'elder-tent': MAP_ELDER_TENT,
 };
+
+// Nested instance tree (draft, world-v3 plan): re-parents the legacy WORLD100
+// draft tiles and maps into world > continent > region > place > building.
+export const NESTED_WORLD = buildNestedWorld({
+  lightTiles: WORLD100.light_tiles,
+  darkTiles: WORLD100.dark_tiles,
+  instances: ALL_INSTANCES,
+  maps: MAPS,
+});
 
 export const NPC_PLACEHOLDER_LINES = {
   elder: '[Draft placeholder — Elder dialogue pending.]',
