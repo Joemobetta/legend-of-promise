@@ -15,6 +15,14 @@ name = "WORLD_ROOM"
 class_name = "WorldRoom"
 script_name = "legend-of-promise-world-room"
 
+# LEGENDS DEPTHS shared PvPvE dungeon instance. The class lives in the
+# companion Worker workers/depths-room (name: legend-of-promise-depths), which
+# owns the SQLite namespace and its v1 migration. Pages binds to that Worker.
+[[durable_objects.bindings]]
+name = "DEPTHS_ROOM"
+class_name = "DepthsRoom"
+script_name = "legend-of-promise-depths"
+
 # Optional durable cross-region session storage:
 # [[kv_namespaces]]
 # binding = "LOP_AGENT_KV"

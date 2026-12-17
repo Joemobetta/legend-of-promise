@@ -734,6 +734,15 @@ function getRoomStub(env, roomId = DEFAULT_ROOM_ID) {
   return null;
 }
 
+// LEGENDS DEPTHS shared instance (separate companion Worker legend-of-promise-depths).
+function getDepthsStub(env) {
+  if (!env || !env.DEPTHS_ROOM) return null;
+  const ns = env.DEPTHS_ROOM;
+  if (typeof ns.getByName === 'function') return ns.getByName('depths');
+  if (typeof ns.idFromName === 'function' && typeof ns.get === 'function') return ns.get(ns.idFromName('depths'));
+  return null;
+}
+
 async function syncRosterToRoom(env, roomId = DEFAULT_ROOM_ID) {
   const stub = getRoomStub(env, roomId);
   if (!stub) return false;
@@ -1454,6 +1463,11 @@ export default {
         return stub.fetch(request);
       }
       return stub.fetch(request);
+    }
+    if (url.pathname === '/api/lop/depths' || url.pathname.startsWith('/api/lop/depths/')) {
+      const depths = getDepthsStub(env);
+      if (!depths) return json({ ok: false, error: 'depths_unavailable', detail: 'DEPTHS_ROOM binding missing' }, 503);
+      return depths.fetch(request);
     }
     return env.ASSETS.fetch(request);
   },

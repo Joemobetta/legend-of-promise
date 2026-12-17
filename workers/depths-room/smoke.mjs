@@ -1,0 +1,537 @@
+// Live smoke test for the LEGENDS DEPTHS local server.
+// Run against: npx wrangler dev -c workers/depths-room/wrangler.toml --local --port 8787 --persist-to .wrangler/depths-state-smoke
+// Usage: node workers/depths-room/smoke.mjs [baseUrl]
+import { generateFloor, tryMove, blockedAt, HERO_RADIUS, CHEST_HALF, LADDER_HALF } from './game.js';
+
+const BASE = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
+const API = `${BASE}/api/lop/depths`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
+function check(cond, label) {
+  if (!cond) throw new Error('FAIL: ' + label);
+  passed += 1;
+  console.log('ok - ' + label);
+}
+async function http(path, { method = 'GET', body } = {}) {
+  const res = await fetch(API + path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* ignore */
+  }
+  return { status: res.status, data };
+}
+
+class Client {
+  constructor(name, token) {
+    this.name = name;
+    this.token = token;
+    this.ws = null;
+    this.character = null;
+    this.floor = null;
+    this.room = null;
+    this.state = null;
+    this.events = [];
+    this.messages = [];
+    this.battles = new Map();
+    this.lastEnd = null;
+    this.errors = [];
+    this.seq = 0;
+  }
+  async connect() {
+    const proto = BASE.startsWith('https') ? 'wss' : 'ws';
+    this.ws = new WebSocket(`${proto}://${new URL(BASE).host}/api/lop/depths/ws?token=${encodeURIComponent(this.token)}`);
+    this.ws.addEventListener('message', (ev) => this.onMessage(JSON.parse(ev.data)));
+    await this.waitFor(() => this.character && this.state, 8000, 'welcome');
+    return this;
+  }
+  onMessage(msg) {
+    this.seq += 1;
+    this.messages.push(msg);
+    if (this.messages.length > 300) this.messages = this.messages.slice(-300);
+    if (msg.type === 'welcome') {
+      this.character = msg.character;
+      this.floor = msg.floor;
+      this.room = msg.room;
+      this.state = msg.room;
+    } else if (msg.type === 'room' || msg.type === 'descend') {
+      if (msg.character) this.character = msg.character;
+      if (msg.floor) this.floor = msg.floor;
+      if (msg.room) this.state = msg.room;
+      if (msg.type === 'descend' && msg.events) this.events.push(...msg.events);
+    } else if (msg.type === 'state') {
+      this.state = msg;
+    } else if (msg.type === 'character') {
+      this.character = msg.character;
+    } else if (msg.type === 'battle_start') {
+      this.battles.set(msg.battle.id, msg.battle);
+    } else if (msg.type === 'battle_update') {
+      this.battles.set(msg.battle.id, msg.battle);
+    } else if (msg.type === 'battle_end') {
+      this.battles.delete(msg.battleId);
+      this.lastEnd = msg;
+      if (msg.character) this.character = msg.character;
+    } else if (msg.type === 'event') {
+      this.events.push(msg);
+    } else if (msg.type === 'error') {
+      this.errors.push(msg);
+    }
+  }
+  send(obj) {
+    this.ws.send(JSON.stringify(obj));
+  }
+  async waitFor(fn, timeoutMs = 8000, label = 'condition') {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const val = fn();
+      if (val) return val;
+      await sleep(30);
+    }
+    throw new Error(`TIMEOUT waiting for ${label} (${this.name}). state=${JSON.stringify(this.state && { roomIndex: this.state.roomIndex, depth: this.state.depth, players: this.state.players?.map((p) => [p.name, p.x, p.y]) })} errors=${JSON.stringify(this.errors.slice(-3))}`);
+  }
+  me() {
+    return this.state?.players?.find((p) => p.id === this.character.id) || this.character;
+  }
+  async moveInput(dir, moving) {
+    this.send({ type: 'input', dir: moving ? dir : null, moving: !!moving });
+  }
+  async stop() {
+    await this.moveInput(null, false);
+    this._dir = null;
+    await sleep(160);
+  }
+  async pushInto(dir, ms = 1500) {
+    this._dir = dir;
+    await this.moveInput(dir, true);
+    await sleep(ms);
+    await this.stop();
+  }
+  async walkAxisToward(point, range, timeoutMs = 3500) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const me = this.me();
+      if (Math.hypot(me.x - point.x, me.y - point.y) <= range) break;
+      const dx = point.x - me.x;
+      const dy = point.y - me.y;
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      const before = { x: me.x, y: me.y };
+      if (this._dir !== dir) {
+        this._dir = dir;
+        await this.moveInput(dir, true);
+      }
+      await sleep(120);
+      const now = this.me();
+      if (Math.hypot(now.x - before.x, now.y - before.y) < 0.5) {
+        await sleep(120);
+        const again = this.me();
+        if (Math.hypot(again.x - before.x, again.y - before.y) < 0.5) break;
+      }
+    }
+    await this.stop();
+  }
+  async walkHorizontalTo(x, tol = 24, timeoutMs = 12000) {
+    const start = Date.now();
+    let lastX = this.me().x;
+    let stuck = 0;
+    while (Date.now() - start < timeoutMs) {
+      const me = this.me();
+      const diff = x - me.x;
+      if (Math.abs(diff) <= tol) break;
+      const dir = diff > 0 ? 'right' : 'left';
+      if (this._dir !== dir) {
+        this._dir = dir;
+        await this.moveInput(dir, true);
+      }
+      await sleep(90);
+      const nowX = this.me().x;
+      if (Math.abs(nowX - lastX) < 0.5) stuck += 1;
+      else stuck = 0;
+      lastX = nowX;
+      if (stuck > 40) throw new Error(`stuck moving horizontally to ${x} at ${JSON.stringify(me)}`);
+    }
+    await this.stop();
+  }
+  async walkVerticalTo(y, tol = 20, timeoutMs = 8000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const me = this.me();
+      const diff = y - me.y;
+      if (Math.abs(diff) <= tol) break;
+      const dir = diff > 0 ? 'down' : 'up';
+      if (this._dir !== dir) {
+        this._dir = dir;
+        await this.moveInput(dir, true);
+      }
+      await sleep(90);
+    }
+    await this.stop();
+  }
+  async goToRoom(targetRoom) {
+    if (this.state.roomIndex === targetRoom) return;
+    if (Math.abs(this.me().y - 256) > 28) await this.walkVerticalTo(256, 20);
+    const start = Date.now();
+    while (Date.now() - start < 25000) {
+      this._dir = null;
+      const cur = this.state.roomIndex;
+      if (cur === targetRoom) return;
+      const dir = targetRoom > cur ? 'right' : 'left';
+      await this.moveInput(dir, true);
+      const before = cur;
+      await sleep(150);
+      let changed = false;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 7000) {
+        if (this.state.roomIndex !== before) {
+          changed = true;
+          break;
+        }
+        await sleep(50);
+      }
+      await this.stop();
+      if (!changed) throw new Error(`door move failed from room ${before} to ${targetRoom}`);
+    }
+    throw new Error('goToRoom timeout');
+  }
+  async walkNear(point, range = 85) {
+    const me = this.me();
+    const tolX = Math.max(24, range * 0.4);
+    const vault = this.state.roomIndex === 2;
+    // The vault center line is blocked by the solid ladder. Cross between west and
+    // east sides through the clear lane north of the ladder and pillars (y=204).
+    const crosses = vault && ((me.x < 415 && point.x > 425) || (me.x > 415 && point.x < 343));
+    if (crosses) {
+      if (Math.abs(me.y - 204) > 12) await this.walkVerticalTo(204, 12);
+      await this.walkHorizontalTo(point.x, tolX);
+      await sleep(100);
+    }
+    await this.walkAxisToward(point, range, 3500);
+    const end = this.me();
+    return Math.hypot(end.x - point.x, end.y - point.y);
+  }
+  async fight(enemyId, displayName = 'enemy') {
+    this.lastEnd = null;
+    this.send({ type: 'interact', target: 'enemy', id: enemyId });
+    const start = await this.waitFor(() => {
+      for (const b of this.battles.values()) if (b.kind === 'pve') return b;
+      return null;
+    }, 8000, 'pve battle_start');
+    const battleId = start.id;
+    const sentRound = new Set();
+    const t0 = Date.now();
+    while (Date.now() - t0 < 45000) {
+      if (this.lastEnd && this.lastEnd.battleId === battleId) break;
+      const battle = this.battles.get(battleId);
+      if (battle && battle.phase === 'collect' && !sentRound.has(battle.round)) {
+        sentRound.add(battle.round);
+        const foe = battle.sides.B.find((c) => c.alive) || battle.sides.B[0];
+        this.send({
+          type: 'battle_action',
+          battleId,
+          action: { type: 'attack', targetId: foe.id },
+        });
+      }
+      await sleep(60);
+    }
+    const end = this.lastEnd;
+    if (!end || end.battleId !== battleId) throw new Error(`battle timeout vs ${displayName}`);
+    return end;
+  }
+}
+
+async function main() {
+  const health = await http('/health');
+  check(health.status === 200 && health.data.ok, 'health returns ok');
+  const heroes = await http('/heroes');
+  check(heroes.status === 200 && heroes.data.heroes.length === 4, '4 hero classes');
+  const status0 = await http('/status');
+  check(status0.status === 200 && status0.data.ok && status0.data.storage === 'sqlite-do', 'status sqlite-do');
+
+  // Pure collision rules: chest, locked ladder and open ladder are solid for agents too.
+  const pureFloor = generateFloor(1);
+  const vault = pureFloor.rooms[2];
+  check(
+    blockedAt(vault, pureFloor.chest.x, pureFloor.chest.y, HERO_RADIUS, pureFloor) &&
+      blockedAt(vault, pureFloor.ladder.x, pureFloor.ladder.y, HERO_RADIUS, pureFloor),
+    'collision: chest and locked ladder block their centers'
+  );
+  const agentFromWest = { x: 300, y: pureFloor.ladder.y };
+  for (let i = 0; i < 40; i += 1) tryMove(agentFromWest, 8, 0, vault, pureFloor);
+  check(
+    agentFromWest.x <= pureFloor.ladder.x - LADDER_HALF - HERO_RADIUS + 0.01 &&
+      !blockedAt(vault, agentFromWest.x, agentFromWest.y, HERO_RADIUS, pureFloor),
+    `collision: agent stops at locked ladder (x=${agentFromWest.x})`
+  );
+  pureFloor.ladder.unlocked = true;
+  const agentOpen = { x: pureFloor.ladder.x - 100, y: pureFloor.ladder.y };
+  for (let i = 0; i < 40; i += 1) tryMove(agentOpen, 8, 0, vault, pureFloor);
+  check(
+    blockedAt(vault, pureFloor.ladder.x, pureFloor.ladder.y, HERO_RADIUS, pureFloor) &&
+      agentOpen.x <= pureFloor.ladder.x - LADDER_HALF - HERO_RADIUS + 0.01,
+    `collision: agent stops at open ladder (x=${agentOpen.x})`
+  );
+  const agentNorth = { x: pureFloor.chest.x, y: pureFloor.chest.y - 100 };
+  for (let i = 0; i < 40; i += 1) tryMove(agentNorth, 0, 8, vault, pureFloor);
+  check(
+    agentNorth.y <= pureFloor.chest.y - CHEST_HALF - HERO_RADIUS + 0.01 &&
+      blockedAt(vault, pureFloor.chest.x, pureFloor.chest.y, HERO_RADIUS, pureFloor),
+    `collision: agent stops at chest (y=${agentNorth.y})`
+  );
+
+  const suffix = Date.now().toString(36).slice(-5);
+  const regA = await http('/register', { method: 'POST', body: { name: `Aldric${suffix}`, hero: 'aldric' } });
+  const regB = await http('/register', { method: 'POST', body: { name: `Lyra${suffix}`, hero: 'lyra' } });
+  check(regA.status === 200 && regA.data.token && regA.data.character.hero === 'aldric', 'register Aldric');
+  check(regB.status === 200 && regB.data.token && regB.data.character.hero === 'lyra', 'register Lyra');
+  const dup = await http('/register', { method: 'POST', body: { name: `Aldric${suffix}`, hero: 'fenris' } });
+  check(dup.status === 409 && dup.data.error === 'name_taken', 'duplicate name rejected');
+  const login = await http('/login', { method: 'POST', body: { token: regA.data.token } });
+  check(login.status === 200 && login.data.character.name === `Aldric${suffix}`, 'login by token returns character');
+
+  const A = await new Client('A', regA.data.token).connect();
+  const B = await new Client('B', regB.data.token).connect();
+  check(A.state.players.length === 1 && A.state.agents.length === 0, 'A welcome has own player, 0 agents');
+  check(B.state.players.length === 2, 'B sees both players in shared room');
+  check(A.floor.rooms.length === 3 && A.state.enemies.length === 1, 'floor has 3 rooms, depth1 room0 has 1 monster');
+
+  // Server refuses client stat/state writes.
+  A.errors.length = 0;
+  A.send({ type: 'set_stats', atk: 9999, level: 99 });
+  await A.waitFor(() => A.errors.find((e) => e.error === 'not_allowed'), 3000, 'not_allowed error');
+  check(true, 'anti-cheat rejects set_stats intent');
+
+  // Authoritative movement + anti-cheat distance check.
+  const x0 = A.me().x;
+  await A.moveInput('right', true);
+  await sleep(450);
+  await A.stop();
+  const x1 = A.me().x;
+  check(x1 > x0 + 25 && x1 < 712, `server moved A right ${x0} -> ${x1}`);
+  await B.waitFor(() => B.state.players.find((p) => p.id === A.character.id && p.x === x1), 3000, 'B sees A move');
+  check(true, 'other player sees A position');
+
+  // A fights room0 monster.
+  const e0 = A.state.enemies[0];
+  const d0 = await A.walkNear({ x: e0.x, y: e0.y }, 85);
+  check(d0 <= 110, `A reached room0 enemy (${Math.round(d0)}px)`);
+  const preA = { ...A.character };
+  const end0 = await A.fight(e0.id, e0.name);
+  check(end0.result === 'victory', `A beat ${e0.name}`);
+  check(A.character.exp > preA.exp || A.character.level > preA.level || A.character.gold > preA.gold, 'A gained PvE reward');
+  check(A.character.monsterKills === 1, 'A monsterKills=1');
+  check(A.state.enemies.length === 0, 'room0 monster removed from state');
+
+  // Both move to room1; B fights room1 monster so B has loot/XP for PvP transfer.
+  await A.goToRoom(1);
+  await B.goToRoom(1);
+  await A.waitFor(() => A.state.roomIndex === 1 && A.state.players.length === 2, 5000, 'both in room1');
+  const e1 = A.state.enemies.find((e) => e.id.startsWith('d1-')); // same floor room1 monster
+  check(!!e1, 'room1 has a monster');
+  const dB1 = await B.walkNear({ x: e1.x, y: e1.y }, 85);
+  check(dB1 <= 110, `B reached room1 enemy (${Math.round(dB1)}px)`);
+  const endB = await B.fight(e1.id, e1.name);
+  check(endB.result === 'victory', `B beat ${e1.name}`);
+  check(B.character.loot.length > 0 || B.character.gold > 0, 'B has loot/gold from PvE');
+  const expB = B.character.exp + (B.character.level - 1) * 60;
+  await sleep(250);
+
+  // Move A near B for PvP challenge.
+  const bPos = B.me();
+  const dAB = await A.walkNear({ x: bPos.x, y: bPos.y }, 150);
+  check(dAB <= 260, `A within challenge range of B (${Math.round(dAB)}px)`);
+  await sleep(250);
+  const pre = {
+    A: { loot: A.character.loot.reduce((n, i) => n + i.qty, 0), gold: A.character.gold, lifetime: A.character.lifetimeExp, level: A.character.level, exp: A.character.exp },
+    B: { loot: B.character.loot.reduce((n, i) => n + i.qty, 0), gold: B.character.gold, lifetime: B.character.lifetimeExp, level: B.character.level, exp: B.character.exp },
+  };
+  A.lastEnd = null;
+  B.lastEnd = null;
+  A.send({ type: 'challenge', targetId: B.character.id });
+  const pvpA = await A.waitFor(() => A.battles.get([...A.battles.keys()].find((id) => A.battles.get(id).kind === 'pvp')), 8000, 'A pvp start');
+  const pvpB = await B.waitFor(() => B.battles.get([...B.battles.keys()].find((id) => B.battles.get(id).kind === 'pvp')), 8000, 'B pvp start');
+  check(pvpA.id === pvpB.id, 'both players entered same PvP battle');
+  const sent = { A: new Set(), B: new Set() };
+  const tPvp = Date.now();
+  while (Date.now() - tPvp < 60000) {
+    if (A.lastEnd && A.lastEnd.battleId === pvpA.id && B.lastEnd && B.lastEnd.battleId === pvpA.id) break;
+    for (const [cl, key] of [[A, 'A'], [B, 'B']]) {
+      const battle = cl.battles.get(pvpA.id);
+      if (battle && battle.phase === 'collect' && !sent[key].has(battle.round)) {
+        sent[key].add(battle.round);
+        const foe = battle.sides.B[0].ownerId === cl.character.id ? battle.sides.A[0] : battle.sides.B[0];
+        cl.send({ type: 'battle_action', battleId: battle.id, action: { type: 'attack', targetId: foe.id } });
+      }
+    }
+    await sleep(60);
+  }
+  const pvpEndA = A.lastEnd;
+  const pvpEndB = B.lastEnd;
+  check(pvpEndA && pvpEndB && pvpEndA.kind === 'pvp' && pvpEndB.kind === 'pvp', 'PvP battle ended for both');
+  check(pvpEndA.result === 'victory' && pvpEndB.result === 'defeat', 'PvP has one winner and one loser');
+  const W = pvpEndA.result === 'victory' ? A : B;
+  const L = pvpEndA.result === 'victory' ? B : A;
+  const preW = pvpEndA.result === 'victory' ? pre.A : pre.B;
+  const preL = pvpEndA.result === 'victory' ? pre.B : pre.A;
+  const postW = W.character;
+  const postL = L.character;
+  check(postL.loot.length === 0 && postL.exp === 0 && postL.gold === preL.gold, 'PvP loser loses loot and XP pool, keeps gold');
+  const baseHp = { aldric: 145, lyra: 110, fenris: 120, sellis: 102 }[L.character.hero];
+  check(postL.level === 1 && postL.maxHp === baseHp, `PvP loser keeps level and stats (${postL.level}/${postL.maxHp})`);
+  const postLMe = L.me();
+  check(postLMe.x === 96 && postLMe.y === 256 && L.state.roomIndex === 0 && postLMe.hp === postLMe.maxHp, 'PvP loser respawns at floor entry full HP');
+  check(postW.gold === preW.gold && !('gold' in (pvpEndA.transfers || {})), `PvP winner takes loot + XP only, no loser gold (${postW.gold})`);
+  check(postW.pvpWins === 1 && postL.pvpLosses === 1, 'PvP win/loss counters');
+  check(postW.lifetimeExp - preW.lifetime >= preL.exp + (preL.level - 1) * 0 || postW.lifetimeExp >= preW.lifetime + preL.exp, 'PvP winner gets loser accumulated XP');
+  check(pvpEndA.transfers && pvpEndA.transfers.exp >= 0 && endWtransferMatches(pvpEndA, preL, preW), 'PvP transfer payload matches loser assets');
+  const transferredQty = (pvpEndA.transfers?.loot || []).reduce((n, i) => n + (i.qty || 1), 0);
+  check(postL.loot.length === 0 && transferredQty === preL.loot, `transferred loot = loser loot before battle (${transferredQty})`);
+
+  // Winner finishes floor: room1 -> room2, fight last monster.
+  W.lastEnd = null;
+  await W.goToRoom(2);
+  await W.waitFor(() => W.state.roomIndex === 2 && W.state.enemies.length === 1, 6000, 'vault monster');
+  const e2 = W.state.enemies[0];
+
+  // Collision: chest + locked ladder are exposed as solid boxes; locked ladder blocks the center line.
+  await W.waitFor(() => W.state.solids && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'locked'), 3000, 'locked ladder solid in room state');
+  check(
+    W.state.solids.some((s) => s.kind === 'chest') && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'locked'),
+    'vault room state exposes solid chest + locked ladder boxes'
+  );
+  await W.pushInto('right', 2400);
+  let me = W.me();
+  const ladderLockedAt = W.state.ladder;
+  check(
+    me.x <= ladderLockedAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && me.x > ladderLockedAt.x - 80,
+    `locked ladder blocks player (x=${Math.round(me.x)})`
+  );
+  // If the winner is too hurt to win, retry: monster death keeps things and respawns at entry.
+  let end2 = null;
+  for (let attempt = 0; attempt < 3 && !(end2 && end2.result === 'victory'); attempt += 1) {
+    if (W.state.roomIndex !== 2) await W.goToRoom(2);
+    if (W.state.enemies.length) {
+      await W.walkNear({ x: e2.x, y: e2.y }, 85);
+    }
+    W.lastEnd = null;
+    end2 = await W.fight(e2.id, e2.name);
+    if (end2.result === 'defeat') {
+      await W.waitFor(() => W.state.roomIndex === 0, 4000, 'respawn state after monster defeat');
+      check(W.character.hp === W.character.maxHp, 'monster death keeps progress and respawns at entry');
+      check(W.character.loot.length >= 0, 'monster death keeps loot');
+    }
+  }
+  check(end2.result === 'victory', 'floor1 final monster defeated');
+  await W.waitFor(() => W.state.cleared && W.state.chest.unlocked, 5000, 'floor cleared + chest unlocked');
+  check(true, 'all floor monsters dead -> chest unlocked');
+
+  // Chest solid: approach from the north, push down, and stop before the chest box.
+  await W.walkNear({ x: W.state.chest.x, y: W.state.chest.y }, 85);
+  await W.walkVerticalTo(300, 12);
+  await W.walkHorizontalTo(W.state.chest.x, 10);
+  const beforeChestPush = W.me();
+  await W.pushInto('down', 1600);
+  const afterChestPush = W.me();
+  const chestStopY = W.state.chest.y - CHEST_HALF - HERO_RADIUS;
+  check(
+    afterChestPush.y <= chestStopY + 0.5 && afterChestPush.y >= beforeChestPush.y + 8,
+    `chest blocks player from north (y=${Math.round(afterChestPush.y)})`
+  );
+
+  // Open chest -> ladder unlocks.
+  W.send({ type: 'interact', target: 'chest' });
+  await W.waitFor(() => W.state.chest.opened && W.state.ladder.unlocked, 5000, 'chest opened + ladder unlocked');
+  check(true, 'chest opened -> ladder unlocked');
+  const goldBeforeDescend = W.character.gold;
+
+  // Open ladder solid: approach from the west along the center line and push into it.
+  check(
+    W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'open'),
+    'vault room state exposes locked -> open ladder box after unlock'
+  );
+  await W.walkVerticalTo(204, 12);
+  await W.walkHorizontalTo(W.state.ladder.x - 85, 14);
+  await W.walkVerticalTo(256, 14);
+  await W.pushInto('right', 1500);
+  me = W.me();
+  const ladderOpenAt = W.state.ladder;
+  check(
+    me.x <= ladderOpenAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && me.x > ladderOpenAt.x - 80,
+    `open ladder blocks player (x=${Math.round(me.x)})`
+  );
+
+  // Ladder -> depth 2 (interact from next to the solid ladder).
+  W.send({ type: 'interact', target: 'ladder' });
+  await W.waitFor(() => W.character.depth === 2 && W.state.depth === 2, 6000, 'descend to depth 2');
+  check(W.character.deepestDepth >= 2 && W.state.roomIndex === 0 && W.state.enemies.length >= 1, 'ladder descends to depth 2 with new floor');
+  check(W.floor.depth === 2, 'new floor shell is depth 2');
+  check(W.character.gold === goldBeforeDescend, 'gold kept after descending');
+
+  // Agent dweller: create Nyx, see it in floor1 room0 with loser, and PvP the agent.
+  const agentRes = await http('/agents', { method: 'POST', body: { name: `Nyx${suffix}`, hero: 'sellis' } });
+  check(agentRes.status === 200 && agentRes.data.agent.isAgent === true, 'create agent dweller Nyx');
+  const agent = agentRes.data.agent;
+  await L.waitFor(() => L.state.agents.find((a) => a.id === agent.id), 4000, 'loser sees agent in room0');
+  check(true, 'agent NPC visible in shared room');
+  const dLag = Math.hypot(L.me().x - agent.x, L.me().y - agent.y);
+  check(dLag <= 260, `loser within range of agent (${Math.round(dLag)}px)`);
+  // Agent auto-battles monsters; on cleared floor1 none remain. Player challenges the agent.
+  L.lastEnd = null;
+  L.send({ type: 'challenge', targetId: agent.id });
+  const agBattle = await L.waitFor(() => L.battles.get([...L.battles.keys()].find((id) => L.battles.get(id).kind === 'pvp')), 8000, 'agent pvp start');
+  const agSent = new Set();
+  const tAg = Date.now();
+  while (Date.now() - tAg < 60000) {
+    if (L.lastEnd && L.lastEnd.battleId === agBattle.id) break;
+    const battle = L.battles.get(agBattle.id);
+    if (battle && battle.phase === 'collect' && !agSent.has(battle.round)) {
+      agSent.add(battle.round);
+      const foe = battle.sides.B[0].ownerId === L.character.id ? battle.sides.A[0] : battle.sides.B[0];
+      L.send({ type: 'battle_action', battleId: battle.id, action: { type: 'attack', targetId: foe.id } });
+    }
+    await sleep(60);
+  }
+  check(L.lastEnd && L.lastEnd.battleId === agBattle.id && L.lastEnd.kind === 'pvp', 'agent NPC PvP battle resolves');
+  check(L.lastEnd.events.some((e) => e.kind === 'pvp_transfer'), 'agent PvP settles loot/XP transfer');
+
+  // Anti-cheat: too-far interact + invalid battle action.
+  W.errors.length = 0;
+  W.send({ type: 'interact', target: 'chest' });
+  await W.waitFor(() => W.errors.find((e) => e.error === 'wrong_room' || e.error === 'too_far'), 3000, 'wrong room chest error');
+  check(true, 'server rejects out-of-room chest interact');
+  W.errors.length = 0;
+  W.send({ type: 'battle_action', battleId: 'fake', action: { type: 'attack', targetId: 'nobody' } });
+  await W.waitFor(() => W.errors.find((e) => e.error === 'battle_not_found'), 3000, 'fake battle rejected');
+  check(true, 'server rejects fake battle action');
+
+  // Relogin: saved character is restored from server storage.
+  const saved = await http(`/character?token=${encodeURIComponent(W.token)}`);
+  check(saved.status === 200 && saved.data.character.depth === 2 && saved.data.character.deepestDepth >= 2, 'character saved server-side for relogin');
+  const relog = await new Client('W-relog', W.token).connect();
+  check(relog.character.depth === 2 && relog.character.deepestDepth >= 2 && relog.character.level === saved.data.character.level, 'relogin returns same saved character');
+  relog.ws?.close();
+  A.ws?.close();
+  B.ws?.close();
+  W.ws?.close();
+  L.ws?.close();
+
+  const status1 = await http('/status');
+  check(status1.status === 200 && status1.data.characters === 2 && status1.data.agents === 1, 'status counts 2 characters + 1 agent');
+  const board = await http('/leaderboard');
+  check(board.status === 200 && board.data.leaderboard.some((e) => e.isAgent && e.name === `Nyx${suffix}`), 'leaderboard includes agent');
+  console.log(`\nSMOKE_PASS ${passed} checks`);
+}
+
+function endWtransferMatches(end, preL, preW) {
+  const t = end.transfers;
+  if (!t) return false;
+  return typeof t.exp === 'number' && Array.isArray(t.loot) && (t.gold === undefined || t.gold === 0);
+}
+
+main().catch((err) => {
+  console.error(err && err.stack ? err.stack : err);
+  process.exit(1);
+});

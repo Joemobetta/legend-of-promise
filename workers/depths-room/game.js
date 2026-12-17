@@ -1,0 +1,1185 @@
+// LEGENDS DEPTHS — pure game rules (shared by the Durable Object and tests).
+// Server owns characters, floors, battles, loot and XP. No DOM, no Cloudflare imports here.
+
+export const TILE = 32;
+export const ROOM_W = 768;
+export const ROOM_H = 512;
+export const WALK_MARGIN = 56;
+export const HERO_RADIUS = 12;
+export const HERO_SPEED = 130;
+export const AGENT_SPEED = 55;
+export const TICK_MS = 100;
+export const INTERACT_RANGE = 110;
+export const CHALLENGE_RANGE = 260;
+export const BATTLE_TIMEOUT_MS = 20000;
+export const ROOM_COUNT = 3;
+export const ENTRY_X = 96;
+export const ENTRY_Y = 256;
+export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
+export const PROTOCOL_VERSION = 1;
+
+export const ROOM_NAMES = ['Collapsed Entry', 'Torchlit Hall', 'Sunken Vault'];
+export const PILLARS = [
+  { x: 180, y: 128, w: 48, h: 48 },
+  { x: 540, y: 128, w: 48, h: 48 },
+  { x: 180, y: 336, w: 48, h: 48 },
+  { x: 540, y: 336, w: 48, h: 48 },
+];
+export const CHEST_POS = { x: 500, y: 360 };
+export const LADDER_POS = { x: 384, y: 250 };
+export const CHEST_HALF = 18;
+export const LADDER_HALF = 18;
+
+// Solid chest and ladder boxes for the room they belong to (vault = room index 2).
+// Both ladder states are solid: locked and open. The chest stays solid after it opens.
+export function solidRectsForRoom(floor, roomIndex) {
+  const solids = [];
+  if (!floor) return solids;
+  if (floor.chest && floor.chest.roomIndex === roomIndex) {
+    solids.push({ kind: 'chest', x: floor.chest.x - CHEST_HALF, y: floor.chest.y - CHEST_HALF, w: CHEST_HALF * 2, h: CHEST_HALF * 2 });
+  }
+  if (floor.ladder && floor.ladder.roomIndex === roomIndex) {
+    solids.push({
+      kind: 'ladder',
+      state: floor.ladder.unlocked ? 'open' : 'locked',
+      x: floor.ladder.x - LADDER_HALF,
+      y: floor.ladder.y - LADDER_HALF,
+      w: LADDER_HALF * 2,
+      h: LADDER_HALF * 2,
+    });
+  }
+  return solids;
+}
+
+export const DIR_VEC = {
+  up: [0, -1],
+  down: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+};
+
+// ---------- small helpers ----------
+
+export function clampNum(v, min, max, fallback = min) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function txt(v, max = 80) {
+  return String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
+}
+
+export function hashString(text) {
+  let h = 2166136261 >>> 0;
+  const s = String(text ?? '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function rand() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function dist2D(a, b) {
+  return Math.hypot((a.x ?? 0) - (b.x ?? 0), (a.y ?? 0) - (b.y ?? 0));
+}
+
+// ---------- heroes ----------
+
+export const HEROES = {
+  aldric: {
+    id: 'aldric',
+    name: 'Aldric',
+    title: 'Sunblade',
+    element: 'mars',
+    hp: 145,
+    pp: 60,
+    atk: 34,
+    def: 24,
+    spd: 18,
+    skills: [
+      { id: 'flame-slash', name: 'Flame Slash', element: 'mars', pp: 5, power: 38, target: 'enemy' },
+      { id: 'flare-wave', name: 'Flare Wave', element: 'mars', pp: 9, power: 26, target: 'allEnemies' },
+      { id: 'rally', name: 'Rally', element: 'mars', pp: 6, power: 30, target: 'ally' },
+    ],
+    djinn: [{ id: 'ember', name: 'Ember', element: 'mars' }],
+  },
+  lyra: {
+    id: 'lyra',
+    name: 'Lyra',
+    title: 'Tidecaller',
+    element: 'mercury',
+    hp: 110,
+    pp: 72,
+    atk: 22,
+    def: 16,
+    spd: 22,
+    skills: [
+      { id: 'ice-lance', name: 'Ice Lance', element: 'mercury', pp: 5, power: 36, target: 'enemy' },
+      { id: 'ply', name: 'Ply', element: 'mercury', pp: 4, power: 34, target: 'ally' },
+      { id: 'frost-veil', name: 'Frost Veil', element: 'mercury', pp: 9, power: 24, target: 'allEnemies' },
+    ],
+    djinn: [{ id: 'dew', name: 'Dew', element: 'mercury' }],
+  },
+  fenris: {
+    id: 'fenris',
+    name: 'Fenris',
+    title: 'Groveguard',
+    element: 'venus',
+    hp: 120,
+    pp: 55,
+    atk: 30,
+    def: 20,
+    spd: 20,
+    skills: [
+      { id: 'thorn-rush', name: 'Thorn Rush', element: 'venus', pp: 5, power: 36, target: 'enemy' },
+      { id: 'stone-bloom', name: 'Stone Bloom', element: 'venus', pp: 9, power: 25, target: 'allEnemies' },
+      { id: 'quicken', name: 'Quicken', element: 'venus', pp: 4, power: 26, target: 'ally' },
+    ],
+    djinn: [{ id: 'moss', name: 'Moss', element: 'venus' }],
+  },
+  sellis: {
+    id: 'sellis',
+    name: 'Sellis',
+    title: 'Stormseer',
+    element: 'jupiter',
+    hp: 102,
+    pp: 80,
+    atk: 26,
+    def: 14,
+    spd: 26,
+    skills: [
+      { id: 'spark', name: 'Spark', element: 'jupiter', pp: 5, power: 38, target: 'enemy' },
+      { id: 'chain-lightning', name: 'Chain Lightning', element: 'jupiter', pp: 9, power: 26, target: 'allEnemies' },
+      { id: 'wind-ward', name: 'Wind Ward', element: 'jupiter', pp: 5, power: 28, target: 'ally' },
+    ],
+    djinn: [{ id: 'gale', name: 'Gale', element: 'jupiter' }],
+  },
+};
+
+export const HERO_KEYS = Object.keys(HEROES);
+
+export const SUMMONS = {
+  mars: [
+    { name: 'Ember Seed', cost: 1, power: 38 },
+    { name: 'Sunflare', cost: 2, power: 78 },
+  ],
+  mercury: [
+    { name: 'Tidecaller', cost: 1, power: 36 },
+    { name: 'Frost Serpent', cost: 2, power: 74 },
+  ],
+  venus: [
+    { name: 'Seedling', cost: 1, power: 36 },
+    { name: 'Bloom Titan', cost: 2, power: 74 },
+  ],
+  jupiter: [
+    { name: 'Gust', cost: 1, power: 34 },
+    { name: 'Storm Crown', cost: 2, power: 72 },
+  ],
+};
+
+export function heroList() {
+  return HERO_KEYS.map((id) => {
+    const h = HEROES[id];
+    return {
+      id: h.id,
+      name: h.name,
+      title: h.title,
+      element: h.element,
+      hp: h.hp,
+      pp: h.pp,
+      atk: h.atk,
+      def: h.def,
+      spd: h.spd,
+      skills: h.skills.map((s) => ({ ...s })),
+      djinn: h.djinn.map((d) => ({ ...d })),
+    };
+  });
+}
+
+export function makeCharacter({ id, name, hero = 'aldric', isAgent = false, now = Date.now() }) {
+  const h = HEROES[hero] || HEROES.aldric;
+  return {
+    id,
+    name: txt(name, 20) || h.name,
+    hero: h.id,
+    title: h.title,
+    isAgent: !!isAgent,
+    level: 1,
+    exp: 0,
+    lifetimeExp: 0,
+    hp: h.hp,
+    maxHp: h.hp,
+    pp: h.pp,
+    maxPp: h.pp,
+    atk: h.atk,
+    def: h.def,
+    spd: h.spd,
+    element: h.element,
+    skills: h.skills.map((s) => ({ ...s })),
+    djinn: h.djinn.map((d) => ({ ...d, state: 'set', recover: 0 })),
+    loot: [],
+    gold: 0,
+    deepestDepth: 1,
+    depth: 1,
+    roomIndex: 0,
+    x: ENTRY_X,
+    y: ENTRY_Y,
+    facing: 'right',
+    monsterKills: 0,
+    pvpWins: 0,
+    pvpLosses: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function normalizeCharacter(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const base = makeCharacter({ id: raw.id, name: raw.name, hero: raw.hero, isAgent: !!raw.isAgent, now: raw.createdAt || Date.now() });
+  const out = { ...base, ...raw };
+  out.skills = Array.isArray(raw.skills) && raw.skills.length ? raw.skills : base.skills;
+  out.djinn = Array.isArray(raw.djinn) && raw.djinn.length ? raw.djinn.map((d) => ({ ...d, state: d.state || 'set', recover: d.recover || 0 })) : base.djinn;
+  out.loot = normalizeLoot(raw.loot);
+  out.depth = Math.max(1, Math.floor(Number(out.depth) || 1));
+  out.deepestDepth = Math.max(out.depth, Math.floor(Number(out.deepestDepth) || 1));
+  out.roomIndex = clampNum(out.roomIndex, 0, ROOM_COUNT - 1, 0);
+  out.x = clampNum(out.x, WALK_MARGIN + HERO_RADIUS, ROOM_W - WALK_MARGIN - HERO_RADIUS, ENTRY_X);
+  out.y = clampNum(out.y, WALK_MARGIN + HERO_RADIUS, ROOM_H - WALK_MARGIN - HERO_RADIUS, ENTRY_Y);
+  return out;
+}
+
+export function publicCharacter(c) {
+  if (!c) return null;
+  return {
+    id: c.id,
+    name: c.name,
+    hero: c.hero,
+    title: c.title || '',
+    isAgent: !!c.isAgent,
+    level: c.level,
+    exp: c.exp,
+    expToNext: expToNext(c.level),
+    lifetimeExp: c.lifetimeExp || 0,
+    hp: c.hp,
+    maxHp: c.maxHp,
+    pp: c.pp,
+    maxPp: c.maxPp,
+    atk: c.atk,
+    def: c.def,
+    spd: c.spd,
+    element: c.element,
+    skills: (c.skills || []).map((s) => ({ ...s })),
+    djinn: (c.djinn || []).map((d) => ({ ...d })),
+    loot: (c.loot || []).map((i) => ({ ...i })),
+    gold: c.gold || 0,
+    deepestDepth: c.deepestDepth || 1,
+    depth: c.depth || 1,
+    roomIndex: c.roomIndex || 0,
+    x: Math.round(c.x * 10) / 10,
+    y: Math.round(c.y * 10) / 10,
+    facing: c.facing || 'down',
+    monsterKills: c.monsterKills || 0,
+    pvpWins: c.pvpWins || 0,
+    pvpLosses: c.pvpLosses || 0,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+}
+
+export function expToNext(level) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  return 60 * lv * lv;
+}
+
+export function grantExp(character, amount) {
+  const gain = Math.max(0, Math.floor(Number(amount) || 0));
+  const events = [];
+  if (!gain) return events;
+  character.exp = (character.exp || 0) + gain;
+  character.lifetimeExp = (character.lifetimeExp || 0) + gain;
+  let guard = 0;
+  while (character.exp >= expToNext(character.level) && guard < 100) {
+    guard += 1;
+    character.exp -= expToNext(character.level);
+    character.level += 1;
+    character.maxHp += 14;
+    character.maxPp += 7;
+    character.atk += 3;
+    character.def += 2;
+    character.spd += 1;
+    character.hp = character.maxHp;
+    character.pp = character.maxPp;
+    events.push({
+      kind: 'level_up',
+      text: `${character.name} reached level ${character.level}! Stats rise and HP/PP are restored.`,
+      level: character.level,
+    });
+  }
+  return events;
+}
+
+// ---------- loot ----------
+
+export const LOOT_TABLE = [
+  { id: 'healing-herb', name: 'Healing Herb', rarity: 'common', value: 8, weight: 30 },
+  { id: 'iron-shard', name: 'Iron Shard', rarity: 'common', value: 10, weight: 28 },
+  { id: 'ether-drop', name: 'Ether Drop', rarity: 'uncommon', value: 18, weight: 20 },
+  { id: 'sun-coin', name: 'Sun Coin', rarity: 'rare', value: 35, weight: 12 },
+  { id: 'depth-crystal', name: 'Depth Crystal', rarity: 'rare', value: 50, weight: 8 },
+  { id: 'golden-seed', name: 'Golden Seed', rarity: 'epic', value: 120, weight: 2 },
+];
+
+export function normalizeLoot(list) {
+  const out = [];
+  if (!Array.isArray(list)) return out;
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const id = txt(item.id, 40);
+    if (!id) continue;
+    const known = LOOT_TABLE.find((t) => t.id === id);
+    addLoot(out, {
+      id,
+      name: txt(item.name, 60) || known?.name || id,
+      rarity: txt(item.rarity, 20) || known?.rarity || 'common',
+      value: Math.max(0, Math.floor(Number(item.value) || known?.value || 0)),
+    }, Math.max(1, Math.floor(Number(item.qty) || 1)));
+  }
+  return out;
+}
+
+export function addLoot(list, item, qty = 1) {
+  if (!Array.isArray(list) || !item || !item.id) return list;
+  const amount = Math.max(1, Math.floor(Number(qty) || 1));
+  const hit = list.find((i) => i.id === item.id);
+  if (hit) hit.qty = (hit.qty || 1) + amount;
+  else {
+    list.push({
+      id: item.id,
+      name: item.name || item.id,
+      rarity: item.rarity || 'common',
+      value: Math.max(0, Math.floor(Number(item.value) || 0)),
+      qty: amount,
+    });
+  }
+  return list;
+}
+
+export function mergeLoot(dest, source) {
+  for (const item of source || []) addLoot(dest, item, item.qty || 1);
+  return dest;
+}
+
+export function rollLootItem(rand, depth = 1) {
+  const weighted = LOOT_TABLE.map((it) => {
+    const rarityBoost = it.rarity === 'common' || it.rarity === 'uncommon' ? 1 : 1 + Math.max(0, depth - 1) * 0.04;
+    return { it, w: it.weight * rarityBoost };
+  });
+  const total = weighted.reduce((sum, x) => sum + x.w, 0);
+  let roll = rand() * total;
+  for (const x of weighted) {
+    roll -= x.w;
+    if (roll <= 0) return { ...x.it };
+  }
+  return { ...LOOT_TABLE[0] };
+}
+
+export function rollLoot(rand, count, depth = 1) {
+  const out = [];
+  const n = Math.max(0, Math.min(6, count));
+  for (let i = 0; i < n; i += 1) {
+    const item = rollLootItem(rand, depth);
+    if (rand() < 0.25) item.qty = 2;
+    addLoot(out, item, item.qty || 1);
+  }
+  return out;
+}
+
+// ---------- monsters + floors ----------
+
+export const MONSTER_TEMPLATES = [
+  { kind: 'husk', name: 'Dry Husk', minDepth: 1, element: 'venus', weak: 'mars', hp: 42, atk: 14, def: 7, spd: 9, exp: 20, gold: 6, skill: { id: 'husk-claw', name: 'Husk Claw', element: 'venus', pp: 0, power: 24, target: 'enemy' } },
+  { kind: 'bat', name: 'Cave Bat', minDepth: 1, element: 'jupiter', weak: 'venus', hp: 38, atk: 16, def: 5, spd: 18, exp: 22, gold: 7, skill: { id: 'sonic-screech', name: 'Sonic Screech', element: 'jupiter', pp: 0, power: 22, target: 'enemy' } },
+  { kind: 'slime', name: 'Gloom Slime', minDepth: 1, element: 'mercury', weak: 'jupiter', hp: 62, atk: 15, def: 11, spd: 7, exp: 30, gold: 10, skill: { id: 'gloom-splash', name: 'Gloom Splash', element: 'mercury', pp: 0, power: 26, target: 'enemy' } },
+  { kind: 'skeleton', name: 'Bone Sentry', minDepth: 2, element: 'venus', weak: 'mars', hp: 78, atk: 20, def: 12, spd: 12, exp: 40, gold: 14, skill: { id: 'bone-slash', name: 'Bone Slash', element: 'venus', pp: 0, power: 30, target: 'enemy' } },
+  { kind: 'wisp', name: 'Ember Wisp', minDepth: 3, element: 'mars', weak: 'mercury', hp: 56, atk: 22, def: 8, spd: 16, exp: 44, gold: 16, skill: { id: 'cinder', name: 'Cinder', element: 'mars', pp: 0, power: 30, target: 'enemy' } },
+  { kind: 'golem', name: 'Depth Golem', minDepth: 4, element: 'venus', weak: 'jupiter', hp: 120, atk: 26, def: 18, spd: 6, exp: 75, gold: 30, skill: { id: 'stone-fist', name: 'Stone Fist', element: 'venus', pp: 0, power: 34, target: 'enemy' } },
+];
+
+const SPAWN_POINTS = [
+  [{ x: 300, y: 170 }, { x: 300, y: 340 }, { x: 560, y: 256 }],
+  [{ x: 130, y: 160 }, { x: 640, y: 350 }, { x: 384, y: 300 }, { x: 384, y: 150 }],
+  [{ x: 280, y: 170 }, { x: 280, y: 350 }, { x: 610, y: 256 }, { x: 120, y: 170 }],
+];
+
+export const FLOOR_COUNTS = {
+  depth1: [1, 1, 1],
+};
+
+export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
+  const d = Math.max(1, Math.floor(Number(depth) || 1));
+  const seed = hashString(`${worldSeed}:depth:${d}`);
+  const rand = mulberry32(seed);
+  const rooms = [];
+  for (let i = 0; i < ROOM_COUNT; i += 1) {
+    rooms.push({
+      id: `d${d}-r${i}`,
+      index: i,
+      name: `Depth ${d} · ${ROOM_NAMES[i]}`,
+      doorWest: i > 0,
+      doorEast: i < ROOM_COUNT - 1,
+      bounds: {
+        minX: WALK_MARGIN,
+        maxX: ROOM_W - WALK_MARGIN,
+        minY: WALK_MARGIN,
+        maxY: ROOM_H - WALK_MARGIN,
+      },
+      pillars: PILLARS.map((p) => ({ ...p })),
+      entry: { x: ENTRY_X, y: ENTRY_Y },
+    });
+  }
+  const extra = d <= 2 ? 0 : Math.min(2, Math.floor((d - 1) / 2));
+  const counts = [1 + extra, 1 + extra, 1 + extra];
+  const pool = MONSTER_TEMPLATES.filter((m) => d >= m.minDepth);
+  const enemies = [];
+  let n = 0;
+  for (let r = 0; r < ROOM_COUNT; r += 1) {
+    for (let c = 0; c < counts[r]; c += 1) {
+      n += 1;
+      const isVaultGuard = r === 2 && c === counts[r] - 1 && d >= 4;
+      const template = isVaultGuard ? pool[pool.length - 1] : pool[Math.floor(rand() * pool.length)];
+      const point = SPAWN_POINTS[r][c % SPAWN_POINTS[r].length];
+      const jx = Math.round((rand() - 0.5) * 24);
+      const jy = Math.round((rand() - 0.5) * 24);
+      const hp = Math.round(template.hp * (1 + 0.28 * (d - 1)));
+      const atk = Math.round(template.atk * (1 + 0.22 * (d - 1)));
+      const def = Math.round(template.def * (1 + 0.2 * (d - 1)));
+      const spd = template.spd + Math.floor(d / 4);
+      const exp = Math.round(template.exp * (1 + 0.35 * (d - 1)));
+      const gold = Math.round(template.gold * (1 + 0.3 * (d - 1)));
+      enemies.push({
+        id: `d${d}-e${n}`,
+        depth: d,
+        kind: template.kind,
+        name: template.name,
+        level: d,
+        element: template.element,
+        weak: template.weak,
+        roomId: `d${d}-r${r}`,
+        roomIndex: r,
+        x: clampNum(point.x + jx, WALK_MARGIN + 24, ROOM_W - WALK_MARGIN - 24, point.x),
+        y: clampNum(point.y + jy, WALK_MARGIN + 24, ROOM_H - WALK_MARGIN - 24, point.y),
+        maxHp: hp,
+        hp,
+        atk,
+        def,
+        spd,
+        exp,
+        gold,
+        skill: template.skill ? { ...template.skill } : null,
+        drops: rollLoot(rand, 1 + (rand() < 0.35 ? 1 : 0), d),
+        alive: true,
+      });
+    }
+  }
+  const chestGold = Math.round(15 * d + 10 + rand() * 20 * d);
+  const chestLoot = rollLoot(rand, 2 + Math.floor(d / 4), d);
+  return {
+    depth: d,
+    seed,
+    rooms,
+    enemies,
+    chest: {
+      roomId: `d${d}-r2`,
+      roomIndex: 2,
+      x: CHEST_POS.x,
+      y: CHEST_POS.y,
+      unlocked: false,
+      opened: false,
+      gold: chestGold,
+      loot: chestLoot,
+    },
+    ladder: {
+      roomId: `d${d}-r2`,
+      roomIndex: 2,
+      x: LADDER_POS.x,
+      y: LADDER_POS.y,
+      unlocked: false,
+      toDepth: d + 1,
+    },
+    cleared: false,
+  };
+}
+
+export function publicFloor(floor, { includeEnemies = true } = {}) {
+  return {
+    depth: floor.depth,
+    cleared: !!floor.cleared,
+    rooms: floor.rooms.map((r) => ({
+      id: r.id,
+      index: r.index,
+      name: r.name,
+      doorWest: !!r.doorWest,
+      doorEast: !!r.doorEast,
+      bounds: { ...r.bounds },
+      pillars: (r.pillars || []).map((p) => ({ ...p })),
+      solids: solidRectsForRoom(floor, r.index),
+      entry: { ...r.entry },
+    })),
+    chest: {
+      roomId: floor.chest.roomId,
+      roomIndex: floor.chest.roomIndex,
+      x: floor.chest.x,
+      y: floor.chest.y,
+      unlocked: !!floor.chest.unlocked,
+      opened: !!floor.chest.opened,
+    },
+    ladder: {
+      roomId: floor.ladder.roomId,
+      roomIndex: floor.ladder.roomIndex,
+      x: floor.ladder.x,
+      y: floor.ladder.y,
+      unlocked: !!floor.ladder.unlocked,
+      toDepth: floor.ladder.toDepth,
+    },
+    enemies: includeEnemies
+      ? floor.enemies.map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          name: e.name,
+          level: e.level,
+          element: e.element,
+          weak: e.weak,
+          roomId: e.roomId,
+          roomIndex: e.roomIndex,
+          x: e.x,
+          y: e.y,
+          hp: e.hp,
+          maxHp: e.maxHp,
+          alive: !!e.alive,
+        }))
+      : undefined,
+  };
+}
+
+// ---------- movement / collision ----------
+
+export function blockedAt(room, x, y, r = HERO_RADIUS, floor = null) {
+  const b = room.bounds;
+  if (x < b.minX + r || x > b.maxX - r || y < b.minY + r || y > b.maxY - r) return true;
+  for (const p of room.pillars || []) {
+    if (x + r > p.x && x - r < p.x + p.w && y + r > p.y && y - r < p.y + p.h) return true;
+  }
+  const roomIndex = Number.isFinite(room.index) ? room.index : 0;
+  const solids = floor ? solidRectsForRoom(floor, roomIndex) : room.solids || [];
+  for (const s of solids) {
+    if (x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h) return true;
+  }
+  return false;
+}
+
+export function tryMove(character, dx, dy, room, floor = null) {
+  let moved = false;
+  const r = HERO_RADIUS;
+  if (dx) {
+    const nx = clampNum(character.x + dx, room.bounds.minX + r, room.bounds.maxX - r, character.x);
+    if (!blockedAt(room, nx, character.y, r, floor) && nx !== character.x) {
+      character.x = nx;
+      moved = true;
+    }
+  }
+  if (dy) {
+    const ny = clampNum(character.y + dy, room.bounds.minY + r, room.bounds.maxY - r, character.y);
+    if (!blockedAt(room, character.x, ny, r, floor) && ny !== character.y) {
+      character.y = ny;
+      moved = true;
+    }
+  }
+  return moved;
+}
+
+export function randomWanderTarget(character, room, rand = Math.random, floor = null) {
+  const b = room.bounds;
+  const r = HERO_RADIUS + 4;
+  for (let i = 0; i < 12; i += 1) {
+    const angle = rand() * Math.PI * 2;
+    const radius = 40 + rand() * 90;
+    const x = clampNum(character.x + Math.cos(angle) * radius, b.minX + r, b.maxX - r, character.x);
+    const y = clampNum(character.y + Math.sin(angle) * radius, b.minY + r, b.maxY - r, character.y);
+    if (!blockedAt(room, x, y, r, floor)) return { x, y };
+  }
+  return { x: character.x, y: character.y };
+}
+
+// ---------- battle engine (LOP Standard Golden Sun rules) ----------
+
+const OTHER_SIDE = { A: 'B', B: 'A' };
+
+function cleanBattleId(v) {
+  return String(v ?? '').replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 80);
+}
+
+export function makeHeroCombatant(c, side) {
+  return {
+    id: c.id,
+    ownerId: c.id,
+    side,
+    name: c.name,
+    isMonster: false,
+    isAgent: !!c.isAgent,
+    hero: c.hero,
+    element: c.element,
+    weak: null,
+    level: c.level,
+    hp: Math.max(0, Math.round(c.hp)),
+    maxHp: c.maxHp,
+    pp: Math.max(0, Math.round(c.pp)),
+    maxPp: c.maxPp,
+    atk: c.atk,
+    def: c.def,
+    spd: c.spd,
+    skills: (c.skills || []).map((s) => ({ ...s })),
+    djinn: (c.djinn || []).map((d) => ({ id: d.id, name: d.name, element: d.element, state: d.state || 'set', recover: d.recover || 0 })),
+    defending: false,
+    alive: c.hp > 0,
+  };
+}
+
+export function makeMonsterCombatant(enemy, side = 'B') {
+  return {
+    id: `m:${enemy.id}`,
+    enemyId: enemy.id,
+    ownerId: null,
+    side,
+    name: enemy.name,
+    isMonster: true,
+    isAgent: false,
+    element: enemy.element,
+    weak: enemy.weak || null,
+    level: enemy.level || 1,
+    hp: enemy.hp,
+    maxHp: enemy.maxHp,
+    pp: 0,
+    maxPp: 0,
+    atk: enemy.atk,
+    def: enemy.def,
+    spd: enemy.spd,
+    skills: enemy.skill ? [{ ...enemy.skill }] : [],
+    djinn: [],
+    defending: false,
+    alive: enemy.hp > 0,
+  };
+}
+
+export function findCombatant(battle, id) {
+  if (!battle || !id) return null;
+  for (const side of ['A', 'B']) {
+    const hit = (battle.sides[side] || []).find((c) => c.id === id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export function aliveOnSide(battle, side) {
+  return (battle.sides[side] || []).filter((c) => c.alive && c.hp > 0);
+}
+
+export function createPveBattle({ id, character, enemy, now = Date.now() }) {
+  const hero = makeHeroCombatant(character, 'A');
+  const monster = makeMonsterCombatant(enemy, 'B');
+  const battle = {
+    id: cleanBattleId(id),
+    kind: 'pve',
+    ownerId: character.id,
+    depth: enemy.depth || character.depth || 1,
+    roomId: enemy.roomId || '',
+    enemyId: enemy.id,
+    round: 1,
+    phase: 'collect',
+    createdAt: now,
+    expiresAt: now + BATTLE_TIMEOUT_MS,
+    sides: { A: [hero], B: [monster] },
+    pending: {},
+    log: [],
+    winnerSide: null,
+    endedAt: null,
+    reward: { exp: enemy.exp || 0, gold: enemy.gold || 0, drops: (enemy.drops || []).map((d) => ({ ...d })) },
+  };
+  battle.log.push(`Round 1: ${character.name} faces ${enemy.name}!`);
+  return battle;
+}
+
+export function createPvpBattle({ id, a, b, depth, roomId, now = Date.now() }) {
+  const battle = {
+    id: cleanBattleId(id),
+    kind: 'pvp',
+    ownerId: a.id,
+    depth: depth || 1,
+    roomId: roomId || '',
+    round: 1,
+    phase: 'collect',
+    createdAt: now,
+    expiresAt: now + BATTLE_TIMEOUT_MS,
+    sides: { A: [makeHeroCombatant(a, 'A')], B: [makeHeroCombatant(b, 'B')] },
+    pending: {},
+    log: [],
+    winnerSide: null,
+    endedAt: null,
+    reward: null,
+  };
+  battle.log.push(`Round 1: ${a.name} challenges ${b.name}!`);
+  return battle;
+}
+
+export function publicBattle(battle) {
+  if (!battle) return null;
+  return {
+    id: battle.id,
+    kind: battle.kind,
+    depth: battle.depth,
+    roomId: battle.roomId,
+    round: battle.round,
+    phase: battle.phase,
+    winnerSide: battle.winnerSide,
+    expiresAt: battle.expiresAt,
+    sides: {
+      A: battle.sides.A.map((c) => ({ ...c, skills: c.skills.map((s) => ({ ...s })), djinn: c.djinn.map((d) => ({ ...d })) })),
+      B: battle.sides.B.map((c) => ({ ...c, skills: c.skills.map((s) => ({ ...s })), djinn: c.djinn.map((d) => ({ ...d })) })),
+    },
+    log: battle.log.slice(-40),
+  };
+}
+
+export function standbyCount(battle, side, element) {
+  let count = 0;
+  for (const c of battle.sides[side] || []) {
+    for (const d of c.djinn || []) {
+      if (d.element === element && d.state === 'standby') count += 1;
+    }
+  }
+  return count;
+}
+
+export function consumeStandby(battle, side, element, cost) {
+  let remaining = cost;
+  for (const c of battle.sides[side] || []) {
+    for (const d of c.djinn || []) {
+      if (remaining <= 0) break;
+      if (d.element === element && d.state === 'standby') {
+        d.state = 'recovering';
+        d.recover = 2;
+        remaining -= 1;
+      }
+    }
+  }
+  return cost - remaining;
+}
+
+export function validateBattleAction(battle, actor, raw) {
+  if (!actor || !actor.alive || actor.hp <= 0) return { error: 'actor_not_alive' };
+  const action = raw && typeof raw === 'object' ? raw : {};
+  const type = String(action.type || '');
+  const foes = aliveOnSide(battle, OTHER_SIDE[actor.side]);
+  const allies = aliveOnSide(battle, actor.side);
+  const pickFoe = (id) => foes.find((c) => c.id === cleanBattleId(id)) || null;
+  const pickAlly = (id) => {
+    const hit = allies.find((c) => c.id === cleanBattleId(id));
+    if (hit) return hit;
+    return allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || null;
+  };
+  if (type === 'attack') {
+    const target = pickFoe(action.targetId);
+    if (!target) return { error: 'invalid_target' };
+    return { type: 'attack', targetId: target.id };
+  }
+  if (type === 'defend') return { type: 'defend' };
+  if (type === 'skill') {
+    const skill = (actor.skills || []).find((s) => s.id === action.skillId);
+    if (!skill) return { error: 'unknown_skill' };
+    if (actor.pp < skill.pp) return { error: 'not_enough_pp' };
+    if (skill.target === 'allEnemies') return { type: 'skill', skillId: skill.id };
+    if (skill.target === 'ally') {
+      const target = pickAlly(action.targetId);
+      if (!target) return { error: 'invalid_target' };
+      return { type: 'skill', skillId: skill.id, targetId: target.id };
+    }
+    const target = pickFoe(action.targetId);
+    if (!target) return { error: 'invalid_target' };
+    return { type: 'skill', skillId: skill.id, targetId: target.id };
+  }
+  if (type === 'djinn') {
+    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
+    if (!djinn) return { error: 'unknown_djinn' };
+    if (djinn.state !== 'set') return { error: 'djinn_not_set' };
+    const target = pickFoe(action.targetId);
+    if (!target) return { error: 'invalid_target' };
+    return { type: 'djinn', djinnId: djinn.id, targetId: target.id };
+  }
+  if (type === 'dset') {
+    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
+    if (!djinn) return { error: 'unknown_djinn' };
+    if (djinn.state !== 'standby') return { error: 'djinn_not_standby' };
+    return { type: 'dset', djinnId: djinn.id };
+  }
+  if (type === 'summon') {
+    const element = String(action.element || '');
+    const tiers = SUMMONS[element];
+    if (!tiers) return { error: 'unknown_summon' };
+    const tier = tiers.find((t) => t.cost === Number(action.cost));
+    if (!tier) return { error: 'unknown_summon' };
+    if (standbyCount(battle, actor.side, element) < tier.cost) return { error: 'not_enough_standby' };
+    return { type: 'summon', element: tier.element || element, cost: tier.cost, name: tier.name, power: tier.power };
+  }
+  return { error: 'unknown_action' };
+}
+
+export function allActionsSubmitted(battle) {
+  if (!battle || battle.phase !== 'collect') return false;
+  for (const side of ['A', 'B']) {
+    for (const c of battle.sides[side] || []) {
+      if (!c.alive || c.hp <= 0) continue;
+      if (!battle.pending[c.id]) return false;
+    }
+  }
+  return true;
+}
+
+export function submitBattleAction(battle, actorId, raw) {
+  if (!battle || battle.phase !== 'collect') return { error: 'battle_not_collecting' };
+  const actor = findCombatant(battle, actorId);
+  if (!actor) return { error: 'not_in_battle' };
+  if (!actor.alive || actor.hp <= 0) return { error: 'actor_not_alive' };
+  if (battle.pending[actor.id]) return { error: 'already_submitted' };
+  const checked = validateBattleAction(battle, actor, raw);
+  if (checked.error) return { error: checked.error };
+  battle.pending[actor.id] = checked;
+  return { ok: true, action: checked };
+}
+
+export function chooseAutoAction(battle, actor, rand = Math.random) {
+  if (!actor || !actor.alive) return null;
+  const foes = aliveOnSide(battle, OTHER_SIDE[actor.side]);
+  if (!foes.length) return null;
+  const randomFoe = () => foes[Math.floor(rand() * foes.length)] || foes[0];
+  if (actor.isMonster) {
+    const useSkill = actor.skills && actor.skills[0] && actor.pp >= actor.skills[0].pp && rand() < 0.3;
+    if (useSkill) {
+      const skill = actor.skills[0];
+      return { type: 'skill', skillId: skill.id, targetId: randomFoe().id };
+    }
+    return { type: 'attack', targetId: randomFoe().id };
+  }
+  const allies = aliveOnSide(battle, actor.side);
+  const hurt = allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+  const healSkill = (actor.skills || []).find((s) => s.target === 'ally' && s.pp <= actor.pp);
+  if (hurt && hurt.hp / hurt.maxHp < 0.42 && healSkill && rand() < 0.8) {
+    return { type: 'skill', skillId: healSkill.id, targetId: hurt.id };
+  }
+  const offensive = (actor.skills || []).filter((s) => s.target !== 'ally' && s.pp <= actor.pp);
+  if (offensive.length && rand() < 0.5) {
+    const skill = offensive[Math.floor(rand() * offensive.length)];
+    if (skill.target === 'allEnemies') return { type: 'skill', skillId: skill.id };
+    return { type: 'skill', skillId: skill.id, targetId: randomFoe().id };
+  }
+  return { type: 'attack', targetId: randomFoe().id };
+}
+
+export function physDamage(attacker, target, rand = Math.random) {
+  const base = attacker.atk * 1.1 - target.def * 0.5;
+  return Math.max(1, Math.round(base * (0.9 + rand() * 0.2)));
+}
+
+export function skillDamage(attacker, target, skill, rand = Math.random) {
+  const base = skill.power + attacker.atk * 0.4 - target.def * 0.3;
+  return Math.max(1, Math.round(base * elementMult(skill.element || attacker.element, target) * (0.9 + rand() * 0.2)));
+}
+
+export function djinnDamage(attacker, target, djinn, rand = Math.random) {
+  const base = 26 + attacker.atk * 0.6 - target.def * 0.35;
+  return Math.max(1, Math.round(base * elementMult(djinn.element, target) * (0.9 + rand() * 0.2)));
+}
+
+export function summonDamage(attacker, target, power, element, rand = Math.random) {
+  const base = power + attacker.atk * 0.3 - target.def * 0.25;
+  return Math.max(1, Math.round(base * elementMult(element, target) * (0.9 + rand() * 0.2)));
+}
+
+export function elementMult(element, target) {
+  return target && target.weak && target.weak === element ? 1.5 : 1;
+}
+
+function pushLog(battle, events, text, extra = {}) {
+  battle.log.push(text);
+  if (battle.log.length > 80) battle.log = battle.log.slice(-80);
+  events.push({ kind: 'log', text, ...extra });
+}
+
+function hitTarget(battle, events, target, amount) {
+  const final = target.defending ? Math.max(1, Math.floor(amount * 0.5)) : amount;
+  target.hp = Math.max(0, target.hp - final);
+  events.push({ kind: 'damage', targetId: target.id, targetName: target.name, amount: final, hp: target.hp, maxHp: target.maxHp });
+  if (target.hp <= 0 && target.alive) {
+    target.alive = false;
+    events.push({ kind: 'defeat', targetId: target.id, targetName: target.name });
+  }
+  return final;
+}
+
+function battleEnd(battle) {
+  const aAlive = aliveOnSide(battle, 'A').length > 0;
+  const bAlive = aliveOnSide(battle, 'B').length > 0;
+  if (!aAlive && !bAlive) return 'draw';
+  if (!bAlive) return 'A';
+  if (!aAlive) return 'B';
+  return null;
+}
+
+function applyBattleAction(battle, actor, action, events, rand) {
+  const foes = aliveOnSide(battle, OTHER_SIDE[actor.side]);
+  const allies = aliveOnSide(battle, actor.side);
+  const pickFoe = (id) => foes.find((c) => c.id === id) || foes[0] || null;
+  const pickAlly = (id) => allies.find((c) => c.id === id) || allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || null;
+  if (action.type === 'attack') {
+    const target = pickFoe(action.targetId);
+    if (!target) return;
+    pushLog(battle, events, `${actor.name} attacks ${target.name}!`, { actorId: actor.id });
+    const dmg = physDamage(actor, target, rand);
+    const final = hitTarget(battle, events, target, dmg);
+    pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
+  } else if (action.type === 'skill') {
+    const skill = (actor.skills || []).find((s) => s.id === action.skillId);
+    if (!skill || actor.pp < skill.pp) return;
+    actor.pp -= skill.pp;
+    pushLog(battle, events, `${actor.name} calls ${skill.name}!`, { actorId: actor.id });
+    if (skill.target === 'allEnemies') {
+      for (const target of foes.slice()) {
+        if (!target.alive) continue;
+        const final = hitTarget(battle, events, target, skillDamage(actor, target, skill, rand));
+        pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
+      }
+    } else if (skill.target === 'ally') {
+      const target = pickAlly(action.targetId);
+      if (target) {
+        const heal = Math.round(skill.power + actor.atk * 0.4);
+        const before = target.hp;
+        target.hp = Math.min(target.maxHp, target.hp + heal);
+        const gained = target.hp - before;
+        events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gained, hp: target.hp, maxHp: target.maxHp });
+        pushLog(battle, events, `${target.name} recovers ${gained} HP.`, { actorId: actor.id, targetId: target.id });
+      }
+    } else {
+      const target = pickFoe(action.targetId);
+      if (target) {
+        const final = hitTarget(battle, events, target, skillDamage(actor, target, skill, rand));
+        pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
+      }
+    }
+  } else if (action.type === 'djinn') {
+    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
+    if (!djinn || djinn.state !== 'set') return;
+    djinn.state = 'standby';
+    pushLog(battle, events, `${actor.name} unleashes ${djinn.name}!`, { actorId: actor.id });
+    const target = pickFoe(action.targetId);
+    if (target) {
+      const final = hitTarget(battle, events, target, djinnDamage(actor, target, djinn, rand));
+      pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
+    }
+  } else if (action.type === 'dset') {
+    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
+    if (!djinn || djinn.state !== 'standby') return;
+    djinn.state = 'set';
+    pushLog(battle, events, `${actor.name} sets ${djinn.name}.`, { actorId: actor.id });
+  } else if (action.type === 'summon') {
+    const tiers = SUMMONS[action.element] || [];
+    const tier = tiers.find((t) => t.cost === action.cost);
+    if (!tier || standbyCount(battle, actor.side, action.element) < tier.cost) return;
+    consumeStandby(battle, actor.side, action.element, tier.cost);
+    pushLog(battle, events, `${actor.name} summons ${tier.name}!`, { actorId: actor.id });
+    for (const target of foes.slice()) {
+      if (!target.alive) continue;
+      const final = hitTarget(battle, events, target, summonDamage(actor, target, tier.power, action.element, rand));
+      pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
+    }
+  } else if (action.type === 'defend') {
+    actor.defending = true;
+    pushLog(battle, events, `${actor.name} guards.`, { actorId: actor.id });
+  }
+}
+
+export function resolveBattleRound(battle, rand = Math.random, now = Date.now()) {
+  const events = [];
+  if (!battle || battle.phase !== 'collect') return { events, ended: battle.phase === 'ended', winnerSide: battle.winnerSide || null };
+  for (const side of ['A', 'B']) {
+    for (const c of battle.sides[side] || []) c.defending = false;
+  }
+  const entries = [];
+  for (const side of ['A', 'B']) {
+    for (const c of battle.sides[side] || []) {
+      if (!c.alive) continue;
+      const action = battle.pending[c.id];
+      if (action) entries.push({ actor: c, action });
+    }
+  }
+  entries.sort((a, b) => b.actor.spd + rand() * 3 - (a.actor.spd + rand() * 3));
+  for (const entry of entries) {
+    if (!entry.actor.alive) continue;
+    applyBattleAction(battle, entry.actor, entry.action, events, rand);
+    const end = battleEnd(battle);
+    if (end) {
+      battle.winnerSide = end === 'draw' ? null : end;
+      battle.phase = 'ended';
+      battle.endedAt = now;
+      const winnerName = end === 'A' ? (battle.sides.A.find((c) => c.alive)?.name || 'Side A') : end === 'B' ? (battle.sides.B.find((c) => c.alive)?.name || 'Side B') : 'No one';
+      pushLog(battle, events, end === 'draw' ? 'Both sides fall.' : `${winnerName} wins the battle!`, { ended: true });
+      battle.pending = {};
+      return { events, ended: true, winnerSide: battle.winnerSide };
+    }
+  }
+  for (const side of ['A', 'B']) {
+    for (const c of battle.sides[side] || []) {
+      for (const d of c.djinn || []) {
+        if (d.state === 'recovering') {
+          d.recover = (d.recover || 1) - 1;
+          if (d.recover <= 0) d.state = 'set';
+        }
+      }
+      c.defending = false;
+    }
+  }
+  battle.pending = {};
+  battle.round = (battle.round || 1) + 1;
+  battle.expiresAt = now + BATTLE_TIMEOUT_MS;
+  return { events, ended: false, winnerSide: null };
+}
+
+// ---------- battle results ----------
+
+export function respawnAtEntry(character, fullHeal = true) {
+  character.depth = Math.max(1, character.depth || 1);
+  character.roomIndex = 0;
+  character.x = ENTRY_X;
+  character.y = ENTRY_Y;
+  character.facing = 'right';
+  if (fullHeal) {
+    character.hp = character.maxHp;
+    character.pp = character.maxPp;
+  }
+  character.updatedAt = Date.now();
+  return character;
+}
+
+export function applyPveVictory(character, battle) {
+  const hero = findCombatant(battle, character.id);
+  if (hero) {
+    character.hp = Math.max(1, Math.round(hero.hp));
+    character.pp = Math.max(0, Math.round(hero.pp));
+  }
+  const reward = battle.reward || { exp: 0, gold: 0, drops: [] };
+  const events = [];
+  character.gold = (character.gold || 0) + (reward.gold || 0);
+  for (const item of reward.drops || []) addLoot(character.loot, item, item.qty || 1);
+  character.monsterKills = (character.monsterKills || 0) + 1;
+  events.push({
+    kind: 'reward',
+    text: `${character.name} gains ${reward.exp || 0} EXP, ${reward.gold || 0} gold and ${(reward.drops || []).length} loot stack(s).`,
+    exp: reward.exp || 0,
+    gold: reward.gold || 0,
+    loot: reward.drops || [],
+  });
+  events.push(...grantExp(character, reward.exp || 0));
+  character.updatedAt = Date.now();
+  return { rewards: { exp: reward.exp || 0, gold: reward.gold || 0, loot: reward.drops || [] }, events };
+}
+
+export function applyPveDefeat(character) {
+  respawnAtEntry(character, true);
+  return {
+    events: [
+      {
+        kind: 'defeat',
+        text: `${character.name} falls, keeps all loot and XP, and wakes at the floor entrance.`,
+      },
+    ],
+  };
+}
+
+export function applyPvpVictory(battle, winnerSide, winner, loser) {
+  const winnerC = findCombatant(battle, winner.id);
+  const loserC = findCombatant(battle, loser.id);
+  const events = [];
+  if (winnerC) {
+    winner.hp = Math.max(1, Math.round(winnerC.hp));
+    winner.pp = Math.max(0, Math.round(winnerC.pp));
+  }
+  // JaySmokey's rule (relayed by Navi): loser keeps level, stats and gold;
+  // winner takes ALL loser loot + accumulated XP pool only.
+  const stolenLoot = (loser.loot || []).map((i) => ({ ...i }));
+  mergeLoot(winner.loot || (winner.loot = []), stolenLoot);
+  const stolenExp = Math.max(0, loser.exp || 0);
+  loser.exp = 0;
+  loser.loot = [];
+  winner.pvpWins = (winner.pvpWins || 0) + 1;
+  loser.pvpLosses = (loser.pvpLosses || 0) + 1;
+  events.push({
+    kind: 'pvp_transfer',
+    text: `${winner.name} takes ${stolenLoot.length} loot stack(s) and ${stolenExp} XP from ${loser.name}. ${loser.name} keeps level, stats and gold.`,
+    winnerId: winner.id,
+    loserId: loser.id,
+    loot: stolenLoot,
+    exp: stolenExp,
+  });
+  events.push(...grantExp(winner, stolenExp));
+  respawnAtEntry(loser, true);
+  loser.updatedAt = Date.now();
+  winner.updatedAt = Date.now();
+  return {
+    transfers: { loot: stolenLoot, exp: stolenExp },
+    events,
+  };
+}
+
+export function openChest(character, floor) {
+  if (!floor.chest.unlocked) return { error: 'chest_locked' };
+  if (floor.chest.opened) return { error: 'chest_empty' };
+  floor.chest.opened = true;
+  floor.ladder.unlocked = true;
+  character.gold = (character.gold || 0) + (floor.chest.gold || 0);
+  const loot = floor.chest.loot || [];
+  for (const item of loot) addLoot(character.loot, item, item.qty || 1);
+  character.updatedAt = Date.now();
+  return {
+    ok: true,
+    rewards: { gold: floor.chest.gold || 0, loot },
+    events: [
+      {
+        kind: 'chest',
+        text: `${character.name} opens the reward chest: ${floor.chest.gold || 0} gold and ${loot.length} loot stack(s). The ladder is unlocked!`,
+        gold: floor.chest.gold || 0,
+        loot,
+      },
+    ],
+  };
+}
+
+export function descendCharacter(character, floor) {
+  if (!floor.ladder.unlocked) return { error: 'ladder_locked' };
+  character.depth = floor.depth + 1;
+  character.deepestDepth = Math.max(character.deepestDepth || 1, character.depth);
+  character.roomIndex = 0;
+  character.x = ENTRY_X;
+  character.y = ENTRY_Y;
+  character.facing = 'right';
+  character.updatedAt = Date.now();
+  return { ok: true, depth: character.depth };
+}

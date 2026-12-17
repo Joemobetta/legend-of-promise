@@ -1,0 +1,16 @@
+name = "legend-of-promise-depths"
+main = "index.js"
+compatibility_date = "2026-12-15"
+
+# LEGENDS DEPTHS shared online instance (PvPvE). One SQLite Durable Object
+# class, one room id "depths". No AI binding is needed here: the server rules
+# are deterministic and run inside the Durable Object.
+
+[[durable_objects.bindings]]
+name = "DEPTHS_ROOM"
+class_name = "DepthsRoom"
+
+# SQLite-backed Durable Object migration. v1 is the first class for this Worker.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DepthsRoom"]
