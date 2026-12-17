@@ -13,6 +13,7 @@ export const INTERACT_RANGE = 110;
 export const CHALLENGE_RANGE = 260;
 export const BATTLE_TIMEOUT_MS = 20000;
 import { layoutForDepth } from './floor-layouts.js';
+export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;

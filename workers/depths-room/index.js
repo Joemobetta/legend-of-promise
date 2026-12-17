@@ -30,6 +30,7 @@ import {
   publicFloor,
   publicBattle,
   generateFloor,
+  layoutForDepth,
   tryMove,
   blockedAt,
   solidRectsForRoom,
@@ -235,6 +236,12 @@ export class DepthsRoom {
     if (!floor) {
       floor = generateFloor(d, this.meta.worldSeed || DEPTHS_WORLD_SEED);
       floor.createdAt = Date.now();
+      await this.storage.put(KEY.floor(d), floor);
+    } else if (layoutForDepth(d) && (!floor.rooms || floor.rooms.length !== layoutForDepth(d).rooms.length)) {
+      // DRAFT: floor data upgraded to Navi's 5-room JSON layout; rebuild this floor once.
+      floor = generateFloor(d, this.meta.worldSeed || DEPTHS_WORLD_SEED);
+      floor.createdAt = Date.now();
+      this.floors.set(d, floor);
       await this.storage.put(KEY.floor(d), floor);
     }
     if (!this.meta.floors.includes(d)) {
