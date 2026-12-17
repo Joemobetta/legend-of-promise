@@ -107,7 +107,7 @@ export class WorldScene {
     }
     // Grow water/lava by 2 cells so shorelines and foam stay solid for keyboard
     // and click movement alike (Navi playtest 08:51: keyboard walked onto pond edges).
-    for (let pass = 0; pass < 2; pass += 1) {
+    for (let pass = 0; pass < 3; pass += 1) {
       const src = blocked.slice();
       for (let yy = 0; yy < N; yy += 1) {
         for (let xx = 0; xx < N; xx += 1) {
@@ -119,6 +119,33 @@ export class WorldScene {
           if (up || dn || lf || rt) blocked[yy * N + xx] = 1;
         }
       }
+    }
+    // Water pockets that are cut off from the map edge (lily pads, islands) are
+    // blocked too, so click pathing cannot stop on them (Navi report #2).
+    const reach = new Uint8Array(N * N);
+    const queue = [];
+    const pushCell = (c) => {
+      if (blocked[c] || reach[c]) return;
+      reach[c] = 1;
+      queue.push(c);
+    };
+    for (let i = 0; i < N; i += 1) {
+      pushCell(i);
+      pushCell((N - 1) * N + i);
+      pushCell(i * N);
+      pushCell(i * N + N - 1);
+    }
+    for (let head = 0; head < queue.length; head += 1) {
+      const c = queue[head];
+      const cx = c % N;
+      const cy = (c - cx) / N;
+      if (cx > 0) pushCell(c - 1);
+      if (cx < N - 1) pushCell(c + 1);
+      if (cy > 0) pushCell(c - N);
+      if (cy < N - 1) pushCell(c + N);
+    }
+    for (let i = 0; i < N * N; i += 1) {
+      if (!blocked[i] && !reach[i]) blocked[i] = 1;
     }
     this._terrain = { key: tkey, n: N, blocked };
     return this._terrain;
@@ -197,14 +224,15 @@ export class WorldScene {
       (r) => x >= r.x1 + 5 && x <= r.x2 - 5 && y >= r.y1 + 5 && y <= r.y2 - 5
     );
     if (!inBounds && !inExtra) return false;
+    // Body margin (not just the centre point) so the hero cannot stand on prop art (Navi report #2).
     for (const r of map.blocked) {
-      if (x > r.x - 6 && x < r.x + r.w + 6 && y > r.y - 6 && y < r.y + r.h + 6) return false;
+      if (x > r.x - 14 && x < r.x + r.w + 14 && y > r.y - 14 && y < r.y + r.h + 14) return false;
     }
     for (const c of map.blockedCircles || []) {
-      if (Math.hypot(x - c.x, y - c.y) < c.r + 4) return false;
+      if (Math.hypot(x - c.x, y - c.y) < c.r + 14) return false;
     }
     for (const npc of map.npcs) {
-      if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 26) return false;
+      if (Math.hypot(x - npc.x, y - (npc.y + 2)) < 32) return false;
     }
     // Door fronts are trigger zones, not floor. Stop the feet at the threshold
     // so the hero never walks over the door art or wall.
@@ -958,21 +986,23 @@ export class WorldScene {
   }
 
   async enterDoor(hs) {
-    if (this.busy || !hs.doorArt) return;
+    if (this.busy) return;
     this.busy = true;
     this.guard = 1.2;
     this.moveTarget = null;
     this.pendingInteract = null;
     this.setPromptCached('');
-    // Snap to the doorway center, face up, open the door (4 frames).
+    // Snap to the doorway center, face up. Painted doors without a separate sprite
+    // skip the open anim and the walk-through (Navi report #2: detached door sprite).
     this.state.x = hs.x;
     this.state.facing = 'up';
-    this.doorAnim = { ...hs.doorArt, t0: performance.now(), mode: 'open', duration: DOOR_FRAME_MS * 4 };
     sfx('door');
-    await wait(DOOR_FRAME_MS * 4);
-    // Walk straight up through the doorway center, under the door frame.
-    await this.walkThrough(this.state.y, hs.doorArt.y - 8, 'up', 240);
-    this.doorAnim = null;
+    if (hs.doorArt) {
+      this.doorAnim = { ...hs.doorArt, t0: performance.now(), mode: 'open', duration: DOOR_FRAME_MS * 4 };
+      await wait(DOOR_FRAME_MS * 4);
+      await this.walkThrough(this.state.y, hs.doorArt.y - 8, 'up', 240);
+      this.doorAnim = null;
+    }
     await this.game.changeMap(hs.to, hs.spawn.x, hs.spawn.y, hs.spawn.facing || 'up', { fast: true });
     this.guard = 0.6;
   }
@@ -984,10 +1014,10 @@ export class WorldScene {
     this.moveTarget = null;
     this.pendingInteract = null;
     this.setPromptCached('');
-    // Snap to the exit center, face down, walk straight down out the doorway.
+    // Painted exits without a door sprite fade out without the walk-through.
     this.state.x = hs.x;
     sfx('door');
-    await this.walkThrough(this.state.y, hs.y + 46, 'down', 240);
+    if (hs.closeDoor) await this.walkThrough(this.state.y, hs.y + 46, 'down', 240);
     await this.game.changeMap(hs.to, hs.toX, hs.toY, hs.toFacing, {
       fast: true,
       doorClose: hs.closeDoor || null,
@@ -1274,7 +1304,7 @@ export class WorldScene {
     if (!this.busy && this.guard <= 0) {
       for (const hs of this.map.hotspots) {
         if (Math.abs(this.state.x - hs.x) > DOOR_ALIGN) continue;
-        if (hs.kind === 'door' && hs.doorArt && this.state.y <= hs.y + 8 && (movedY < 0 || this.input.held('up'))) {
+        if (hs.kind === 'door' && this.state.y <= hs.y + 8 && (movedY < 0 || this.input.held('up'))) {
           this.enterDoor(hs);
           return;
         }

@@ -761,8 +761,10 @@ export class HomeBaseClient {
   }
 
   solidTown(x, y) {
-    const r = 12;
-    for (const [dx, dy] of [[-r, -8], [r, -8], [-r, 8], [r, 8]]) {
+    // Bigger feet box + centre sample so the hero cannot stand on tree canopies or stalls (Navi report #2).
+    const rx = 18;
+    const ry = 12;
+    for (const [dx, dy] of [[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry], [0, 0], [0, -ry], [0, ry], [-rx, 0], [rx, 0]]) {
       if (this.inGrid(TOWN_GRID, TOWN_TILE, x + dx, y + dy) === '1') return true;
     }
     return false;

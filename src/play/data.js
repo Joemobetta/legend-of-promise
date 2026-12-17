@@ -361,10 +361,10 @@ const MAP_ENCAMPMENT = {
   blocked: [
     { x: 700, y: 15, w: 530, h: 288 }, // elder tent
     { x: 240, y: 232, w: 245, h: 170 }, // top-left hut
-    { x: 500, y: 302, w: 245, h: 150 }, // mid-left tent
-    { x: 122, y: 458, w: 290, h: 150 }, // far-left tent
+    { x: 500, y: 302, w: 245, h: 188 }, // mid-left tent (canvas to bottom, Navi report #2)
+    { x: 122, y: 390, w: 290, h: 215 }, // far-left tent (canvas top + west, Navi report #2)
     { x: 84, y: 648, w: 256, h: 180 }, // bottom-left hut
-    { x: 1152, y: 432, w: 185, h: 150 }, // right tent
+    { x: 1152, y: 432, w: 185, h: 222 }, // right tent (canvas to bottom, Navi report #2)
     { x: 1362, y: 392, w: 205, h: 170 }, // right-top hut
     { x: 838, y: 722, w: 72, h: 48 }, // campfire bench (left)
     { x: 1024, y: 718, w: 74, h: 48 }, // campfire bench (right)
@@ -386,7 +386,7 @@ const MAP_ENCAMPMENT = {
   blockedCircles: [
     { x: 950, y: 610, r: 115 }, // promise-tree trunk and low canopy
     { x: 960, y: 745, r: 58 }, // campfire ring
-    { x: 572, y: 655, r: 66 }, // well
+    { x: 572, y: 655, r: 84 }, // well (roof blocked, Navi report #2)
     { x: 1310, y: 705, r: 28 }, // training dummy
     { x: 1348, y: 778, r: 30 }, // training dummy
     { x: 1268, y: 812, r: 28 }, // stump
@@ -413,7 +413,7 @@ const MAP_ENCAMPMENT = {
       to: 'elder-tent',
       spawn: { x: 224, y: 300, facing: 'up' },
       outside: { x: 975, y: 360, facing: 'down' },
-      doorArt: { x: 975, y: 282 },
+      // Painted door only: no separate door sprite (Navi report #2).
     },
     {
       id: 'south-path',
@@ -498,7 +498,6 @@ const MAP_ELDER_TENT = {
       toX: 975,
       toY: 360,
       toFacing: 'down',
-      closeDoor: { x: 975, y: 282 },
       autoExit: { x1: 186, y1: 354, x2: 262, y2: 384 },
     },
   ],
