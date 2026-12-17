@@ -667,12 +667,6 @@ export class HomeBaseClient {
       this.renderHeroes();
       return;
     }
-    const dirBtn = target.closest('[data-hb-dir]');
-    if (dirBtn) {
-      const dir = dirBtn.getAttribute('data-hb-dir');
-      this.pressedNow.add(dir);
-      return;
-    }
     const actionEl = target.closest('[data-hb]');
     if (!actionEl) {
       const vbtn = target.closest('[data-hb-vault]');

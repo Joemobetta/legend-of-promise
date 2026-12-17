@@ -142,11 +142,13 @@ class Bot {
         const enemies = (this.state.enemies || []).filter((e) => !killed.has(e.id) && e.alive !== false && e.hp !== 0);
         if (!enemies.length) break;
         const e = enemies[0];
+        if (process.env.ADV_DEBUG) console.log('DBG room', room, 'enemy', e.id, e.name, Math.round(e.x), Math.round(e.y), 'me', Math.round(this.me().x), Math.round(this.me().y));
         let end = null;
         for (let tryI = 0; tryI < 4 && !end; tryI += 1) {
           await this.walkNear(e, 62);
           this.errors = [];
-          try { end = await this.fight(e.id); } catch {
+          try { end = await this.fight(e.id); } catch (err) {
+            if (process.env.ADV_DEBUG) console.log('DBG fight fail', err.message, 'errors', JSON.stringify(this.errors.slice(-2)), 'me', Math.round(this.me().x), Math.round(this.me().y));
             // Try the other axis order around pillars/corners.
             await this.walkV(e.y, 20, 3000);
             await this.walkH(e.x, 26, 4000);
