@@ -1210,7 +1210,7 @@ export class DepthsClient {
       const rowI = i < foeFront ? 0 : 1;
       const colI = rowI === 0 ? i : i - foeFront;
       const x = (foes.length === 1 ? 196 : 158 + colI * 58 - rowI * 30);
-      const y = (foes.length === 1 ? 148 : 130 + colI * 30 - rowI * 46) + Math.sin(t * 2 + i) * 4;
+      const y = (foes.length === 1 ? 210 : 192 + colI * 28 - rowI * 40) + Math.sin(t * 2 + i) * 4;
       slotPos[c.id] = { x, y };
       const down = !c.alive;
       ctx.save();
@@ -1388,11 +1388,12 @@ export class DepthsClient {
         ctx.arc(x, y, 18, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.font = 'bold 9px sans-serif';
+      ctx.font = 'bold 8px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = tm.state === 'standby' ? '#ffe08a' : '#bfe4ff';
       const tameLabel = String(tm.name || 'Tame');
-      ctx.fillText(tameLabel.length > 12 ? tameLabel.slice(0, 11) + '\u2026' : tameLabel, x, y + 36);
+      // DRAFT: shorter label so 4 Tame names never overlap at 390px.
+      ctx.fillText(tameLabel.length > 9 ? tameLabel.slice(0, 8) + '\u2026' : tameLabel, x, y + 36);
     });
     // Party: ONE horizontal row, side by side (never one behind another), backs to camera.
     allies.forEach((c, i) => {
