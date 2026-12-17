@@ -91,7 +91,7 @@ class Bot {
     const r = this.floor && this.floor.rooms && this.floor.rooms[this.state?.roomIndex];
     return (r && r.pillars) || [];
   }
-  walkableAt(x, y, pad = 14) {
+  walkableAt(x, y, pad = 12) {
     const b = this.roomBounds();
     if (x < b.minX + pad || x > b.maxX - pad || y < b.minY + pad || y > b.maxY - pad) return false;
     for (const p of this.roomPillars()) {
@@ -108,13 +108,13 @@ class Bot {
     return true;
   }
   planPath(point, arrive = 60) {
-    const G = 8; const b = this.roomBounds();
+    const G = 4; const b = this.roomBounds();
     const me = this.me();
-    const minX = b.minX + 14, maxX = b.maxX - 14, minY = b.minY + 14, maxY = b.maxY - 14;
+    const minX = b.minX + 12, maxX = b.maxX - 12, minY = b.minY + 12, maxY = b.maxY - 12;
     const cols = Math.floor((maxX - minX) / G) + 1; const rows = Math.floor((maxY - minY) / G) + 1;
     const cx = (i) => minX + i * G; const cy = (j) => minY + j * G;
     const toCell = (x, y) => [Math.max(0, Math.min(cols - 1, Math.round((x - minX) / G))), Math.max(0, Math.min(rows - 1, Math.round((y - minY) / G)))];
-    const walk = (i, j) => i >= 0 && i < cols && j >= 0 && j < rows && this.walkableAt(cx(i), cy(j), 14);
+    const walk = (i, j) => i >= 0 && i < cols && j >= 0 && j < rows && this.walkableAt(cx(i), cy(j), 12);
     const [si, sj] = toCell(me.x, me.y);
     const starts = [[si, sj]];
     if (!walk(si, sj)) { for (let r = 1; r <= 3 && starts.length < 9; r += 1) for (let di = -r; di <= r; di += 1) for (let dj = -r; dj <= r; dj += 1) if (walk(si + di, sj + dj)) starts.push([si + di, sj + dj]); }
@@ -156,53 +156,77 @@ class Bot {
       if (Math.abs(diff) <= tol) break;
       const dir = axis === 'x' ? (diff > 0 ? 'right' : 'left') : (diff > 0 ? 'down' : 'up');
       if (this._dir !== dir) { this._dir = dir; await this.move(dir, true); }
-      const before = me[axis]; await sleep(95);
+      const before = me[axis]; await sleep(130);
       const after = this.me()[axis];
-      if (Math.abs(after - before) < 0.25) { stuck += 1; if (stuck >= 9) break; } else stuck = 0;
+      if (Math.abs(after - before) < 0.25) { stuck += 1; if (stuck >= 6) break; }
+      else {
+        stuck = 0;
+        // One server tick moves 13px; if that step overshot the target, stop instead of ping-ponging.
+        if (Math.abs(target - after) >= Math.abs(target - before) && Math.abs(target - after) > tol) break;
+      }
     }
   }
   async moveTo(point, arrive = 60, timeout = 30000) {
     const t0 = Date.now();
+    const roomAtStart = this.state.roomIndex;
     while (Date.now() - t0 < timeout) {
+      if (this.state.roomIndex !== roomAtStart) { await this.stop(); return false; }
       const me = this.me();
       const d0 = Math.hypot(me.x - point.x, me.y - point.y);
-      if (d0 <= arrive) { await this.stop(); return true; }
+      if (d0 <= arrive + 8) { await this.stop(); return true; }
       const path = this.planPath(point, arrive);
+      if (process.env.ADV_DEBUG) console.log('DBG moveTo', Math.round(me.x), Math.round(me.y), '->', Math.round(point.x), Math.round(point.y), 'arrive', arrive, 'path', path ? path.slice(0, 4).map((p) => Math.round(p.x) + ',' + Math.round(p.y)).join(' > ') : 'null');
       if (!path || !path.length) break;
       let ok = true;
       for (const wp of path) {
+        if (this.state.roomIndex !== roomAtStart) { ok = false; break; }
         const m = this.me();
-        if (Math.hypot(m.x - point.x, m.y - point.y) <= arrive) break;
+        if (Math.hypot(m.x - point.x, m.y - point.y) <= arrive + 8) break;
         const dx = wp.x - m.x, dy = wp.y - m.y;
-        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
-          // prefer the bigger delta, but step off an axis only when the next step is walkable
-          const sx = Math.sign(dx), sy = Math.sign(dy);
-          const tryX = () => this.walkableAt(m.x + sx * 8, m.y, 13);
-          const tryY = () => this.walkableAt(m.x, m.y + sy * 8, 13);
-          let order = Math.abs(dx) >= Math.abs(dy) ? ['x', 'y'] : ['y', 'x'];
-          if (order[0] === 'x' && Math.abs(dx) > 3 && !tryX() && Math.abs(dy) > 3 && tryY()) order = ['y', 'x'];
-          if (order[0] === 'y' && Math.abs(dy) > 3 && !tryY() && Math.abs(dx) > 3 && tryX()) order = ['x', 'y'];
-          if (order[0] === 'x' && Math.abs(dx) > 3) await this.driveAxis('x', wp.x, 3, 700);
-          else if (order[0] === 'y' && Math.abs(dy) > 3) await this.driveAxis('y', wp.y, 3, 700);
-          const m2 = this.me();
-          const dx2 = wp.x - m2.x, dy2 = wp.y - m2.y;
-          if (Math.abs(dy2) > 3 && Math.abs(dy2) >= Math.abs(dx2)) { if (this.walkableAt(m2.x, m2.y + Math.sign(dy2) * 8, 13)) await this.driveAxis('y', wp.y, 3, 700); }
-          else if (Math.abs(dx2) > 3) { if (this.walkableAt(m2.x + Math.sign(dx2) * 8, m2.y, 13)) await this.driveAxis('x', wp.x, 3, 700); }
-          await this.stop();
+        if (Math.abs(dx) <= 1.5 && Math.abs(dy) <= 1.5) continue; // already on this waypoint cell
+        if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) {
+          // Try up to 3 passes on this waypoint; if the main axis is blocked, try the other axis.
+          for (let pass = 0; pass < 3; pass += 1) {
+            const cur = this.me();
+            const ddx = wp.x - cur.x, ddy = wp.y - cur.y;
+            if (Math.abs(ddx) <= 1.5 && Math.abs(ddy) <= 1.5) break;
+            const sx = Math.sign(ddx), sy = Math.sign(ddy);
+            const stepOk = (ax) => ax === 'x' ? this.walkableAt(cur.x + sx * 13, cur.y, 12) : this.walkableAt(cur.x, cur.y + sy * 13, 12);
+            let order = Math.abs(ddx) >= Math.abs(ddy) ? ['x', 'y'] : ['y', 'x'];
+            if (order[0] === 'x' && Math.abs(ddx) > 1.5 && !stepOk('x') && Math.abs(ddy) > 1.5 && stepOk('y')) order = ['y', 'x'];
+            if (order[0] === 'y' && Math.abs(ddy) > 1.5 && !stepOk('y') && Math.abs(ddx) > 1.5 && stepOk('x')) order = ['x', 'y'];
+            const before = { x: cur.x, y: cur.y };
+            for (const ax of order) {
+              const c2 = this.me();
+              const delta = ax === 'x' ? wp.x - c2.x : wp.y - c2.y;
+              if (Math.abs(delta) <= 1.5) continue;
+              if (!stepOk(ax)) continue;
+              await this.driveAxis(ax, ax === 'x' ? wp.x : wp.y, 2.5, 700);
+              await this.stop();
+              const c3 = this.me();
+              if (Math.hypot(c3.x - before.x, c3.y - before.y) >= 1.5) break;
+            }
+            const after = this.me();
+            if (Math.hypot(after.x - before.x, after.y - before.y) < 1.5) break;
+          }
         }
         const m3 = this.me();
         const moved = Math.hypot(m3.x - m.x, m3.y - m.y);
+        if (process.env.ADV_DEBUG) console.log('DBG wp', Math.round(wp.x), Math.round(wp.y), 'from', Math.round(m.x), Math.round(m.y), 'to', Math.round(m3.x), Math.round(m3.y), 'moved', moved.toFixed(1));
         if (moved < 2) { ok = false; break; }
       }
       if (!ok) await sleep(80);
     }
     await this.stop();
     const m = this.me();
-    return Math.hypot(m.x - point.x, m.y - point.y) <= arrive + 4;
+    return this.state.roomIndex === roomAtStart && Math.hypot(m.x - point.x, m.y - point.y) <= arrive + 8;
   }
   async walkNear(point, range = 62) {
     const ok = await this.moveTo(point, Math.max(24, range), 22000);
     if (ok) return;
+    // DRAFT: if the normal approach failed, aim for the closest reachable cell to the target (arrive 24).
+    const close = await this.moveTo(point, 24, 12000);
+    if (close) return;
     // fall back to the old lane sweep for odd rooms
     const dist = () => { const m = this.me(); return Math.hypot(m.x - point.x, m.y - point.y); };
     if (dist() <= range + 4) return;
@@ -221,7 +245,7 @@ class Bot {
     if (this.state.roomIndex === target) return;
     if (process.env.ADV_DEBUG) console.log('DBG goToRoom', this.state.roomIndex, '->', target, 'me', Math.round(this.me().x), Math.round(this.me().y));
     const t0 = Date.now();
-    while (Date.now() - t0 < 40000) {
+    while (Date.now() - t0 < 45000) {
       this._dir = null;
       const cur = this.state.roomIndex;
       if (cur === target) return;
@@ -233,8 +257,9 @@ class Bot {
       for (const lane of lanes) {
         if (this.state.roomIndex !== cur) { changed = true; break; }
         const y = Math.max(b.minY + 16, Math.min(b.maxY - 16, lane));
-        await this.moveTo({ x: doorX, y }, 10, 7000);
+        await this.moveTo({ x: doorX, y }, 10, 6000);
         await this.stop();
+        if (this.state.roomIndex !== cur) { changed = true; break; }
         if (process.env.ADV_DEBUG) console.log('DBG door pos', Math.round(this.me().x), Math.round(this.me().y), 'want', doorX, y);
         await this.move(dir, true);
         const t1 = Date.now();
@@ -243,7 +268,6 @@ class Bot {
         if (changed) break;
       }
       if (!changed) { if (process.env.ADV_DEBUG) console.log('DBG door try failed', cur, 'me', Math.round(this.me().x), Math.round(this.me().y), 'bounds', JSON.stringify(this.roomBounds()), 'solids', (this.state.solids||[]).length); await sleep(150); }
-      if (Date.now() - t0 > 36000) break;
     }
     if (this.state.roomIndex !== target) throw new Error(`door move failed ${this.state.roomIndex} -> ${target}`);
   }

@@ -1,5 +1,5 @@
 // DRAFT 5-room layouts generated from Navi's feed JSON (nothing final).
-// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
+// Depths: 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35. Room coords are 768x512. Crops are normalized [x0,y0,x1,y1] in the 1792x1344 sheet.
 // Floors without JSON data keep the 3-room layout.
 
 export const FLOOR_LAYOUTS = {
@@ -6535,6 +6535,208 @@ export const FLOOR_LAYOUTS = {
   "chest": {
    "x": 92,
    "y": 230
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 67
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
+ },
+ "34": {
+  "depth": 34,
+  "name": "The Frostfern Wintergarden Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "S spawn seal",
+    "crop": [
+     0.265,
+     0.685,
+     0.735,
+     0.995
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "center_frostfern_arena",
+    "label": "CENTER frostfern arena",
+    "crop": [
+     0.29,
+     0.26,
+     0.71,
+     0.685
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "w_store",
+    "label": "W store",
+    "crop": [
+     0.005,
+     0.32,
+     0.29,
+     0.655
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "e_chest_dais",
+    "label": "E chest dais",
+    "crop": [
+     0.71,
+     0.32,
+     0.995,
+     0.655
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "N ladder star pit",
+    "crop": [
+     0.315,
+     0.01,
+     0.685,
+     0.275
+    ],
+    "solids": [],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 687,
+   "y": 218
+  },
+  "ladderRoom": 4,
+  "ladder": {
+   "x": 384,
+   "y": 67
+  },
+  "bossRoom": 1,
+  "bossSpawn": null
+ },
+ "35": {
+  "depth": 35,
+  "name": "The Cobalt Alchemist Distillery Vault",
+  "rooms": [
+   {
+    "key": "s_spawn_seal",
+    "label": "S spawn sun-seed seal",
+    "crop": [
+     0.27,
+     0.645,
+     0.73,
+     0.99
+    ],
+    "solids": [],
+    "spawns": []
+   },
+   {
+    "key": "center_alembic_arena",
+    "label": "Center alembic arena",
+    "crop": [
+     0.315,
+     0.275,
+     0.695,
+     0.645
+    ],
+    "solids": [
+     {
+      "x": 101,
+      "y": 228,
+      "w": 182,
+      "h": 159
+     },
+     {
+      "x": 283,
+      "y": 125,
+      "w": 182,
+      "h": 152
+     },
+     {
+      "x": 465,
+      "y": 228,
+      "w": 182,
+      "h": 159
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "e_store",
+    "label": "E store",
+    "crop": [
+     0.695,
+     0.3,
+     0.99,
+     0.645
+    ],
+    "solids": [
+     {
+      "x": 299,
+      "y": 82,
+      "w": 404,
+      "h": 282
+     },
+     {
+      "x": 521,
+      "y": 45,
+      "w": 195,
+      "h": 230
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "w_chest_dais",
+    "label": "W chest dais",
+    "crop": [
+     0.01,
+     0.3,
+     0.315,
+     0.645
+    ],
+    "solids": [
+     {
+      "x": 113,
+      "y": 111,
+      "w": 466,
+      "h": 267
+     }
+    ],
+    "spawns": []
+   },
+   {
+    "key": "n_ladder_star_pit",
+    "label": "N ladder star pit",
+    "crop": [
+     0.315,
+     0.01,
+     0.685,
+     0.275
+    ],
+    "solids": [
+     {
+      "x": 187,
+      "y": 203,
+      "w": 394,
+      "h": 251
+     }
+    ],
+    "spawns": []
+   }
+  ],
+  "chestRoom": 3,
+  "chest": {
+   "x": 104,
+   "y": 215
   },
   "ladderRoom": 4,
   "ladder": {

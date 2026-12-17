@@ -17,7 +17,7 @@ export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
-export const LAYOUT_REV = 12;
+export const LAYOUT_REV = 13;
 export const ENTRY_X = 96;
 export const ENTRY_Y = 256;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
