@@ -687,6 +687,7 @@ export class HomeBaseClient {
       this.syncPressedNow();
       this.updateDoor(dt);
       this.move(dt);
+      this.updatePrompt();
       this.draw(now / 1000);
     }
     this.raf = requestAnimationFrame(this.frame);
