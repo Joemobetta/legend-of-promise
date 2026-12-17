@@ -130,7 +130,8 @@ class Bot {
   }
   async clearFloor() {
     const killed = new Set();
-    for (let room = 0; room <= 2; room += 1) {
+    const lastRoom = (this.floor?.rooms?.length || 3) - 1;
+    for (let room = 0; room <= lastRoom; room += 1) {
       if (this.state.roomIndex !== room) await this.goToRoom(room);
       for (let guard = 0; guard < 10; guard += 1) {
         const enemies = (this.state.enemies || []).filter((e) => !killed.has(e.id) && e.alive !== false && e.hp !== 0);
@@ -162,10 +163,14 @@ class Bot {
     await sleep(600);
     const depthBefore = this.character.depth;
     const chest = this.state.chest;
-    if (chest) await this.walkNear({ x: chest.x, y: chest.y }, 72);
-    this.send({ type: 'interact', target: 'chest' });
-    await this.waitFor(() => this.state.chest && this.state.chest.opened && this.state.ladder && this.state.ladder.unlocked, 6000, 'chest+ladder');
+    if (chest && chest.roomIndex !== this.state.roomIndex) await this.goToRoom(chest.roomIndex);
+    if (chest) {
+      await this.walkNear({ x: chest.x, y: chest.y }, 72);
+      this.send({ type: 'interact', target: 'chest' });
+      await this.waitFor(() => this.state.chest && this.state.chest.opened && this.state.ladder && this.state.ladder.unlocked, 6000, 'chest+ladder');
+    }
     const lad = this.state.ladder;
+    if (lad && lad.roomIndex !== this.state.roomIndex) await this.goToRoom(lad.roomIndex);
     if (Math.abs(this.me().y - 204) > 12) await this.walkV(204, 12);
     await this.walkH(lad.x - 85, 14);
     await this.walkV(lad.y, 12);
@@ -197,7 +202,6 @@ async function main() {
     guard += 1;
     if (bot.state.roomIndex !== 0) await bot.goToRoom(0);
     await bot.clearFloor();
-    if (bot.state.roomIndex !== 2) await bot.goToRoom(2);
     await bot.openAndDescend();
   }
   const saved = JSON.parse(fs.readFileSync(outFile, 'utf8'));

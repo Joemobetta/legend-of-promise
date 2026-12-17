@@ -12,7 +12,10 @@ export const TICK_MS = 100;
 export const INTERACT_RANGE = 110;
 export const CHALLENGE_RANGE = 260;
 export const BATTLE_TIMEOUT_MS = 20000;
+import { layoutForDepth } from './floor-layouts.js';
+
 export const ROOM_COUNT = 3;
+export const MAX_ROOM_COUNT = 5;
 export const ENTRY_X = 96;
 export const ENTRY_Y = 256;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
@@ -49,6 +52,10 @@ export const LADDER_HALF = 18;
 export function solidRectsForRoom(floor, roomIndex) {
   const solids = [];
   if (!floor) return solids;
+  // DRAFT 5-room layouts: per-room solids from Navi's JSON (already in room pixels).
+  if (Array.isArray(floor.roomSolids) && Array.isArray(floor.roomSolids[roomIndex])) {
+    for (const s of floor.roomSolids[roomIndex]) solids.push({ kind: 'prop', x: s.x, y: s.y, w: s.w, h: s.h });
+  }
   if (floor.chest && floor.chest.roomIndex === roomIndex) {
     solids.push({ kind: 'chest', x: floor.chest.x - CHEST_HALF, y: floor.chest.y - CHEST_HALF, w: CHEST_HALF * 2, h: CHEST_HALF * 2 });
   }
@@ -327,7 +334,7 @@ export function normalizeCharacter(raw) {
   };
   out.depth = Math.max(1, Math.floor(Number(out.depth) || 1));
   out.deepestDepth = Math.max(out.depth, Math.floor(Number(out.deepestDepth) || 1));
-  out.roomIndex = clampNum(out.roomIndex, 0, ROOM_COUNT - 1, 0);
+  out.roomIndex = clampNum(out.roomIndex, 0, MAX_ROOM_COUNT - 1, 0);
   out.x = clampNum(out.x, WALK_MARGIN + HERO_RADIUS, ROOM_W - WALK_MARGIN - HERO_RADIUS, ENTRY_X);
   out.y = clampNum(out.y, WALK_MARGIN + HERO_RADIUS, ROOM_H - WALK_MARGIN - HERO_RADIUS, ENTRY_Y);
   return out;
@@ -663,7 +670,11 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   const rand = mulberry32(seed);
   const theme = FLOOR_THEMES[Math.floor(rand() * FLOOR_THEMES.length)];
   const rooms = [];
-  for (let i = 0; i < ROOM_COUNT; i += 1) {
+  const layout = layoutForDepth(d);
+  const roomCount = layout ? layout.rooms.length : ROOM_COUNT;
+  const roomSolids = [];
+  for (let i = 0; i < roomCount; i += 1) {
+    const lr = layout ? layout.rooms[i] : null;
     const props = [];
     const propCount = 3 + Math.floor(rand() * 3);
     const used = new Set();
@@ -683,22 +694,28 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     rooms.push({
       id: `d${d}-r${i}`,
       index: i,
-      name: `Depth ${d} · ${ROOM_NAMES[i]}`,
+      name: `Depth ${d} · ${lr ? lr.label : ROOM_NAMES[i]}`,
       doorWest: i > 0,
-      doorEast: i < ROOM_COUNT - 1,
+      doorEast: i < roomCount - 1,
       bounds: {
         minX: WALK_MARGIN,
         maxX: ROOM_W - WALK_MARGIN,
         minY: WALK_MARGIN,
         maxY: ROOM_H - WALK_MARGIN,
       },
-      pillars: PILLARS.map((p) => ({ ...p })),
+      pillars: layout ? [] : PILLARS.map((p) => ({ ...p })),
       props,
+      crop: lr ? lr.crop : null,
       entry: { x: ENTRY_X, y: ENTRY_Y },
     });
+    roomSolids.push(lr ? lr.solids || [] : []);
   }
   const extra = d <= 2 ? 0 : Math.min(3, Math.floor((d - 1) / 2));
-  const counts = [1 + extra, 1 + extra, 1 + extra];
+  const chestRoomIndex = layout ? layout.chestRoom : 2;
+  const ladderRoomIndex = layout ? layout.ladderRoom : 2;
+  const counts = layout
+    ? layout.rooms.map((_, i) => (i === 0 || i === roomCount - 1 ? 1 : 1 + extra))
+    : [1 + extra, 1 + extra, 1 + extra];
   const pool = MONSTER_TEMPLATES.filter((m) => d >= m.minDepth);
   const hpScale = powerScale(d, 55);
   const atkScale = powerScale(d, 55);
@@ -707,14 +724,16 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   const goldScale = powerScale(d, 30);
   const enemies = [];
   let n = 0;
-  for (let r = 0; r < ROOM_COUNT; r += 1) {
+  for (let r = 0; r < roomCount; r += 1) {
     for (let c = 0; c < counts[r]; c += 1) {
       n += 1;
-      const isVaultGuard = r === 2 && c === counts[r] - 1 && d >= 4;
+      const isVaultGuard = r === chestRoomIndex && c === counts[r] - 1 && d >= 4;
       const template = isVaultGuard ? pool[pool.length - 1] : pool[Math.floor(rand() * pool.length)];
-      const point = SPAWN_POINTS[r][c % SPAWN_POINTS[r].length];
-      const jx = Math.round((rand() - 0.5) * 24);
-      const jy = Math.round((rand() - 0.5) * 24);
+      const roomSpawns = layout && layout.rooms[r].spawns && layout.rooms[r].spawns.length ? layout.rooms[r].spawns : null;
+      const base = SPAWN_POINTS[r % SPAWN_POINTS.length];
+      const point = roomSpawns ? roomSpawns[c % roomSpawns.length] : base[c % base.length];
+      const jx = layout ? 0 : Math.round((rand() - 0.5) * 24);
+      const jy = layout ? 0 : Math.round((rand() - 0.5) * 24);
       const hp = Math.round(template.hp * hpScale);
       enemies.push({
         id: `d${d}-e${n}`,
@@ -758,10 +777,10 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
       isBoss: true,
       element: bossT.element,
       weak: bossT.weak,
-      roomId: `d${d}-r2`,
-      roomIndex: 2,
-      x: 468,
-      y: 356,
+      roomId: `d${d}-r${layout ? layout.bossRoom : 2}`,
+      roomIndex: layout ? layout.bossRoom : 2,
+      x: layout && layout.bossSpawn ? layout.bossSpawn.x : 468,
+      y: layout && layout.bossSpawn ? layout.bossSpawn.y : 356,
       maxHp: bossHp,
       hp: bossHp,
       atk: Math.round(bossT.atk * atkScale * 1.7),
@@ -790,22 +809,23 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     npc,
     bossId,
     rooms,
+    roomSolids,
     enemies,
     chest: {
-      roomId: `d${d}-r2`,
-      roomIndex: 2,
-      x: CHEST_POS.x,
-      y: CHEST_POS.y,
+      roomId: `d${d}-r${chestRoomIndex}`,
+      roomIndex: chestRoomIndex,
+      x: layout && layout.chest ? layout.chest.x : CHEST_POS.x,
+      y: layout && layout.chest ? layout.chest.y : CHEST_POS.y,
       unlocked: false,
       opened: false,
       gold: chestGold,
       loot: chestLoot,
     },
     ladder: {
-      roomId: `d${d}-r2`,
-      roomIndex: 2,
-      x: LADDER_POS.x,
-      y: LADDER_POS.y,
+      roomId: `d${d}-r${ladderRoomIndex}`,
+      roomIndex: ladderRoomIndex,
+      x: layout && layout.ladder ? layout.ladder.x : LADDER_POS.x,
+      y: layout && layout.ladder ? layout.ladder.y : LADDER_POS.y,
       unlocked: false,
       toDepth: d + 1,
     },
@@ -829,6 +849,7 @@ export function publicFloor(floor, { includeEnemies = true } = {}) {
       bounds: { ...r.bounds },
       pillars: (r.pillars || []).map((p) => ({ ...p })),
       props: (r.props || []).map((p) => ({ ...p })),
+      crop: r.crop || null,
       solids: solidRectsForRoom(floor, r.index),
       entry: { ...r.entry },
     })),

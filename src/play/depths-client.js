@@ -1480,7 +1480,7 @@ export class DepthsClient {
         if (this.devEl) this.devEl.hidden = true;
       } else if (action === 'dev-teleport') {
         const depth = Math.max(1, Math.floor(Number(this.el.querySelector('#dp-dev-depth')?.value) || 1));
-        const roomIndex = Math.max(0, Math.min(2, Math.floor(Number(this.el.querySelector('#dp-dev-room')?.value) || 0)));
+        const roomIndex = Math.max(0, Math.min((this.floor?.rooms?.length || 3) - 1, Math.floor(Number(this.el.querySelector('#dp-dev-room')?.value) || 0)));
         this.send({ type: 'dev_action', action: 'teleport', depth, roomIndex });
         if (this.devEl) this.devEl.hidden = true;
       } else if (action === 'dev-spawn') {
@@ -1623,7 +1623,7 @@ export class DepthsClient {
       ctx.fillText(text, x, y);
     };
     // Backdrop + stone tile floor. Depth 2 (Cinderroot) and depth 3 (Moonspore) use Navi's lush sheets (DRAFT).
-    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : null;
+    const lush = depth === 2 ? images.floorLush2 : depth === 3 ? images.floorLush3 : depth === 5 ? images.floorLush5 : depth === 6 ? images.floorLush6 : depth === 7 ? images.floorLush7 : depth === 8 ? images.floorLush8 : depth === 9 ? images.floorLush9 : depth === 10 ? images.floorLush10 : depth === 11 ? images.floorLush11 : depth === 12 ? images.floorLush12 : depth === 13 ? images.floorLush13 : depth === 14 ? images.floorLush14 : depth === 15 ? images.floorLush15 : depth === 16 ? images.floorLush16 : null;
     if (lush) {
       const ri = roomInfo?.roomIndex ?? room?.roomIndex ?? 0;
       // DRAFT per-floor crops [x, y, w, h] in sheet pixels (sheets are 1792x1344).
@@ -1637,7 +1637,10 @@ export class DepthsClient {
         12: [[556, 846, 680, 430], [520, 323, 752, 538], [620, 40, 552, 300]],
         13: [[556, 846, 680, 430], [520, 323, 752, 538], [620, 40, 552, 300]],
       };
-      const crop = (LUSH_CROPS[depth] && LUSH_CROPS[depth][ri]) || [ri === 0 ? 0 : ri === 1 ? 396 : 792, ri === 0 ? 644 : ri === 1 ? 322 : 644, 1000, 700];
+      // 5-room layout floors: server sends the room's normalized crop_rect from Navi's JSON.
+      const rc = roomInfo?.crop && roomInfo.crop.length === 4 ? roomInfo.crop : null;
+      const jsonCrop = rc ? [rc[0] * 1792, rc[1] * 1344, (rc[2] - rc[0]) * 1792, (rc[3] - rc[1]) * 1344] : null;
+      const crop = jsonCrop || (LUSH_CROPS[depth] && LUSH_CROPS[depth][ri]) || [ri === 0 ? 0 : ri === 1 ? 396 : 792, ri === 0 ? 644 : ri === 1 ? 322 : 644, 1000, 700];
       const cw = crop[2];
       const ch = crop[3];
       const cx = crop[0];

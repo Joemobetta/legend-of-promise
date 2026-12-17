@@ -379,18 +379,19 @@ export class DepthsRoom {
   }
 
   roomStateFor(floor, roomIndex) {
-    const idx = clampNum(roomIndex, 0, ROOM_COUNT - 1, 0);
+    const maxIdx = Math.max(0, floor.rooms.length - 1);
+    const idx = clampNum(roomIndex, 0, maxIdx, 0);
     const room = floor.rooms[idx];
     const players = [];
     const agents = [];
     for (const [charId, rt] of this.online) {
       const c = this.characters.get(charId);
       if (!c || !rt.ws) continue;
-      if (c.depth === floor.depth && clampNum(c.roomIndex, 0, ROOM_COUNT - 1, 0) === idx) players.push(publicActor(c));
+      if (c.depth === floor.depth && clampNum(c.roomIndex, 0, maxIdx, 0) === idx) players.push(publicActor(c));
     }
     for (const a of this.agents.values()) {
       if (a.agentAccount && !this.isOnline(a.id)) continue;
-      if (a.depth === floor.depth && clampNum(a.roomIndex, 0, ROOM_COUNT - 1, 0) === idx) agents.push(publicActor(a));
+      if (a.depth === floor.depth && clampNum(a.roomIndex, 0, maxIdx, 0) === idx) agents.push(publicActor(a));
     }
     const enemies = floor.enemies
       .filter((e) => e.alive && e.roomIndex === idx)
@@ -411,6 +412,10 @@ export class DepthsRoom {
       depth: floor.depth,
       roomIndex: idx,
       roomId: room.id,
+      name: room.name,
+      doorWest: !!room.doorWest,
+      doorEast: !!room.doorEast,
+      crop: room.crop || null,
       solids: solidRectsForRoom(floor, idx),
       cleared: !!floor.cleared,
       chest: {
@@ -1328,7 +1333,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     }
     if (char.hp <= 0) respawnAtEntry(char, true);
     const floor = await this.getFloor(char.depth);
-    char.roomIndex = clampNum(char.roomIndex, 0, ROOM_COUNT - 1, 0);
+    char.roomIndex = clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
     const room = floor.rooms[char.roomIndex];
     if (blockedAt(room, char.x, char.y, HERO_RADIUS, floor)) {
       char.x = room.entry.x;
@@ -1568,9 +1573,11 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         continue;
       }
       const inp = rt.input || {};
-      const prevRoom = clampNum(char.roomIndex, 0, ROOM_COUNT - 1, 0);
+      const fl0 = await getF(char.depth);
+      const prevRoom = clampNum(char.roomIndex, 0, Math.max(0, fl0.rooms.length - 1), 0);
+      if (char.roomIndex !== prevRoom) char.roomIndex = prevRoom;
       if (inp.moving && inp.dir && DIR_VEC[inp.dir]) {
-        const floor = await getF(char.depth);
+        const floor = fl0;
         const room = floor.rooms[prevRoom];
         const [vx, vy] = DIR_VEC[inp.dir];
         const step = HERO_SPEED * dt;
@@ -1640,7 +1647,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         continue;
       }
       const floor = await getF(agent.depth);
-      const roomIdx = clampNum(agent.roomIndex, 0, ROOM_COUNT - 1, 0);
+      const roomIdx = clampNum(agent.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
       agent.roomIndex = roomIdx;
       const room = floor.rooms[roomIdx];
       const ai = this.agentAi.get(agent.id) || { target: null, restUntil: 0, dirty: false, lastSave: 0 };
@@ -1776,8 +1783,8 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     const action = clean(msg.action, 30).toLowerCase();
     if (action === 'teleport') {
       const depth = Math.floor(clampNum(msg.depth, 1, 999, char.depth || 1));
-      const roomIndex = Math.floor(clampNum(msg.roomIndex, 0, ROOM_COUNT - 1, 0));
       const floor = await this.getFloor(depth);
+      const roomIndex = Math.floor(clampNum(msg.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0));
       char.depth = floor.depth;
       char.roomIndex = roomIndex;
       const room = floor.rooms[roomIndex];
@@ -1888,7 +1895,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       return;
     }
     const floor = await this.getFloor(char.depth);
-    const roomIdx = clampNum(char.roomIndex, 0, ROOM_COUNT - 1, 0);
+    const roomIdx = clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
     const room = floor.rooms[roomIdx];
     const target = clean(msg.target, 20).toLowerCase();
     if (target === 'chest') {
@@ -2015,7 +2022,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       return;
     }
     const floor = await this.getFloor(char.depth);
-    const roomIdx = clampNum(char.roomIndex, 0, ROOM_COUNT - 1, 0);
+    const roomIdx = clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
     const battle = createPvpBattle({
       id: newId('b'),
       a: char,
@@ -2161,7 +2168,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       this.lockedEnemies.delete(`${battle.depth}:${battle.enemyId}`);
       const floor = await this.getFloor(battle.depth);
       const enemy = floor.enemies.find((e) => e.id === battle.enemyId) || null;
-      const roomIdx = enemy ? enemy.roomIndex : clampNum(char.roomIndex, 0, ROOM_COUNT - 1, 0);
+      const roomIdx = enemy ? enemy.roomIndex : clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
       if (battle.escaped) {
         await this.saveCharacterLike(char);
         const events = [{ kind: 'fled', text: `${char.name} escapes safely.` }];
