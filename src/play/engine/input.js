@@ -27,7 +27,15 @@ export class Input {
     this.pressedSet = new Set();
     this.dirStack = [];
 
+    // Never steal keys from text fields (Depths lobby name entry, chat, forms).
+    const isTyping = (event) => {
+      const t = event.target;
+      if (!t || !t.tagName) return false;
+      const tag = t.tagName.toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
+    };
     this._onKeyDown = (event) => {
+      if (isTyping(event)) return;
       const action = KEYMAP[event.code];
       if (!action) return;
       if (BLOCK_DEFAULT.has(action)) event.preventDefault();
@@ -35,6 +43,7 @@ export class Input {
       this._press(action);
     };
     this._onKeyUp = (event) => {
+      if (isTyping(event)) return;
       const action = KEYMAP[event.code];
       if (action) this._release(action);
     };

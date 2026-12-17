@@ -100,9 +100,25 @@ export class WorldScene {
         if (r > 200 && gg > 90 && gg < 185 && b < 95) hit = true; // lava
       } else {
         if (b > 105 && b > r + 22 && b > gg + 4) hit = true; // water
+        if (b > 88 && b > r + 10 && b > gg + 2) hit = true; // pale water / mist edges
         if (r > 205 && gg < 145 && b < 85) hit = true; // lava
       }
       blocked[i] = hit ? 1 : 0;
+    }
+    // Grow water/lava by 2 cells so shorelines and foam stay solid for keyboard
+    // and click movement alike (Navi playtest 08:51: keyboard walked onto pond edges).
+    for (let pass = 0; pass < 2; pass += 1) {
+      const src = blocked.slice();
+      for (let yy = 0; yy < N; yy += 1) {
+        for (let xx = 0; xx < N; xx += 1) {
+          if (src[yy * N + xx]) continue;
+          const up = yy > 0 && src[(yy - 1) * N + xx];
+          const dn = yy < N - 1 && src[(yy + 1) * N + xx];
+          const lf = xx > 0 && src[yy * N + xx - 1];
+          const rt = xx < N - 1 && src[yy * N + xx + 1];
+          if (up || dn || lf || rt) blocked[yy * N + xx] = 1;
+        }
+      }
     }
     this._terrain = { key: tkey, n: N, blocked };
     return this._terrain;
@@ -113,7 +129,11 @@ export class WorldScene {
     this.path = [];
     this.pendingInteract = null;
     this.busy = false;
-    this.guard = 0.35;
+    // Longer guard after a map change + drop stale key presses, so the E press that
+    // opened a door (elder tent) cannot trigger the exit prompt on arrival.
+    this.guard = 0.6;
+    if (this.input && this.input.pressedSet) this.input.pressedSet.clear();
+    if (this.input && this.input.down) this.input.down.delete('confirm');
     this.moving = false;
     this.walkTime = 0;
     this.walkDist = 0;
@@ -201,9 +221,12 @@ export class WorldScene {
       if (x < 14 || y < 14 || x > mw - 14 || y > mh - 14) return false;
       const t = this.terrainData();
       if (t) {
-        const tx = Math.min(t.n - 1, Math.max(0, Math.floor((x / mw) * t.n)));
-        const ty = Math.min(t.n - 1, Math.max(0, Math.floor((y / mh) * t.n)));
-        if (t.blocked[ty * t.n + tx]) return false;
+        // Feet box (centre + 4 corners) so keyboard movement cannot stand on water edges.
+        for (const [px, py] of [[x, y], [x - 5, y - 4], [x + 5, y - 4], [x - 5, y + 4], [x + 5, y + 4]]) {
+          const tx = Math.min(t.n - 1, Math.max(0, Math.floor((px / mw) * t.n)));
+          const ty = Math.min(t.n - 1, Math.max(0, Math.floor((py / mh) * t.n)));
+          if (t.blocked[ty * t.n + tx]) return false;
+        }
       }
     }
     return true;
@@ -1173,7 +1196,7 @@ export class WorldScene {
     }
 
     const near = this.nearestInRange();
-    if (input.pressed('confirm') && near) {
+    if (input.pressed('confirm') && near && this.guard <= 0) {
       this.interactWith(near);
       return;
     }

@@ -37,6 +37,7 @@ export const ART = {
   floorLush6: '/assets/play/lop-depths-floor-06.webp',
   floorLush7: '/assets/play/lop-depths-floor-07.webp',
   floorLush8: '/assets/play/lop-depths-floor-08.webp',
+  floorLush9: '/assets/play/lop-depths-floor-09.webp',
   fx: '/assets/play/fx.png',
 };
 
@@ -466,7 +467,8 @@ const MAP_ELDER_TENT = {
   kind: 'interior',
   worldW: 448,
   worldH: 384,
-  spawn: { x: 224, y: 322, facing: 'up' },
+  // Spawn moved up from y=322, clear of the bottom exit trigger zone (Navi playtest 08:51).
+  spawn: { x: 224, y: 300, facing: 'up' },
   bounds: { x1: 46, y1: 82, x2: 404, y2: 376 },
   extraWalk: [{ x1: 180, y1: 288, x2: 268, y2: 384 }],
   blocked: [
@@ -486,14 +488,14 @@ const MAP_ELDER_TENT = {
       kind: 'exit',
       label: 'Leave the elder tent',
       x: 224,
-      y: 356,
-      radius: 48,
+      y: 366,
+      radius: 36,
       to: 'encampment',
       toX: 975,
       toY: 360,
       toFacing: 'down',
       closeDoor: { x: 975, y: 282 },
-      autoExit: { x1: 182, y1: 348, x2: 266, y2: 384 },
+      autoExit: { x1: 186, y1: 354, x2: 262, y2: 384 },
     },
   ],
   fires: [],
