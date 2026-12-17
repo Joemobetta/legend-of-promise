@@ -129,10 +129,11 @@ class Bot {
     return this.lastEnd;
   }
   async clearFloor() {
+    const killed = new Set();
     for (let room = 0; room <= 2; room += 1) {
       if (this.state.roomIndex !== room) await this.goToRoom(room);
-      for (let guard = 0; guard < 8; guard += 1) {
-        const enemies = this.state.enemies || [];
+      for (let guard = 0; guard < 10; guard += 1) {
+        const enemies = (this.state.enemies || []).filter((e) => !killed.has(e.id) && e.alive !== false && e.hp !== 0);
         if (!enemies.length) break;
         const e = enemies[0];
         let end = null;
@@ -147,6 +148,7 @@ class Bot {
           }
         }
         if (!end) throw new Error('could not reach enemy');
+        if (end.result === 'victory') killed.add(e.id);
         if (end.result !== 'victory') {
           await this.waitFor(() => this.state.roomIndex === 0 && this.character.hp > 0, 8000, 'respawn');
           await sleep(400);
@@ -157,6 +159,7 @@ class Bot {
     }
   }
   async openAndDescend() {
+    await sleep(600);
     const depthBefore = this.character.depth;
     const chest = this.state.chest;
     if (chest) await this.walkNear({ x: chest.x, y: chest.y }, 72);
