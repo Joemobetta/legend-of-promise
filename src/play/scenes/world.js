@@ -823,13 +823,37 @@ export class WorldScene {
     } else if (target.kind === 'portal') {
       await this.usePortal(target.hs);
     } else if (target.kind === 'chest') {
-      sfx('item');
-      await this.say('', ['The old chest is bound with iron rings. Its lid will not move yet.']);
+      await this.useChest();
     } else if (target.kind === 'poi') {
       sfx('talk');
       await this.say('', [target.hs.label + ' — the way in is closed for now.']);
     }
     this.ui.updateHud(this.state);
+  }
+
+  // DRAFT pass 15 (Hour 7): the Ruined Meadery chest (D4-8) can be claimed once; the other dark
+  // chests stay sealed until their rewards are approved.
+  async useChest() {
+    const f = this.state.flags;
+    const meadery = this.state.map === 'D4-8';
+    if (meadery && !f.dark_chest_claimed) {
+      sfx('item');
+      await this.say('', TEXT.chestOpen);
+      f.dark_chest_claimed = true;
+      addItem(this.state, 'hollow-husk-egg', 1);
+      sfx('item');
+      this.ui.updateHud(this.state);
+      this.ui.toast('Hollow Husk Egg added to Items.');
+      this.game.saveNow?.();
+      return;
+    }
+    if (meadery && f.dark_chest_claimed) {
+      sfx('talk');
+      await this.say('', [TEXT.chestEmpty]);
+      return;
+    }
+    sfx('item');
+    await this.say('', [TEXT.chestLocked]);
   }
 
   facingFromNpc(npc) {
@@ -919,6 +943,7 @@ export class WorldScene {
         sfx('confirm');
         this.ui.updateHud(this.state);
         this.ui.toast('Promise #001 added to Journal.');
+        this.game.saveNow?.();
       } else if (!f.promise_001_done && promiseReady(this.state)) {
         await this.say('', TEXT.promiseKept);
         f.promise_001_done = true;
@@ -942,6 +967,7 @@ export class WorldScene {
         sfx('confirm');
         this.ui.updateHud(this.state);
         this.ui.toast('Journal updated.');
+        this.game.saveNow?.();
       } else {
         await this.say('Elder Maud', TEXT.maudIdle);
       }
@@ -956,6 +982,7 @@ export class WorldScene {
         sfx('item');
         this.ui.updateHud(this.state);
         this.ui.toast('Oven Ash added to Items.');
+        this.game.saveNow?.();
       } else {
         await this.say('Tobin', TEXT.tobinIdle);
       }
@@ -1008,6 +1035,7 @@ export class WorldScene {
     sfx('item');
     this.ui.updateHud(this.state);
     this.ui.toast('Spring Water added to Items.');
+    this.game.saveNow?.();
   }
 
   // ---------- Transitions ----------
@@ -1206,6 +1234,8 @@ export class WorldScene {
     this.guard = 0.4;
     sfx('item');
     this.ui.toast('Warm Seed-loaf added to Items.');
+    // DRAFT pass 15 (Hour 7): a new journey is saved as soon as the opening ends.
+    this.game.saveNow?.();
   }
 
   playBloom() {

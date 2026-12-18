@@ -398,6 +398,8 @@ export class LegendOfPromiseGame {
     this.transitioning = false;
     this.last = performance.now();
     if (opts.doorClose) this.world.playDoorClose(opts.doorClose);
+    // DRAFT pass 15 (Hour 7): every map change autosaves, so doors, exits and the dark portal survive a reload.
+    this.saveNow();
   }
 
   startBattle() {
@@ -456,10 +458,9 @@ export class LegendOfPromiseGame {
     await this.ui.fade(false, 240);
     this.transitioning = false;
     this.last = performance.now();
-    if (outcome === 'win') {
-      this.saveNow();
-      this.ui.updateHud(this.state);
-    }
+    // DRAFT pass 15 (Hour 7): save every battle outcome (win, defeat, escape), not only a win.
+    this.saveNow();
+    if (outcome === 'win') this.ui.updateHud(this.state);
   }
 
   // ---------- Canvas ----------

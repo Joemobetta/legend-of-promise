@@ -136,6 +136,14 @@ export const TEXT = {
   objectiveLoafDeliveryHint: 'Gran is by the campfire, south of the promise-tree. Wren tends the herb garden on the west side of camp.',
   darkObjective: 'Explore the dark world.',
   darkObjectiveHint: 'Follow the shadowed path south from the portal and find what waits in the dark forest.',
+  // DRAFT pass 15 (Hour 7): dark-world quest step and the meadery chest claim.
+  darkChestObjective: 'The ruined meadery chest is open.',
+  darkChestHint: 'Return through the portal to the light world.',
+  darkDoneTitle: 'You brought the meadery find back to the light.',
+  darkDoneHint: 'The dark portal is still open in the mage clearing.',
+  chestLocked: 'The old chest is bound with iron rings. Its lid will not move yet.',
+  chestOpen: ['The iron rings give way. Inside lies a Hollow Husk Egg, still warm.', 'You take the Hollow Husk Egg.'],
+  chestEmpty: 'The chest is empty now.',
   promiseTitle: "Promise #001 — Help Wren's garden bloom before the festival.",
   plazaHint: 'Fallowmere',
   options: ['Music', 'Sound', 'Text Speed', 'Screen Shake', 'Controls', 'Back'],
@@ -146,6 +154,7 @@ export const ITEMS = {
   'spring-water': { name: 'Spring Water', desc: "Cold spring water for Wren's garden." },
   'oven-ash': { name: 'Oven Ash', desc: "Saved from Tobin's oven." },
   'dry-husk': { name: 'Dry Husk', desc: 'A hollow husk from the forest edge.' },
+  'hollow-husk-egg': { name: 'Hollow Husk Egg', desc: 'A warm egg found in the ruined meadery chest.' },
   'healing-herb': { name: 'Healing Herb', desc: 'Restores 20 HP.' },
 };
 
@@ -251,6 +260,7 @@ export function createState() {
       promise_001_done: false,
       mage_defeated: false,
       portal_open: false,
+      dark_chest_claimed: false,
     },
   };
 }
@@ -322,7 +332,17 @@ export function objectiveFor(state) {
       checklist: [],
     };
   }
-  if (f.portal_open && String(state.map || '').startsWith('D')) {
+  const inDark = String(state.map || '').startsWith('D');
+  if (f.portal_open && inDark) {
+    if (f.dark_chest_claimed) {
+      return {
+        eyebrow: 'DARK WORLD',
+        title: TEXT.darkChestObjective,
+        sub: TEXT.darkChestHint,
+        done: false,
+        checklist: [],
+      };
+    }
     return {
       eyebrow: 'DARK WORLD',
       title: TEXT.darkObjective,
@@ -332,6 +352,15 @@ export function objectiveFor(state) {
     };
   }
   if (f.portal_open) {
+    if (f.dark_chest_claimed) {
+      return {
+        eyebrow: 'DARK WORLD — DONE',
+        title: TEXT.darkDoneTitle,
+        sub: TEXT.darkDoneHint,
+        done: true,
+        checklist: [],
+      };
+    }
     return {
       eyebrow: 'DARK PORTAL',
       title: 'The portal is open.',
@@ -398,8 +427,26 @@ export function journalFor(state) {
   } else {
     list.push({ id: 'p1', title: 'Current task', text: TEXT.objectiveLoaf, status: 'Active' });
   }
+  const inDark = String(state.map || '').startsWith('D');
   if (f.portal_open) {
-    list.push({ id: 'p2', title: 'Dark portal', text: 'The mage clearing portal is open. Cross to the dark world.', status: 'Active' });
+    list.push({
+      id: 'p2',
+      title: 'Dark portal',
+      text: inDark
+        ? 'You crossed into the dark world. The way back is the portal in the Shadow Mage clearing.'
+        : 'The mage clearing portal is open. Cross to the dark world.',
+      status: inDark ? 'Crossed' : 'Active',
+    });
+  }
+  if (f.dark_chest_claimed) {
+    list.push({
+      id: 'p3',
+      title: 'The Ruined Meadery',
+      text: inDark
+        ? 'You opened the old chest. Return through the portal to the light world.'
+        : 'You opened the old chest in the dark world and brought a Hollow Husk Egg back to the light.',
+      status: inDark ? 'Active' : 'Done',
+    });
   }
   return list;
 }

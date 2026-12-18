@@ -10,9 +10,11 @@ import {
   HOTSPOT_HINTS,
   addItem,
   createState,
+  normalizeState,
   objectiveFor,
   journalFor,
   worldCells,
+  ITEMS,
 } from './data.js';
 
 const map = MAPS.encampment;
@@ -146,4 +148,57 @@ test('Promise #001 objective and journal move through every stage', () => {
   s.map = 'D4-5';
   assert.equal(objectiveFor(s).title, TEXT.darkObjective);
   assert.deepEqual(journalFor(s).map((e) => e.title), ['Promise #001', 'Dark portal']);
+});
+
+test('dark-world quest step and meadery chest claim move objective and journal', () => {
+  const s = createState();
+  s.flags.opening_done = true;
+  s.flags.promise_001_done = true;
+  s.flags.portal_open = true;
+  s.map = 'D4-5';
+  let obj = objectiveFor(s);
+  assert.equal(obj.eyebrow, 'DARK WORLD');
+  assert.equal(obj.title, TEXT.darkObjective);
+  let j = journalFor(s);
+  assert.equal(j.find((e) => e.id === 'p2').status, 'Crossed');
+  assert.equal(j.some((e) => e.id === 'p3'), false);
+
+  // Claim the Ruined Meadery chest (D4-8).
+  s.map = 'D4-8';
+  s.flags.dark_chest_claimed = true;
+  addItem(s, 'hollow-husk-egg', 1);
+  obj = objectiveFor(s);
+  assert.equal(obj.eyebrow, 'DARK WORLD');
+  assert.equal(obj.title, TEXT.darkChestObjective);
+  assert.equal(obj.sub, TEXT.darkChestHint);
+  j = journalFor(s);
+  assert.equal(j.find((e) => e.id === 'p3').status, 'Active');
+  assert.match(j.find((e) => e.id === 'p3').text, /Return through the portal/);
+
+  // Back in the light world with the claim kept.
+  s.map = 'L4-5';
+  obj = objectiveFor(s);
+  assert.equal(obj.eyebrow, 'DARK WORLD — DONE');
+  assert.equal(obj.title, TEXT.darkDoneTitle);
+  assert.equal(obj.done, true);
+  j = journalFor(s);
+  assert.equal(j.find((e) => e.id === 'p2').status, 'Active');
+  assert.equal(j.find((e) => e.id === 'p3').status, 'Done');
+  assert.match(j.find((e) => e.id === 'p3').text, /Hollow Husk Egg/);
+});
+
+test('meadery chest reward and flag survive save normalization; old saves get the new flag', () => {
+  assert.ok(ITEMS['hollow-husk-egg']);
+  assert.equal(ITEMS['hollow-husk-egg'].name, 'Hollow Husk Egg');
+  assert.ok(TEXT.chestOpen.length >= 1 && TEXT.chestEmpty && TEXT.chestLocked);
+  const s = createState();
+  assert.equal(s.flags.dark_chest_claimed, false);
+  s.flags.dark_chest_claimed = true;
+  addItem(s, 'hollow-husk-egg', 1);
+  const loaded = normalizeState(JSON.parse(JSON.stringify(s)));
+  assert.equal(loaded.flags.dark_chest_claimed, true);
+  assert.ok(loaded.items.some((i) => i.id === 'hollow-husk-egg' && i.qty === 1));
+  const old = createState();
+  delete old.flags.dark_chest_claimed;
+  assert.equal(normalizeState(JSON.parse(JSON.stringify(old))).flags.dark_chest_claimed, false);
 });
