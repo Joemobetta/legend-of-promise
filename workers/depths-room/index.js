@@ -36,6 +36,7 @@ import {
   LAYOUT_REV,
   tryMove,
   blockedAt,
+  doorSpot,
   solidRectsForRoom,
   randomWanderTarget,
   dist2D,
@@ -59,20 +60,6 @@ import {
 } from './game.js';
 
 const ROOM_ID = 'depths';
-// DRAFT: pick a clear landing spot at a room door (Navi report #6: returning west spawned on a crate).
-function doorSpot(room, floor, x, yPref) {
-  const minY = Math.ceil(room.bounds.minY + 40);
-  const maxY = Math.floor(room.bounds.maxY - 40);
-  const ys = [yPref, ENTRY_Y, 300, 212, 350, 160, 144, 420, 256];
-  for (const dx of [0, -18, 18, -36, 36, -54, 54]) {
-    for (const y of ys) {
-      const yy = Math.round(clampNum(y, minY, maxY, ENTRY_Y));
-      const xx = x + dx;
-      if (!blockedAt(room, xx, yy, HERO_RADIUS, floor)) return { x: xx, y: yy };
-    }
-  }
-  return { x: room.entry.x, y: room.entry.y };
-}
 
 const KEY = {
   meta: 'depths:meta',
@@ -420,7 +407,12 @@ export class DepthsRoom {
   }
 
   floorShell(floor) {
-    return publicFloor(floor, { includeEnemies: false });
+    const shell = publicFloor(floor, { includeEnemies: false });
+    // DRAFT pass 11 (F8): the shell has no enemy list, so the client never saw a boss warning.
+    // Add the boss summary (no stats) so the floor hint can name the guardian and its room.
+    const b = (floor.enemies || []).find((e) => e.isBoss);
+    shell.boss = b ? { id: b.id, name: b.name, roomIndex: b.roomIndex, alive: !!b.alive } : null;
+    return shell;
   }
 
   roomStateFor(floor, roomIndex) {

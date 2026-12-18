@@ -724,7 +724,11 @@ function cellsNear(cells, px, py, range) {
 // repair and workers/depths-room/check-reach.mjs. Accepts a server floor (roomSolids) or a
 // public /floor payload (rooms[i].solids).
 export function reachableCellsForRoom(floor, i) {
-  const R = HERO_RADIUS;
+  // DRAFT pass 11: audit/reach clearance is HERO_RADIUS + 6, not HERO_RADIUS. Layouts had passages
+  // only 2-6px wider than the hero (depth 8 room 2: a 26px gap between two blocks, and a 6px strip
+  // under the bottom wall). They passed the old audit, but players and the 13px-step movement could
+  // not use them, so floor 8 could not be cleared. Blocked-at-physics still uses HERO_RADIUS.
+  const R = HERO_RADIUS + 6;
   const STEP = REACH_STEP;
   const room = floor.rooms[i];
   const b = room.bounds;
@@ -732,7 +736,7 @@ export function reachableCellsForRoom(floor, i) {
   const solids = hasRoomSolids ? solidRectsForRoom(floor, i) : Array.isArray(room.solids) ? room.solids : solidRectsForRoom(floor, i);
   const pillars = room.pillars || [];
   const minX = b.minX + R, maxX = b.maxX - R, minY = b.minY + R, maxY = b.maxY - R;
-  if (maxX < minX || maxY < minY) return { cells: [], east: false };
+  if (maxX < minX || maxY < minY) return { cells: [], east: false, eastYs: [] };
   const cols = Math.floor((maxX - minX) / STEP) + 1;
   const rows = Math.floor((maxY - minY) / STEP) + 1;
   const xAt = (c) => minX + c * STEP;
@@ -762,9 +766,23 @@ export function reachableCellsForRoom(floor, i) {
       }
     }
   } else {
-    // Rooms after the first are entered from the west door at any y the hero crossed at.
-    for (let r = 0; r < rows; r += 1) {
-      for (let c = 0; c < cols && c * STEP <= 24; c += 1) push(c, r);
+    // DRAFT pass 11: a room after the first is entered from the west door only at a y where the
+    // previous room can actually reach its east door. Seeding every west-edge row let an enclosed
+    // pocket (depth 6 room 2 top-left, with enemy d6-e6 inside) pass the audit while the hero could
+    // never cross from room 1 at that y.
+    const prev = floor.rooms[i - 1] ? reachableCellsForRoom(floor, i - 1) : null;
+    const crossYs = (prev && prev.eastYs) || [];
+    for (const cy of crossYs) {
+      // doorSpot() is what the server uses to place the hero after a room change; seed only cells
+      // near those real landing spots (not the whole west edge).
+      const spot = doorSpot(room, floor, b.minX + HERO_RADIUS + 10, cy);
+      for (let r = 0; r < rows; r += 1) {
+        if (Math.abs(yAt(r) - spot.y) > 30) continue;
+        for (let c = 0; c < cols; c += 1) {
+          if (Math.abs(xAt(c) - spot.x) > 34) continue;
+          push(c, r);
+        }
+      }
     }
   }
   for (let h = 0; h < q.length; h += 1) {
@@ -773,16 +791,19 @@ export function reachableCellsForRoom(floor, i) {
     push(c + 1, r); push(c - 1, r); push(c, r + 1); push(c, r - 1);
   }
   const cells = [];
-  let east = false;
+  const eastYSet = new Set();
   for (let r = 0; r < rows; r += 1) {
+    const y = yAt(r);
+    const canExit = !blocked(maxX, y); // pressing right clamps onto x=maxX and fires the east door trigger
     for (let c = 0; c < cols; c += 1) {
       if (!seen[r * cols + c]) continue;
-      const x = xAt(c), y = yAt(r);
+      const x = xAt(c);
       cells.push({ x, y });
-      if (maxX - x <= 24) east = true;
+      if (canExit && x >= maxX - 20) eastYSet.add(y);
     }
   }
-  return { cells, east };
+  const eastYs = [...eastYSet].sort((a, b2) => a - b2);
+  return { cells, east: eastYs.length > 0, eastYs };
 }
 
 export function repairFloorReachability(floor) {
@@ -1161,19 +1182,55 @@ export function blockedAt(room, x, y, r = HERO_RADIUS, floor = null) {
   return false;
 }
 
+// DRAFT pass 11: pick a clear landing spot at a room door. The y range now reaches the room's real
+// edges (was minY+40 .. maxY-40), so a low crossing lane (y=428) lands in a room's bottom strip
+// instead of being clamped to y=404 and falling back into a sealed pocket (depth 12 room 3).
+export function doorSpot(room, floor, x, yPref) {
+  const minY = Math.ceil(room.bounds.minY + HERO_RADIUS);
+  const maxY = Math.floor(room.bounds.maxY - HERO_RADIUS);
+  const ys = [yPref, ENTRY_Y, 300, 212, 350, 160, 144, 430, 420, 256];
+  for (const dx of [0, -18, 18, -36, 36, -54, 54]) {
+    for (const y of ys) {
+      const yy = Math.round(clampNum(y, minY, maxY, ENTRY_Y));
+      const xx = x + dx;
+      if (!blockedAt(room, xx, yy, HERO_RADIUS, floor)) return { x: xx, y: yy };
+    }
+  }
+  return { x: room.entry.x, y: room.entry.y };
+}
+
+// DRAFT pass 11: one tick moves 13px, but layout props leave 10px slots (for example the slot left of the
+// top-left pillar in depth 6 room 1). If the full step is blocked, try smaller steps so the hero can
+// slide up to the edge of a prop instead of stopping 1-4px short and wedging against it.
+function slideStep(character, delta, axis, room, r, floor) {
+  const b = room.bounds;
+  const lo = (axis === 'x' ? b.minX : b.minY) + r;
+  const hi = (axis === 'x' ? b.maxX : b.maxY) - r;
+  const cur = character[axis];
+  const full = clampNum(cur + delta, lo, hi, cur);
+  if (!blockedAt(room, axis === 'x' ? full : character.x, axis === 'x' ? character.y : full, r, floor)) return full;
+  for (let i = 1; i <= 3; i += 1) {
+    const part = clampNum(cur + delta * (1 - i / 4), lo, hi, cur);
+    if (part === cur) continue;
+    if (!blockedAt(room, axis === 'x' ? part : character.x, axis === 'x' ? character.y : part, r, floor)) return part;
+  }
+  return cur;
+}
+
+// eslint-disable-next-line no-unused-vars
 export function tryMove(character, dx, dy, room, floor = null) {
   let moved = false;
   const r = HERO_RADIUS;
   if (dx) {
-    const nx = clampNum(character.x + dx, room.bounds.minX + r, room.bounds.maxX - r, character.x);
-    if (!blockedAt(room, nx, character.y, r, floor) && nx !== character.x) {
+    const nx = slideStep(character, dx, 'x', room, r, floor);
+    if (nx !== character.x) {
       character.x = nx;
       moved = true;
     }
   }
   if (dy) {
-    const ny = clampNum(character.y + dy, room.bounds.minY + r, room.bounds.maxY - r, character.y);
-    if (!blockedAt(room, character.x, ny, r, floor) && ny !== character.y) {
+    const ny = slideStep(character, dy, 'y', room, r, floor);
+    if (ny !== character.y) {
       character.y = ny;
       moved = true;
     }

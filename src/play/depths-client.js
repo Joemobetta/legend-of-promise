@@ -860,8 +860,9 @@ export class DepthsClient {
     if (chest.opened && ladder.unlocked) return `Ladder open in room ${ladderRoomN} (${roomShort(ladder.roomIndex ?? 2)}) — descend to Depth ${depth + 1}.`;
     if (cleared && !chest.opened) return `Floor clear! Open the glowing chest in room ${chestRoomN} (${roomShort(chest.roomIndex ?? 2)}) to unlock the ladder.`;
     const bits = [];
-    const boss = (f.enemies || []).find((e) => e.isBoss && e.alive);
-    if (boss) bits.push(`A floor boss guards room ${(boss.roomIndex ?? 0) + 1} (${roomShort(boss.roomIndex ?? 0)}).`);
+    // F8 fix: the floor shell has no enemy list; it carries a boss summary instead.
+    const boss = (f.boss && f.boss.alive ? f.boss : null) || (f.enemies || []).find((e) => e.isBoss && e.alive);
+    if (boss) bits.push(`Boss: ${boss.name || 'a floor guardian'} guards room ${(boss.roomIndex ?? 0) + 1} (${roomShort(boss.roomIndex ?? 0)}). Clear the floor to open the chest, and heal up before that room.`);
     if (f.npc) bits.push(f.npc.roomIndex === roomIdx ? `Unique NPC ${f.npc.name} (${f.npc.title}) is here.` : `Unique NPC ${f.npc.name} waits in room ${(f.npc.roomIndex ?? 0) + 1}.`);
     bits.push(`Defeat all monsters, then open the chest in room ${chestRoomN} (${roomShort(chest.roomIndex ?? 2)}). Ladder to Depth ${depth + 1} is in room ${ladderRoomN} (${roomShort(ladder.roomIndex ?? 2)}).`);
     return bits.join(' ');
