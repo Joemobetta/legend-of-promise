@@ -37,6 +37,8 @@ const ERRORS = {
   invalid_target: 'Pick another target.',
   battle_not_found: 'That battle already ended.',
   not_in_battle: 'That battle is not yours.',
+  already_submitted: 'That action is already locked in for this round.',
+  battle_not_collecting: 'That round already resolved.',
   not_allowed: 'The server rejected that message.',
   target_in_battle: 'That hero is already in a battle.',
   target_down: 'That hero is down.',

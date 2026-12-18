@@ -1534,17 +1534,23 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
   }
 
   async webSocketClose(ws, code) {
+    // DRAFT pass 13 (Hour 5 PvP disconnect test): mark the socket as closing BEFORE anything else.
+    // Without this flag syncOnlineFromSockets (called by broadcastState below, the status endpoint and
+    // every tick) saw the closing socket still in ctx.getWebSockets() and put the hero straight back
+    // into this.online. A closed tab then stayed "online" forever: status counted it, challenges to it
+    // were accepted, and a duel with a gone player never switched to the AI takeover.
+    let att = {};
+    try {
+      att = ws.deserializeAttachment?.() || {};
+      ws.serializeAttachment?.({ ...att, closing: true });
+    } catch {
+      att = att || {};
+    }
     try {
       const safeCode = typeof code === 'number' && code >= 1000 && code <= 4999 && code !== 1005 && code !== 1006 ? code : 1000;
       ws.close(safeCode, '');
     } catch {
       /* already closed */
-    }
-    let att = {};
-    try {
-      att = ws.deserializeAttachment?.() || {};
-    } catch {
-      att = {};
     }
     const charId = att.charId;
     if (!charId) return;

@@ -11,7 +11,7 @@ async function http(path, { method = 'GET', body } = {}) {
   try { data = await res.json(); } catch { /* ignore */ }
   return { status: res.status, data };
 }
-class Bot {
+export class Bot {
   constructor(token) { this.token = token; this.character = null; this.state = null; this.battles = new Map(); this.lastEnd = null; this.errors = []; this.reports = []; this._enemyBadLanes = new Set(); this._enemyTriedFor = null; this._laneDepth = null; this._lastCross = null; }
   async connect() {
     const proto = BASE.startsWith('https') ? 'wss' : 'ws';
@@ -579,4 +579,5 @@ async function main() {
   bot.ws.close();
   console.log('ADVANCED', name, 'depth', bot.character.depth, 'gold', bot.character.gold);
 }
-main().catch((e) => { console.error('ADVANCE_ERR', e.message); process.exit(1); });
+// Export Bot for other helpers (pvp-check.mjs); run the CLI only when this file is the entry point.
+if (process.argv[1] && process.argv[1].endsWith('advance.mjs')) main().catch((e) => { console.error('ADVANCE_ERR', e.message); process.exit(1); });

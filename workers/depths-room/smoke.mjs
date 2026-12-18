@@ -771,6 +771,21 @@ async function main() {
   check(board.status === 200 && board.data.leaderboard.some((e) => e.isAgent && e.name === `Nyx${suffix}`), 'leaderboard includes agent');
   check(board.data.leaderboard.some((e) => e.isAgent && e.agentAccount && e.agentTag === 'AGENT' && e.name === `Tael${suffix}`), 'leaderboard includes agent account with AGENT tag');
 
+  // DRAFT pass 13 (F41): a closed socket must leave the online list at once (no ghost heroes for PvP).
+  await sleep(500);
+  const discReg = await http('/register', { method: 'POST', body: { name: `Disc${suffix}`, hero: 'aldric' } });
+  const DISC = await new Client('DISC', discReg.data.token).connect();
+  await sleep(300);
+  const onlineBefore = (await http('/status')).data.online;
+  DISC.ws?.close();
+  let onlineAfter = onlineBefore;
+  for (let i = 0; i < 30; i += 1) {
+    await sleep(100);
+    onlineAfter = (await http('/status')).data.online;
+    if (onlineAfter <= onlineBefore - 1) break;
+  }
+  check(onlineBefore >= 1 && onlineAfter === onlineBefore - 1, `closed socket leaves the online list at once (${onlineBefore} -> ${onlineAfter})`);
+
   // Agent NPC program: enlist, agent login/auto-login, role + body pick, DEV powers.
   const prog0 = await http('/program');
   check(prog0.status === 200 && prog0.data.roles.length === 7 && prog0.data.titles.includes('Legend of Promise'), 'program lists roles + titles');
