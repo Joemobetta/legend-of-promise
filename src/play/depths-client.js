@@ -3,7 +3,7 @@
 import { FACE_ROW } from './data.js';
 import { images } from './art.js';
 import { playMusic, unlockAudio } from './audio.js';
-import { formationPositions, anchorSprite } from './combat-engine.js';
+import { formationPositions, anchorSprite, battleItemKind, SUMMONS } from './combat-engine.js';
 import { drawGoldenArena } from './golden-arena.js';
 
 const API = '/api/lop/depths';
@@ -14,12 +14,6 @@ const HERO_FALLBACK = [
   { id: 'fenris', name: 'Fenris', title: 'Groveguard', element: 'venus', hp: 120, pp: 64, atk: 28, def: 22, spd: 16 },
   { id: 'sellis', name: 'Sellis', title: 'Stormseer', element: 'jupiter', hp: 102, pp: 80, atk: 26, def: 14, spd: 26 },
 ];
-const SUMMONS = {
-  mars: [{ name: 'Ember Seed', cost: 1 }, { name: 'Sunflare', cost: 2 }],
-  mercury: [{ name: 'Tidecaller', cost: 1 }, { name: 'Frost Serpent', cost: 2 }],
-  venus: [{ name: 'Seedling', cost: 1 }, { name: 'Bloom Titan', cost: 2 }],
-  jupiter: [{ name: 'Gust', cost: 1 }, { name: 'Storm Crown', cost: 2 }],
-};
 const ELEMENT_COLOR = { mars: '#d2553a', mercury: '#3f86c4', venus: '#5d9a4a', jupiter: '#b189e0' };
 const ERRORS = {
   name_required: 'Enter a name with at least 2 letters.',
@@ -1137,8 +1131,7 @@ export class DepthsClient {
       this.battleMsgEl.textContent = 'Use an item from your loot.';
       const items = (this.character?.loot || []).filter((i) => (i.qty || 1) > 0);
       const cmds = items.map((i) => {
-        const key = `${i.id} ${i.name || ''}`.toLowerCase();
-        const kind = /smoke|bomb|flee|escape/.test(key) ? 'run' : /ether|mana|dew|tonic|elixir/.test(key) ? 'pp' : 'heal';
+        const kind = battleItemKind(i.id, i.name || '');
         const tag = kind === 'run' ? 'escape' : kind === 'pp' ? '+PP' : 'heal';
         return `<button type="button" class="dp-cmd" data-bitem="${esc(i.id)}" data-bkind="${kind}" data-bname="${esc(i.name || i.id)}">${esc(i.name || i.id)} <small>x${i.qty || 1} · ${tag}</small></button>`;
       });

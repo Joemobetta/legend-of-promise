@@ -11,9 +11,33 @@ export const AGENT_SPEED = 55;
 export const TICK_MS = 100;
 export const INTERACT_RANGE = 110;
 export const CHALLENGE_RANGE = 260;
-export const BATTLE_TIMEOUT_MS = 45000;
 import { layoutForDepth } from './floor-layouts.js';
 export { layoutForDepth };
+// Battle rules live in the ONE combat engine (shared with story battles and the browser).
+import { BATTLE_TIMEOUT_MS, cleanBattleId, findCombatant } from '../../src/play/combat-engine.js';
+export {
+  BATTLE_TIMEOUT_MS,
+  SUMMONS,
+  cleanBattleId,
+  findCombatant,
+  aliveOnSide,
+  standbyCount,
+  consumeStandby,
+  validateBattleAction,
+  battleItemKind,
+  battleItemPower,
+  pauseBattleTimer,
+  resumeBattleTimer,
+  allActionsSubmitted,
+  submitBattleAction,
+  chooseAutoAction,
+  physDamage,
+  skillDamage,
+  djinnDamage,
+  summonDamage,
+  elementMult,
+  resolveBattleRound,
+} from '../../src/play/combat-engine.js';
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
@@ -215,25 +239,6 @@ Object.assign(HEROES, {
 });
 
 export const HERO_KEYS = Object.keys(HEROES);
-
-export const SUMMONS = {
-  mars: [
-    { name: 'Ember Seed', cost: 1, power: 38 },
-    { name: 'Sunflare', cost: 2, power: 78 },
-  ],
-  mercury: [
-    { name: 'Tidecaller', cost: 1, power: 36 },
-    { name: 'Frost Serpent', cost: 2, power: 74 },
-  ],
-  venus: [
-    { name: 'Seedling', cost: 1, power: 36 },
-    { name: 'Bloom Titan', cost: 2, power: 74 },
-  ],
-  jupiter: [
-    { name: 'Gust', cost: 1, power: 34 },
-    { name: 'Storm Crown', cost: 2, power: 72 },
-  ],
-};
 
 export function heroList() {
   return HERO_KEYS.map((id) => {
@@ -1189,13 +1194,7 @@ export function randomWanderTarget(character, room, rand = Math.random, floor = 
   return { x: character.x, y: character.y };
 }
 
-// ---------- battle engine (LOP Standard Golden Sun rules) ----------
-
-const OTHER_SIDE = { A: 'B', B: 'A' };
-
-function cleanBattleId(v) {
-  return String(v ?? '').replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 80);
-}
+// ---------- battle setup (rules in src/play/combat-engine.js) ----------
 
 export function makeHeroCombatant(c, side) {
   // Weapon paths (DRAFT): blade = +2 ATK/tier; aegis = +2 DEF +4 HP/tier; staff = +1 ATK +4 PP/tier.
@@ -1297,19 +1296,6 @@ export function makeMonsterCombatant(enemy, side = 'B') {
   };
 }
 
-export function findCombatant(battle, id) {
-  if (!battle || !id) return null;
-  for (const side of ['A', 'B']) {
-    const hit = (battle.sides[side] || []).find((c) => c.id === id);
-    if (hit) return hit;
-  }
-  return null;
-}
-
-export function aliveOnSide(battle, side) {
-  return (battle.sides[side] || []).filter((c) => c.alive && c.hp > 0);
-}
-
 export function battleEnemyIds(battle) {
   if (!battle) return [];
   if (Array.isArray(battle.enemyIds) && battle.enemyIds.length) return battle.enemyIds;
@@ -1394,390 +1380,6 @@ export function publicBattle(battle) {
     },
     log: battle.log.slice(-40),
   };
-}
-
-export function standbyCount(battle, side, element) {
-  let count = 0;
-  for (const c of battle.sides[side] || []) {
-    for (const d of c.djinn || []) {
-      if (d.element === element && d.state === 'standby') count += 1;
-    }
-  }
-  return count;
-}
-
-export function consumeStandby(battle, side, element, cost) {
-  let remaining = cost;
-  for (const c of battle.sides[side] || []) {
-    for (const d of c.djinn || []) {
-      if (remaining <= 0) break;
-      if (d.element === element && d.state === 'standby') {
-        d.state = 'recovering';
-        d.recover = 2;
-        remaining -= 1;
-      }
-    }
-  }
-  return cost - remaining;
-}
-
-export function validateBattleAction(battle, actor, raw) {
-  if (!actor || !actor.alive || actor.hp <= 0) return { error: 'actor_not_alive' };
-  const action = raw && typeof raw === 'object' ? raw : {};
-  const type = String(action.type || '');
-  const foes = aliveOnSide(battle, OTHER_SIDE[actor.side]);
-  const allies = aliveOnSide(battle, actor.side);
-  const pickFoe = (id) => foes.find((c) => c.id === cleanBattleId(id)) || null;
-  const pickAlly = (id) => {
-    const hit = allies.find((c) => c.id === cleanBattleId(id));
-    if (hit) return hit;
-    return allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || null;
-  };
-  if (type === 'attack') {
-    const target = pickFoe(action.targetId);
-    if (!target) return { error: 'invalid_target' };
-    return { type: 'attack', targetId: target.id };
-  }
-  if (type === 'defend') return { type: 'defend' };
-  // DRAFT LOP Standard: END TURN passes without acting. No hidden auto-guard;
-  // only an explicit DEFEND guards.
-  if (type === 'end_turn') return { type: 'end_turn' };
-  if (type === 'skill') {
-    const skill = (actor.skills || []).find((s) => s.id === action.skillId);
-    if (!skill) return { error: 'unknown_skill' };
-    if (actor.pp < skill.pp) return { error: 'not_enough_pp' };
-    if (skill.target === 'allEnemies') return { type: 'skill', skillId: skill.id };
-    if (skill.target === 'ally') {
-      const target = pickAlly(action.targetId);
-      if (!target) return { error: 'invalid_target' };
-      return { type: 'skill', skillId: skill.id, targetId: target.id };
-    }
-    const target = pickFoe(action.targetId);
-    if (!target) return { error: 'invalid_target' };
-    return { type: 'skill', skillId: skill.id, targetId: target.id };
-  }
-  if (type === 'djinn') {
-    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
-    if (!djinn) return { error: 'unknown_djinn' };
-    if (djinn.state !== 'set') return { error: 'djinn_not_set' };
-    const target = pickFoe(action.targetId);
-    if (!target) return { error: 'invalid_target' };
-    return { type: 'djinn', djinnId: djinn.id, targetId: target.id };
-  }
-  if (type === 'dset') {
-    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
-    if (!djinn) return { error: 'unknown_djinn' };
-    if (djinn.state !== 'standby') return { error: 'djinn_not_standby' };
-    return { type: 'dset', djinnId: djinn.id };
-  }
-  if (type === 'summon') {
-    const element = String(action.element || '');
-    const tiers = SUMMONS[element];
-    if (!tiers) return { error: 'unknown_summon' };
-    const tier = tiers.find((t) => t.cost === Number(action.cost));
-    if (!tier) return { error: 'unknown_summon' };
-    if (standbyCount(battle, actor.side, element) < tier.cost) return { error: 'not_enough_standby' };
-    return { type: 'summon', element: tier.element || element, cost: tier.cost, name: tier.name, power: tier.power };
-  }
-  if (type === 'run') {
-    if (battle.kind === 'pvp') return { error: 'cannot_flee_pvp' };
-    return { type: 'run' };
-  }
-  if (type === 'item') {
-    const itemId = cleanBattleId(action.itemId).slice(0, 40);
-    if (!itemId) return { error: 'unknown_item' };
-    const itemName = String(action.itemName || '').slice(0, 60);
-    const itemKind = battleItemKind(itemId, itemName);
-    if (itemKind === 'run') {
-      if (battle.kind === 'pvp') return { error: 'cannot_flee_pvp' };
-      return { type: 'item', itemId, itemName, itemKind: 'run' };
-    }
-    const target = pickAlly(action.targetId);
-    if (!target) return { error: 'invalid_target' };
-    return { type: 'item', itemId, itemName, itemKind, power: battleItemPower(itemId, itemName), targetId: target.id };
-  }
-  return { error: 'unknown_action' };
-}
-
-// Battle items: any carried loot can be used. Herbs heal, ethers restore PP, smoke/bombs flee.
-export function battleItemKind(itemId, itemName = '') {
-  const key = `${itemId || ''} ${itemName || ''}`.toLowerCase();
-  if (/smoke|bomb|flee|escape/.test(key)) return 'run';
-  if (/ether|mana|dew|tonic|elixir/.test(key)) return 'pp';
-  return 'heal';
-}
-
-export function battleItemPower(itemId, itemName = '') {
-  const kind = battleItemKind(itemId, itemName);
-  if (kind === 'pp') return 25;
-  if (itemId === 'healing-herb') return 40;
-  if (kind === 'heal') return 30;
-  return 0;
-}
-
-// DRAFT: visible turn timer pause for menus. The timer stops while a hero reads
-// a submenu, and resumes where it left off when the menu closes.
-export function pauseBattleTimer(battle, now = Date.now()) {
-  if (!battle || battle.phase !== 'collect' || battle.timerPausedAt) return;
-  battle.timerPausedAt = now;
-}
-
-export function resumeBattleTimer(battle, now = Date.now()) {
-  if (!battle || !battle.timerPausedAt) return;
-  const held = Math.max(0, now - battle.timerPausedAt);
-  battle.expiresAt = (battle.expiresAt || now) + held;
-  battle.timerPausedAt = null;
-}
-
-export function allActionsSubmitted(battle) {
-  if (!battle || battle.phase !== 'collect') return false;
-  for (const side of ['A', 'B']) {
-    for (const c of battle.sides[side] || []) {
-      if (!c.alive || c.hp <= 0) continue;
-      if (!battle.pending[c.id]) return false;
-    }
-  }
-  return true;
-}
-
-export function submitBattleAction(battle, actorId, raw) {
-  if (!battle || battle.phase !== 'collect') return { error: 'battle_not_collecting' };
-  const actor = findCombatant(battle, actorId);
-  if (!actor) return { error: 'not_in_battle' };
-  if (!actor.alive || actor.hp <= 0) return { error: 'actor_not_alive' };
-  if (battle.pending[actor.id]) return { error: 'already_submitted' };
-  const checked = validateBattleAction(battle, actor, raw);
-  if (checked.error) return { error: checked.error };
-  battle.pending[actor.id] = checked;
-  return { ok: true, action: checked };
-}
-
-export function chooseAutoAction(battle, actor, rand = Math.random) {
-  if (!actor || !actor.alive) return null;
-  const foes = aliveOnSide(battle, OTHER_SIDE[actor.side]);
-  if (!foes.length) return null;
-  const randomFoe = () => foes[Math.floor(rand() * foes.length)] || foes[0];
-  if (actor.isMonster) {
-    const useSkill = actor.skills && actor.skills[0] && actor.pp >= actor.skills[0].pp && rand() < 0.3;
-    if (useSkill) {
-      const skill = actor.skills[0];
-      return { type: 'skill', skillId: skill.id, targetId: randomFoe().id };
-    }
-    return { type: 'attack', targetId: randomFoe().id };
-  }
-  const allies = aliveOnSide(battle, actor.side);
-  const hurt = allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-  const healSkill = (actor.skills || []).find((s) => s.target === 'ally' && s.pp <= actor.pp);
-  if (hurt && hurt.hp / hurt.maxHp < 0.42 && healSkill && rand() < 0.8) {
-    return { type: 'skill', skillId: healSkill.id, targetId: hurt.id };
-  }
-  const offensive = (actor.skills || []).filter((s) => s.target !== 'ally' && s.pp <= actor.pp);
-  if (offensive.length && rand() < 0.5) {
-    const skill = offensive[Math.floor(rand() * offensive.length)];
-    if (skill.target === 'allEnemies') return { type: 'skill', skillId: skill.id };
-    return { type: 'skill', skillId: skill.id, targetId: randomFoe().id };
-  }
-  return { type: 'attack', targetId: randomFoe().id };
-}
-
-export function physDamage(attacker, target, rand = Math.random) {
-  const base = attacker.atk * 1.1 - target.def * 0.5;
-  return Math.max(1, Math.round(base * (0.9 + rand() * 0.2)));
-}
-
-export function skillDamage(attacker, target, skill, rand = Math.random) {
-  const base = skill.power + attacker.atk * 0.4 - target.def * 0.3;
-  return Math.max(1, Math.round(base * elementMult(skill.element || attacker.element, target) * (0.9 + rand() * 0.2)));
-}
-
-export function djinnDamage(attacker, target, djinn, rand = Math.random) {
-  const base = 26 + attacker.atk * 0.6 - target.def * 0.35;
-  return Math.max(1, Math.round(base * elementMult(djinn.element, target) * (0.9 + rand() * 0.2)));
-}
-
-export function summonDamage(attacker, target, power, element, rand = Math.random) {
-  const base = power + attacker.atk * 0.3 - target.def * 0.25;
-  return Math.max(1, Math.round(base * elementMult(element, target) * (0.9 + rand() * 0.2)));
-}
-
-export function elementMult(element, target) {
-  return target && target.weak && target.weak === element ? 1.5 : 1;
-}
-
-function pushLog(battle, events, text, extra = {}) {
-  battle.log.push(text);
-  if (battle.log.length > 80) battle.log = battle.log.slice(-80);
-  events.push({ kind: 'log', text, ...extra });
-}
-
-function hitTarget(battle, events, target, amount) {
-  const final = target.defending ? Math.max(1, Math.floor(amount * 0.5)) : amount;
-  target.hp = Math.max(0, target.hp - final);
-  events.push({ kind: 'damage', targetId: target.id, targetName: target.name, amount: final, hp: target.hp, maxHp: target.maxHp });
-  if (target.hp <= 0 && target.alive) {
-    target.alive = false;
-    events.push({ kind: 'defeat', targetId: target.id, targetName: target.name });
-  }
-  return final;
-}
-
-function battleEnd(battle) {
-  const aAlive = aliveOnSide(battle, 'A').length > 0;
-  const bAlive = aliveOnSide(battle, 'B').length > 0;
-  if (!aAlive && !bAlive) return 'draw';
-  if (!bAlive) return 'A';
-  if (!aAlive) return 'B';
-  return null;
-}
-
-function applyBattleAction(battle, actor, action, events, rand) {
-  const foes = aliveOnSide(battle, OTHER_SIDE[actor.side]);
-  const allies = aliveOnSide(battle, actor.side);
-  const pickFoe = (id) => foes.find((c) => c.id === id) || foes[0] || null;
-  const pickAlly = (id) => allies.find((c) => c.id === id) || allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || null;
-  if (action.type === 'attack') {
-    const target = pickFoe(action.targetId);
-    if (!target) return;
-    pushLog(battle, events, `${actor.name} attacks ${target.name}!`, { actorId: actor.id });
-    const dmg = physDamage(actor, target, rand);
-    const final = hitTarget(battle, events, target, dmg);
-    pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
-  } else if (action.type === 'skill') {
-    const skill = (actor.skills || []).find((s) => s.id === action.skillId);
-    if (!skill || actor.pp < skill.pp) return;
-    actor.pp -= skill.pp;
-    pushLog(battle, events, `${actor.name} calls ${skill.name}!`, { actorId: actor.id });
-    if (skill.target === 'allEnemies') {
-      for (const target of foes.slice()) {
-        if (!target.alive) continue;
-        const final = hitTarget(battle, events, target, skillDamage(actor, target, skill, rand));
-        pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
-      }
-    } else if (skill.target === 'ally') {
-      const target = pickAlly(action.targetId);
-      if (target) {
-        const heal = Math.round(skill.power + actor.atk * 0.4);
-        const before = target.hp;
-        target.hp = Math.min(target.maxHp, target.hp + heal);
-        const gained = target.hp - before;
-        events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gained, hp: target.hp, maxHp: target.maxHp });
-        pushLog(battle, events, `${target.name} recovers ${gained} HP.`, { actorId: actor.id, targetId: target.id });
-      }
-    } else {
-      const target = pickFoe(action.targetId);
-      if (target) {
-        const final = hitTarget(battle, events, target, skillDamage(actor, target, skill, rand));
-        pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
-      }
-    }
-  } else if (action.type === 'djinn') {
-    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
-    if (!djinn || djinn.state !== 'set') return;
-    djinn.state = 'standby';
-    pushLog(battle, events, `${actor.name} unleashes ${djinn.name}!`, { actorId: actor.id });
-    const target = pickFoe(action.targetId);
-    if (target) {
-      const final = hitTarget(battle, events, target, djinnDamage(actor, target, djinn, rand));
-      pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
-    }
-  } else if (action.type === 'dset') {
-    const djinn = (actor.djinn || []).find((d) => d.id === action.djinnId);
-    if (!djinn || djinn.state !== 'standby') return;
-    djinn.state = 'set';
-    pushLog(battle, events, `${actor.name} sets ${djinn.name}.`, { actorId: actor.id });
-  } else if (action.type === 'summon') {
-    const tiers = SUMMONS[action.element] || [];
-    const tier = tiers.find((t) => t.cost === action.cost);
-    if (!tier || standbyCount(battle, actor.side, action.element) < tier.cost) return;
-    consumeStandby(battle, actor.side, action.element, tier.cost);
-    pushLog(battle, events, `${actor.name} summons ${tier.name}!`, { actorId: actor.id });
-    for (const target of foes.slice()) {
-      if (!target.alive) continue;
-      const final = hitTarget(battle, events, target, summonDamage(actor, target, tier.power, action.element, rand));
-      pushLog(battle, events, `${target.name} takes ${final} damage.`, { actorId: actor.id, targetId: target.id });
-    }
-  } else if (action.type === 'item') {
-    const target = pickAlly(action.targetId);
-    if (!target) return;
-    const kind = action.itemKind || battleItemKind(action.itemId, action.itemName);
-    const label = action.itemName || action.itemId;
-    if (kind === 'pp') {
-      const gain = Math.min(target.maxPp - target.pp, action.power || 25);
-      target.pp = Math.max(0, Math.min(target.maxPp, target.pp + gain));
-      events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gain, pp: target.pp, maxPp: target.maxPp });
-      pushLog(battle, events, `${actor.name} uses ${label}. ${target.name} recovers ${gain} PP.`, { actorId: actor.id, targetId: target.id });
-    } else {
-      const heal = action.power || 30;
-      const before = target.hp;
-      target.hp = Math.min(target.maxHp, target.hp + heal);
-      const gained = target.hp - before;
-      events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gained, hp: target.hp, maxHp: target.maxHp });
-      pushLog(battle, events, `${actor.name} uses ${label}. ${target.name} recovers ${gained} HP.`, { actorId: actor.id, targetId: target.id });
-    }
-  } else if (action.type === 'defend') {
-    actor.defending = true;
-    pushLog(battle, events, `${actor.name} guards.`, { actorId: actor.id });
-  } else if (action.type === 'end_turn') {
-    // Pass without acting: no guard bonus and no damage reduction.
-    pushLog(battle, events, `${actor.name} ends the turn and waits.`, { actorId: actor.id });
-  }
-}
-
-export function resolveBattleRound(battle, rand = Math.random, now = Date.now()) {
-  const events = [];
-  if (!battle || battle.phase !== 'collect') return { events, ended: battle.phase === 'ended', winnerSide: battle.winnerSide || null };
-  for (const side of ['A', 'B']) {
-    for (const c of battle.sides[side] || []) c.defending = false;
-  }
-  const entries = [];
-  for (const side of ['A', 'B']) {
-    for (const c of battle.sides[side] || []) {
-      if (!c.alive) continue;
-      const action = battle.pending[c.id];
-      if (action) entries.push({ actor: c, action });
-    }
-  }
-  entries.sort((a, b) => b.actor.spd + rand() * 3 - (a.actor.spd + rand() * 3));
-  const escape = entries.find((e) => e.action.type === 'run' || (e.action.type === 'item' && e.action.itemKind === 'run'));
-  if (escape && battle.kind === 'pve') {
-    pushLog(battle, events, `${escape.actor.name} escapes from the battle!`, { actorId: escape.actor.id, escaped: true });
-    battle.phase = 'ended';
-    battle.endedAt = now;
-    battle.winnerSide = null;
-    battle.escaped = true;
-    battle.pending = {};
-    return { events, ended: true, winnerSide: null, escaped: true };
-  }
-  for (const entry of entries) {
-    if (!entry.actor.alive) continue;
-    applyBattleAction(battle, entry.actor, entry.action, events, rand);
-    const end = battleEnd(battle);
-    if (end) {
-      battle.winnerSide = end === 'draw' ? null : end;
-      battle.phase = 'ended';
-      battle.endedAt = now;
-      const winnerName = end === 'A' ? (battle.sides.A.find((c) => c.alive)?.name || 'Side A') : end === 'B' ? (battle.sides.B.find((c) => c.alive)?.name || 'Side B') : 'No one';
-      pushLog(battle, events, end === 'draw' ? 'Both sides fall.' : `${winnerName} wins the battle!`, { ended: true });
-      battle.pending = {};
-      return { events, ended: true, winnerSide: battle.winnerSide };
-    }
-  }
-  for (const side of ['A', 'B']) {
-    for (const c of battle.sides[side] || []) {
-      for (const d of c.djinn || []) {
-        if (d.state === 'recovering') {
-          d.recover = (d.recover || 1) - 1;
-          if (d.recover <= 0) d.state = 'set';
-        }
-      }
-      c.defending = false;
-    }
-  }
-  battle.pending = {};
-  battle.round = (battle.round || 1) + 1;
-  battle.expiresAt = now + BATTLE_TIMEOUT_MS;
-  battle.timerPausedAt = null;
-  return { events, ended: false, winnerSide: null };
 }
 
 // ---------- battle results ----------

@@ -2,13 +2,21 @@
 // Golden Sun-inspired layout: enemy upper-left, party lower-right, party status
 // top-left, enemy box top-right, command bar at the bottom. Sprites animate from
 // Navi's outlined 64px battle sheets over the clean forest-edge backdrop.
-import { ENEMY, EXP_BASE, TEXT, addItem, itemQty, removeItem } from '../data.js';
+//
+// DRAFT PASS 9: all battle rules (turn order, damage, crits, PP, items, defend,
+// run, timer, win/lose, event timeline) come from the ONE combat engine
+// (../combat-engine.js). This scene only renders the engine events and feeds clicks.
+import { ENEMY, EXP_BASE, addItem, itemQty, removeItem } from '../data.js';
 import { images, drawCell } from '../art.js';
 import { sfx } from '../audio.js';
 import { clamp } from '../engine/gfx.js';
 import { drawGoldenArena } from '../golden-arena.js';
+import { createBattle, chooseCommand, openSubmenu, closeSubmenu, tick, timerHud, findUnit } from '../combat-engine.js';
 
 const SHEET_SEQ = [0, 1, 2, 3, 2, 1];
+const HERO_ID = 'hero';
+const MIRI_ID = 'miri';
+const HUSK_ID = 'hollow-husk';
 const BATTLE_TEXT = {
   encounter: 'A Hollow Husk rattles out of the dry grass!',
   listen: 'It sounds like a promise nobody came back for.',
@@ -31,19 +39,6 @@ function wait(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function heroAttackDamage(hero) {
-  return Math.max(1, Math.round(hero.atk * 0.9 - ENEMY.def * 0.5));
-}
-function companionAttackDamage(companion) {
-  return Math.max(1, Math.round(companion.atk * 0.6 - ENEMY.def * 0.5));
-}
-function sparkDamage(hero) {
-  return Math.max(1, Math.round(hero.atk * 1.05 - ENEMY.def * 0.25));
-}
-function huskDamage(enemy, def) {
-  return Math.max(1, Math.round(enemy.atk * 1.2 - def * 0.7));
-}
-
 export class BattleScene {
   constructor(game) {
     this.game = game;
@@ -56,19 +51,15 @@ export class BattleScene {
     this.enemy = { ...ENEMY };
     this.sel = 0;
     this.subSel = 0;
-    this.heroDefending = false;
     this.enemyDead = false;
     this.levelMessages = [];
     this.continueOutcome = 'win';
+    this.engine = null;
     this.heroAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
     this.huskAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
     this.compAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
     this.heroFlash = 0;
     this.compFlash = 0;
-    this.turnT0 = 0;
-    this.turnMs = 30000;
-    this.turnPausedLeft = null;
-    this.round = 1;
     this.timerLast = '';
     this.huskFlash = 0;
     this.shake = null;
@@ -89,13 +80,91 @@ export class BattleScene {
     return this.game.state.companion;
   }
 
+  get heroUnit() {
+    return this.engine ? findUnit(this.engine, HERO_ID) : null;
+  }
+
+  get miriUnit() {
+    return this.engine ? findUnit(this.engine, MIRI_ID) : null;
+  }
+
+  // Build the engine battle from the live story state (the engine owns every rule).
+  buildEngineBattle() {
+    const seed = ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 1;
+    return createBattle({
+      mode: 'story',
+      seed,
+      runChance: 1, // story RUN always escapes
+      shieldChance: 0, // no Tame row in story battles
+      intro: BATTLE_TEXT.encounter,
+      items: [{ id: 'healing-herb', name: 'Healing Herb', heal: 20, count: itemQty(this.state, 'healing-herb') }],
+      heroes: [
+        {
+          id: HERO_ID,
+          name: 'Hero',
+          hp: this.hero.hp,
+          maxHp: this.hero.maxHp,
+          pp: this.hero.pp,
+          maxPp: this.hero.maxPp,
+          atk: this.hero.atk,
+          def: this.hero.def,
+          agi: this.hero.spd,
+          level: this.hero.level,
+          mult: 1,
+          skills: [
+            { id: 'listen', name: 'LISTEN', pp: 0, info: BATTLE_TEXT.listen },
+            { id: 'seed-spark', name: 'Seed Spark', pp: 3, mult: 1.05 },
+          ],
+        },
+        {
+          id: MIRI_ID,
+          name: this.companion.name || 'Miri',
+          hp: this.companion.hp,
+          maxHp: this.companion.maxHp,
+          pp: this.companion.pp,
+          maxPp: this.companion.maxPp,
+          atk: this.companion.atk,
+          def: this.companion.def,
+          agi: this.companion.spd,
+          level: this.companion.level,
+          mult: 0.65,
+          auto: true, // Miri acts on her own order: ATTACK the Husk
+        },
+      ],
+      enemies: [
+        {
+          id: HUSK_ID,
+          name: this.enemy.name,
+          hp: this.enemy.hp,
+          maxHp: this.enemy.maxHp || ENEMY.hp,
+          atk: this.enemy.atk,
+          def: this.enemy.def,
+          agi: this.enemy.spd,
+          level: this.enemy.level,
+          exp: this.enemy.exp || ENEMY.exp,
+          mult: 1.15,
+        },
+      ],
+    });
+  }
+
   start() {
     this.active = true;
+    this.ending = false;
     this.phase = 'intro';
-    this.round = 1;
+    this.busy = true;
     this.enemyDead = false;
-    if (this.ui.battle.round) this.ui.battle.round.textContent = 'ROUND 1';
+    this.timerLast = '';
     this.enemy = { ...ENEMY };
+    this.levelMessages = [];
+    this.popups = [];
+    this.effects = [];
+    this.shake = null;
+    this.heroAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
+    this.huskAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
+    this.compAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
+    this.engine = this.buildEngineBattle();
+    if (this.ui.battle.round) this.ui.battle.round.textContent = 'ROUND 1';
     this.ui.showBattle();
     this.ui.battle.cmds.addEventListener('click', this.onCmdClick);
     this.ui.battle.cmds.innerHTML = '';
@@ -203,23 +272,10 @@ export class BattleScene {
       .join('');
   }
 
-  openCommands(resetTimer = true) {
-    this.phase = 'command';
-    this.sel = 0;
-    if (resetTimer || this.turnPausedLeft == null) {
-      this.turnT0 = performance.now();
-    } else {
-      this.turnT0 = performance.now() - (this.turnMs - this.turnPausedLeft);
-    }
-    this.turnPausedLeft = null;
-    this.timerLast = '';
-    this.renderCmds();
-  }
-
-  updateTimer(now) {
+  updateTimer() {
     const el = this.ui.battle.timer;
     if (!el) return;
-    if (this.ui.battle.round) this.ui.battle.round.textContent = `ROUND ${this.round}`;
+    if (this.ui.battle.round) this.ui.battle.round.textContent = `ROUND ${this.engine ? this.engine.round : 1}`;
     if (this.phase !== 'command' || this.busy) {
       if (this.phase === 'intro') el.textContent = 'GET READY';
       else if (this.phase === 'seed' || this.phase === 'item') el.textContent = 'PAUSED';
@@ -227,23 +283,22 @@ export class BattleScene {
       else if (this.phase === 'anim') el.textContent = 'WAIT';
       return;
     }
-    const left = Math.max(0, Math.ceil((this.turnMs - (now - this.turnT0)) / 1000));
-    const text = `0:${String(left).padStart(2, '0')}`;
+    if (!this.engine) return;
+    const hud = timerHud(this.engine);
+    const text = hud.paused ? 'PAUSED' : hud.label;
     if (text !== this.timerLast) {
       this.timerLast = text;
       el.textContent = text;
-      el.classList.toggle('is-low', left <= 10);
-    }
-    if (left <= 0) {
-      this.setMsg('Time up — the turn passes.');
-      this.runAction('endturn');
+      el.classList.toggle('is-low', !hud.paused && hud.seconds <= 10);
     }
   }
 
   beginCommandTurn() {
     this.busy = false;
-    this.heroDefending = false;
-    this.openCommands();
+    this.phase = 'command';
+    this.sel = 0;
+    this.timerLast = '';
+    this.renderCmds();
     this.setMsg('What will Hero do?');
   }
 
@@ -268,7 +323,7 @@ export class BattleScene {
       if (!item) return;
       if (item.id === 'back') {
         sfx('cancel');
-        this.openCommands(false);
+        this.closeSubmenu();
         return;
       }
       this.chooseCommand(item.id);
@@ -281,14 +336,22 @@ export class BattleScene {
     if (this.busy) return;
     if (this.phase === 'seed' || this.phase === 'item') {
       sfx('cancel');
-      this.openCommands(false);
+      this.closeSubmenu();
     }
+  }
+
+  closeSubmenu() {
+    closeSubmenu(this.engine);
+    this.phase = 'command';
+    this.sel = 0;
+    this.timerLast = '';
+    this.renderCmds();
   }
 
   chooseCommand(id) {
     if (this.busy) return;
     if (id === 'seed' || id === 'item') {
-      this.turnPausedLeft = Math.max(0, this.turnMs - (performance.now() - this.turnT0));
+      openSubmenu(this.engine, id === 'seed' ? 'SKILL' : 'ITEM');
       this.phase = id;
       this.subSel = 0;
       this.renderCmds();
@@ -308,7 +371,7 @@ export class BattleScene {
     this.runAction(id);
   }
 
-  // ---------- Action scripts ----------
+  // ---------- Action scripts (engine commands + event timeline playback) ----------
 
   async runAction(id) {
     if (this.busy) return;
@@ -318,164 +381,221 @@ export class BattleScene {
 
     if (id === 'run') {
       sfx('confirm');
-      this.setMsg(BATTLE_TEXT.run);
-      await wait(750);
-      this.finishBattle('run');
+      chooseCommand(this.engine, { command: 'RUN' });
+      if (this.engine.phase === 'fled') {
+        this.setMsg(BATTLE_TEXT.run);
+        await wait(750);
+        if (this.active) this.finishBattle('run');
+        return;
+      }
+      await this.playOutcome();
       return;
     }
 
-    if (id === 'endturn') {
-      sfx('confirm');
-      this.setMsg('Hero ends the turn.');
-      await wait(260);
-      await this.resolveRoundEnd();
-      return;
-    }
-
-    if (id === 'attack') {
-      sfx('confirm');
-      this.setMsg(BATTLE_TEXT.attack);
-      await this.playHeroAnim('attack', 560, async () => {
-        await this.damageEnemy(heroAttackDamage(this.hero), true);
-      });
-      if (!(await this.afterHeroAction())) return;
-      await this.resolveRoundEnd();
-      return;
-    }
-
-    if (id === 'spark') {
-      this.hero.pp = Math.max(0, this.hero.pp - 3);
-      this.syncHud();
-      sfx('confirm');
-      this.setMsg(BATTLE_TEXT.spark);
-      this.effects.push({ type: 'cast', t0: performance.now(), ms: 520 });
-      await this.playHeroAnim('cast', 520, async () => {
-        this.effects.push({ type: 'spark', t0: performance.now(), ms: 560 });
-        sfx('heal');
-        await this.damageEnemy(sparkDamage(this.hero), false);
-      });
-      if (!(await this.afterHeroAction())) return;
-      await this.resolveRoundEnd();
-      return;
-    }
-
-    if (id === 'listen') {
-      sfx('confirm');
-      this.setMsg('Hero listens…');
-      this.effects.push({ type: 'cast', t0: performance.now(), ms: 480 });
-      await this.playHeroAnim('cast', 480);
-      this.setMsg(BATTLE_TEXT.listen);
-      await wait(1400);
-      if (!(await this.afterHeroAction())) return;
-      await this.resolveRoundEnd();
-      return;
-    }
-
-    if (id === 'defend') {
-      sfx('confirm');
-      this.heroDefending = true;
-      this.setMsg(BATTLE_TEXT.defend);
-      this.effects.push({ type: 'guard', t0: performance.now(), ms: 600 });
-      await this.playHeroAnim('defend', 460);
-      await this.resolveRoundEnd();
-      return;
-    }
-
-    if (id === 'herb') {
-      removeItem(this.state, 'healing-herb', 1);
-      const healed = Math.min(20, this.hero.maxHp - this.hero.hp);
-      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + healed);
-      this.syncHud();
-      sfx('heal');
-      this.setMsg(BATTLE_TEXT.herb.replace('%HP', String(healed)));
-      this.effects.push({ type: 'heal', t0: performance.now(), ms: 650 });
-      this.addPopup(`+${healed}`, 'hero', '#9fe6a0');
-      await wait(700);
-      if (!(await this.afterHeroAction())) return;
-      await this.resolveRoundEnd();
-    }
+    const actions = {
+      endturn: { command: 'END_TURN' },
+      attack: { command: 'ATTACK', targetId: HUSK_ID },
+      spark: { command: 'SKILL', skillId: 'seed-spark', targetId: HUSK_ID },
+      listen: { command: 'SKILL', skillId: 'listen', targetId: HUSK_ID },
+      defend: { command: 'DEFEND' },
+      herb: { command: 'ITEM', itemId: 'healing-herb', targetId: HERO_ID },
+    };
+    const action = actions[id];
+    if (!action) return;
+    if (id === 'herb') removeItem(this.state, 'healing-herb', 1);
+    // The engine advances through auto-pilot Miri and resolves the whole round.
+    chooseCommand(this.engine, action);
+    await this.playOutcome();
   }
 
-  async afterHeroAction() {
-    if (this.enemy.hp <= 0 && !this.enemyDead) {
+  async playOutcome() {
+    const s = this.engine;
+    if (!s) return;
+    const events = Array.isArray(s.events) ? s.events : [];
+    await this.playTimeline(events);
+    if (!this.active) return;
+    // The engine is the source of truth for HP and PP.
+    const hu = this.heroUnit;
+    const mu = this.miriUnit;
+    if (hu) {
+      this.hero.hp = Math.max(0, Math.round(hu.hp));
+      this.hero.pp = Math.max(0, Math.round(hu.pp));
+    }
+    if (mu) {
+      this.companion.hp = Math.max(0, Math.round(mu.hp));
+      this.companion.pp = Math.max(0, Math.round(mu.pp));
+    }
+    this.syncHud();
+    if (s.phase === 'victory') {
       await this.handleVictory();
-      return false;
+      return;
     }
-    return true;
-  }
-
-  async resolveRoundEnd() {
-    // Companion follows her own simple order: strike the Husk.
-    if (!this.enemyDead && this.enemy.hp > 0 && this.companion.hp > 0) {
-      this.setMsg(`${this.companion.name} attacks!`);
-      await this.playCompAnim('attack', 480, async () => {
-        await this.damageEnemy(companionAttackDamage(this.companion), true);
-      });
-      if (this.enemy.hp <= 0 && !this.enemyDead) {
-        await this.handleVictory();
-        return;
-      }
+    if (s.phase === 'defeat' || this.hero.hp <= 0) {
+      await this.handleDefeat();
+      return;
     }
-    if (!this.enemyDead && this.enemy.hp > 0) {
-      await this.enemyTurn();
-      if (this.hero.hp <= 0) {
-        await this.handleDefeat();
-        return;
-      }
+    if (s.phase === 'fled') {
+      this.setMsg(BATTLE_TEXT.run);
+      await wait(500);
+      if (this.active) this.finishBattle('run');
+      return;
     }
-    // DRAFT PASS 3: unify with Depths — each round resets the 30s timer and the round counter.
-    this.round += 1;
     this.beginCommandTurn();
   }
 
-  async enemyTurn() {
-    const target = this.pickTarget();
-    sfx('hit');
-    this.setMsg('Hollow Husk attacks!');
-    await this.playHuskAnim('attack', 620, async () => {
-      const def = target === 'hero' ? this.hero.def : this.companion.def;
-      let dmg = huskDamage(this.enemy, def);
-      if (target === 'hero' && this.heroDefending) dmg = Math.max(1, Math.round(dmg / 2));
-      if (target === 'hero') {
-        this.hero.hp = Math.max(0, this.hero.hp - dmg);
-        this.heroFlash = performance.now();
-        this.setHeroAnim('hurt', 320);
-        this.addPopup(`-${dmg}`, 'hero', '#ff8f7a');
-      } else {
-        this.companion.hp = Math.max(0, this.companion.hp - dmg);
-        this.compFlash = performance.now();
-        this.setCompAnim('hurt', 340);
-        this.addPopup(`-${dmg}`, 'companion', '#ff8f7a');
+  actorOf(id) {
+    if (!id) return null;
+    if (id === HERO_ID) return { kind: 'hero', unit: this.heroUnit };
+    if (id === MIRI_ID) return { kind: 'comp', unit: this.miriUnit };
+    if (id === HUSK_ID) return { kind: 'enemy', unit: this.engine ? this.engine.enemies[0] : null };
+    return null;
+  }
+
+  async playTimeline(events) {
+    for (const e of events) {
+      if (!this.active) return;
+      if (!e || e.type === 'log' || e.anim === 'victory' || e.anim === 'capture' || e.anim === 'shield' || e.anim === 'hurt') continue;
+      const actor = this.actorOf(e.actorId);
+      const target = this.actorOf(e.targetId);
+
+      if (e.anim === 'death') {
+        // Enemy death plays here; hero death plays in handleDefeat; Miri just calls out.
+        if (actor && actor.kind === 'enemy') {
+          this.enemyDead = true;
+          this.enemy.hp = 0;
+          this.syncHud();
+          this.setMsg(BATTLE_TEXT.defeated);
+          this.huskAnim = { mode: 'death', t0: performance.now(), duration: 760 };
+          await wait(780);
+        } else if (actor && actor.kind === 'comp') {
+          this.setMsg(BATTLE_TEXT.compDown);
+          await wait(650);
+        }
+        continue;
       }
-      this.shakeScreen(240, 7);
-      this.syncHud();
-      await wait(260);
-    });
-    if (this.companion.hp <= 0 && target === 'companion') {
-      this.setMsg(BATTLE_TEXT.compDown);
-      await wait(650);
-    }
-  }
+      if (e.anim === 'run') {
+        if (e.text) this.setMsg(e.text);
+        await wait(120);
+        continue;
+      }
+      if (!actor) continue;
+      if (e.anim === 'idle') {
+        if (e.text) this.setMsg(e.text);
+        await wait(260);
+        continue;
+      }
+      if (e.anim === 'defend') {
+        sfx('confirm');
+        this.setMsg(e.text || BATTLE_TEXT.defend);
+        this.effects.push({ type: 'guard', t0: performance.now(), ms: 600 });
+        if (actor.kind === 'hero') await this.playHeroAnim('defend', 460);
+        else if (actor.kind === 'comp') await this.playCompAnim('defend', 460);
+        continue;
+      }
+      if (e.anim !== 'lunge' && e.anim !== 'cast') continue;
 
-  pickTarget() {
-    if (this.companion.hp <= 0) return 'hero';
-    if (this.hero.hp <= 0) return 'companion';
-    return Math.random() < 0.6 ? 'hero' : 'companion';
-  }
+      const isCast = e.anim === 'cast';
+      const spark = isCast && actor.kind === 'hero' && e.skillId === 'seed-spark';
 
-  async damageEnemy(amount, physical) {
-    const dmg = Math.max(1, Math.round(amount));
-    this.enemy.hp = Math.max(0, this.enemy.hp - dmg);
-    this.huskFlash = performance.now();
-    this.addPopup(`-${dmg}`, 'enemy', '#ffe08a');
-    this.shakeScreen(physical ? 220 : 300, physical ? 8 : 10);
-    sfx('hit');
-    this.syncHud();
-    if (this.enemy.hp > 0) {
-      this.setHuskAnim('hurt', 300);
-      await wait(300);
-    } else {
-      await wait(180);
+      // LISTEN: 0 PP info skill — listen beat, then the line.
+      if (e.info) {
+        sfx('confirm');
+        this.setMsg('Hero listens…');
+        this.effects.push({ type: 'cast', t0: performance.now(), ms: 480 });
+        if (actor.kind === 'hero') await this.playHeroAnim('cast', 480);
+        else if (actor.kind === 'comp') await this.playCompAnim('cast', 480);
+        else await this.playHuskAnim('cast', 480);
+        if (!this.active) return;
+        this.setMsg(e.text || BATTLE_TEXT.listen);
+        await wait(1400);
+        continue;
+      }
+
+      const ms = isCast ? 520 : actor.kind === 'enemy' ? 620 : actor.kind === 'comp' ? 480 : 560;
+      if (spark) {
+        sfx('confirm');
+        this.setMsg(BATTLE_TEXT.spark);
+        this.effects.push({ type: 'cast', t0: performance.now(), ms: 520 });
+      } else if (e.label) {
+        if (actor.kind === 'hero' && sfx) sfx('confirm');
+        this.setMsg(e.label);
+      }
+
+      const mid = async () => {
+        if (!this.active) return;
+        if (e.heal != null && e.itemId) {
+          // Healing item: green sparkle + the real HP restored, no attack pose.
+          const gained = Math.min(this.hero.maxHp, this.hero.hp + Math.round(e.heal)) - this.hero.hp;
+          this.hero.hp += gained;
+          this.syncHud();
+          sfx('heal');
+          this.setMsg(BATTLE_TEXT.herb.replace('%HP', String(gained)));
+          this.effects.push({ type: 'heal', t0: performance.now(), ms: 650 });
+          this.addPopup(`+${gained}`, 'hero', '#9fe6a0');
+          await wait(700);
+          return;
+        }
+        if (e.damage != null && target) {
+          const dmg = Math.max(0, Math.round(e.damage));
+          if (spark) {
+            this.effects.push({ type: 'spark', t0: performance.now(), ms: 560 });
+            sfx('heal');
+          }
+          if (target.kind === 'enemy') {
+            this.enemy.hp = Math.max(0, this.enemy.hp - dmg);
+            this.huskFlash = performance.now();
+            this.addPopup(`-${dmg}`, 'enemy', '#ffe08a');
+            this.shakeScreen(isCast ? 300 : 220, isCast ? 10 : 8);
+            sfx('hit');
+            this.syncHud();
+            if (e.text) this.setMsg(e.text);
+            if (this.enemy.hp > 0) {
+              this.setHuskAnim('hurt', 300);
+              await wait(300);
+            } else {
+              await wait(180);
+            }
+          } else if (target.kind === 'hero') {
+            this.hero.hp = Math.max(0, this.hero.hp - dmg);
+            this.heroFlash = performance.now();
+            this.setHeroAnim('hurt', 320);
+            this.addPopup(`-${dmg}`, 'hero', '#ff8f7a');
+            this.shakeScreen(240, 7);
+            sfx('hit');
+            this.syncHud();
+            if (e.text) this.setMsg(e.text);
+            await wait(260);
+          } else {
+            this.companion.hp = Math.max(0, this.companion.hp - dmg);
+            this.compFlash = performance.now();
+            this.setCompAnim('hurt', 340);
+            this.addPopup(`-${dmg}`, 'companion', '#ff8f7a');
+            this.shakeScreen(240, 7);
+            sfx('hit');
+            this.syncHud();
+            if (e.text) this.setMsg(e.text);
+            await wait(260);
+          }
+          return;
+        }
+        if (e.heal != null) {
+          const tgt = target || actor;
+          const heal = Math.max(0, Math.round(e.heal));
+          if (tgt.kind === 'hero') {
+            this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + heal);
+            this.syncHud();
+          }
+          sfx('heal');
+          if (e.text) this.setMsg(e.text);
+          this.effects.push({ type: 'heal', t0: performance.now(), ms: 650 });
+          this.addPopup(`+${heal}`, tgt.kind === 'hero' ? 'hero' : 'companion', '#9fe6a0');
+          await wait(700);
+        }
+      };
+
+      if (actor.kind === 'hero') await this.playHeroAnim(isCast ? 'cast' : 'attack', ms, mid);
+      else if (actor.kind === 'comp') await this.playCompAnim(isCast ? 'cast' : 'attack', ms, mid);
+      else await this.playHuskAnim(isCast ? 'cast' : 'attack', ms, mid);
     }
   }
 
@@ -612,21 +732,18 @@ export class BattleScene {
   }
 
   async handleVictory() {
+    // The engine already played the Husk death event in the round timeline.
     this.enemyDead = true;
     this.enemy.hp = 0;
     this.syncHud();
-    this.setMsg(BATTLE_TEXT.defeated);
-    await new Promise((resolve) => {
-      this.huskAnim = { mode: 'death', t0: performance.now(), duration: 760 };
-      window.setTimeout(resolve, 780);
-    });
     if (!this.active) return;
     this.compAnim = { mode: 'victory', t0: performance.now(), duration: 0 };
     this.heroAnim = { mode: 'victory', t0: performance.now(), duration: 0 };
     sfx('confirm');
     this.setMsg(BATTLE_TEXT.victory);
     this.levelMessages = [];
-    const exp = this.enemy.exp || ENEMY.exp;
+    const rewardExp = this.engine && this.engine.rewards ? this.engine.rewards.exp : 0;
+    const exp = rewardExp || this.enemy.exp || ENEMY.exp;
     this.levelMessages.push(...this.grantExp(this.hero, exp, true, 'Hero'));
     this.levelMessages.push(...this.grantExp(this.companion, exp, false, this.companion.name));
     this.syncHud();
@@ -676,7 +793,7 @@ export class BattleScene {
 
   // ---------- Update ----------
 
-  update() {
+  update(dt = 0.016) {
     if (!this.active) return;
     const now = performance.now();
 
@@ -684,12 +801,25 @@ export class BattleScene {
     this.popups = this.popups.filter((p) => now - p.t0 < p.ms);
     this.effects = this.effects.filter((e) => now - e.t0 < e.ms);
     if (this.shake && now - this.shake.t0 >= this.shake.ms) this.shake = null;
-    this.updateTimer(now);
 
+    // Turn timer: the engine owns the 30s clock (pauses in submenus, passes on timeout).
+    if (!this.busy && this.phase === 'command' && this.engine && this.engine.phase === 'choosing') {
+      const roundBefore = this.engine.round;
+      tick(this.engine, Math.max(0, Number(dt) || 0) * 1000);
+      if (this.engine.round !== roundBefore || this.engine.phase !== 'choosing') {
+        this.busy = true;
+        this.phase = 'anim';
+        this.renderCmds();
+        this.playOutcome().catch(() => {});
+      }
+    }
+    this.updateTimer();
     if (this.busy) return;
+
     const input = this.input;
     const items = this.currentItems();
     const count = items.length;
+    if (!count) return;
 
     if (this.phase === 'command' || this.phase === 'continue') {
       if (input.pressed('left') || input.pressed('up')) {
