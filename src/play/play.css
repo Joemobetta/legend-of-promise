@@ -4602,3 +4602,88 @@
 .dp-battle__result .dp-btn {
   pointer-events: auto;
 }
+
+/* ---------- DRAFT pass 14 (Hour 6 input & layout) ---------- */
+
+/* F52: a returning hero sees "Continue as ..." first, above the new-hero form. */
+.dp-resume {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 178, 95, 0.4);
+  background: rgba(217, 178, 95, 0.08);
+}
+.dp-resume[hidden] { display: none; }
+.dp-resume .dp-btn { width: 100%; }
+.dp-resume__hint { text-align: center; font-size: 12px; color: #b9ab92; }
+
+/* F54: the title fits narrow phones; scrolling is a fallback so no menu button is unreachable. */
+@media (max-width: 760px) and (max-height: 740px) {
+  .lop-title { overflow-y: auto; }
+  .title-head { margin-top: 1.5vh; }
+  .title-logo { font-size: clamp(40px, 13.5vw, 66px); }
+  .title-sub { margin-top: 8px; font-size: 17px; }
+  .title-menu { gap: 7px; margin-top: 12px; }
+  .title-btn { min-height: 44px; padding: 8px 18px; font-size: 19px; }
+  .title-foot { margin-top: 8px; }
+}
+@media (max-height: 520px) {
+  .lop-title { overflow-y: auto; }
+  .title-inner { padding: calc(8px + env(safe-area-inset-top)) 14px calc(8px + env(safe-area-inset-bottom)); }
+  .title-head { margin-top: 0; }
+  .title-logo { font-size: clamp(32px, 9.5vh, 52px); }
+  .title-sub { margin-top: 4px; font-size: 15px; }
+  .title-menu { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 8px; max-width: none; }
+  .title-btn { width: auto; min-width: 0; min-height: 36px; padding: 5px 16px; font-size: 15px; letter-spacing: 0.08em; }
+  .title-foot { margin-top: 6px; font-size: 10px; }
+}
+
+/* F48/F49: phone battle: 34px command targets, readable HUD cards that scroll sideways. */
+@media (max-width: 560px) {
+  .dp-battle__cmds { width: 108px; bottom: 68px; gap: 3px; padding: 3px; }
+  .dp-battle__cmds .dp-cmd { min-height: 34px; padding: 4px 7px; font-size: 12.5px; }
+  .dp-battle__log { right: 122px; bottom: 122px; }
+  .dp-battle__msg { right: 122px; bottom: 170px; }
+  .dp-battle__hud .dp-hud-card { flex: 0 0 auto; min-width: 132px; }
+  .dp-battle__hud .dp-hud__info strong { font-size: 11px; }
+  .dp-battle__hud .dp-hud__bar { font-size: 9px; }
+}
+
+/* F51: compact play view on landscape phones (short height) so the room is not a postage stamp. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .dp-play__top { padding: 4px 8px; gap: 6px; }
+  .dp-status { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 4px 8px; font-size: 10px; line-height: 1.25; }
+  .dp-status__row { gap: 2px 8px; }
+  .dp-status__row--name strong { font-size: 13px; }
+  .dp-status__room { font-size: 10px; }
+  .dp-status__row--hint { flex: 1 1 100%; margin: 0; padding: 0; border-top: none; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dp-status .bar { min-width: 34px; max-width: 70px; }
+  .dp-leave { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+  .dp-log { max-width: 46vw; }
+  .dp-log p { margin-bottom: 2px; padding: 2px 6px; font-size: 10px; }
+  .dp-controls { padding: 4px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+  .dp-dpad { width: 92px; height: 92px; }
+  .dp-dpad__btn { width: 30px; height: 30px; border-radius: 9px; font-size: 12px; }
+  .dp-dpad__btn--up { top: 1px; left: 31px; }
+  .dp-dpad__btn--down { bottom: 1px; left: 31px; }
+  .dp-dpad__btn--left { left: 1px; top: 31px; }
+  .dp-dpad__btn--right { right: 1px; top: 31px; }
+  .dp-act { gap: 5px; }
+  .dp-act .dp-btn { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+  /* Compact battle layout for short landscape screens (incl. phones wider than 560px). */
+  .dp-battle__cmds { width: 102px; bottom: 78px; gap: 2px; padding: 2px; }
+  .dp-battle__cmds .dp-cmd { min-height: 26px; padding: 2px 6px; font-size: 11px; }
+  .dp-battle__cmds .dp-cmd small { font-size: 8px; }
+  .dp-battle__log { right: 112px; bottom: 108px; }
+  .dp-battle__msg { right: 112px; bottom: 154px; }
+  .dp-battle__hud .dp-hud-card { flex: 0 0 auto; min-width: 118px; padding: 3px 4px; }
+}
+
+.dp-canvas:focus { outline: none; }
+
+@media (max-height:520px) and (orientation:landscape) {
+  .dp-battle__hud { scrollbar-width: thin; }
+}

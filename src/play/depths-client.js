@@ -15,6 +15,9 @@ const HERO_FALLBACK = [
   { id: 'sellis', name: 'Sellis', title: 'Stormseer', element: 'jupiter', hp: 102, pp: 80, atk: 26, def: 14, spd: 26 },
 ];
 const ELEMENT_COLOR = { mars: '#d2553a', mercury: '#3f86c4', venus: '#5d9a4a', jupiter: '#b189e0' };
+// DRAFT pass 14 (Hour 6 input): local steering constants for tap-to-move (server stays the authority).
+const HERO_RADIUS = 12;
+const DIR_VEC = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
 const ERRORS = {
   name_required: 'Enter a name with at least 2 letters.',
   name_taken: 'That name is already taken. Pick another.',
@@ -109,6 +112,12 @@ export class DepthsClient {
     this.reconnectTimer = null;
     this.timerPausedSent = false;
     this.battleLeaveEl = null;
+    // DRAFT pass 14 (Hour 6): tap-to-move target + label scale helper.
+    this.moveTarget = null;
+    this.moveDirSent = null;
+    this.moveSlide = null;
+    this.moveLastPos = null;
+    this.labelK = 1;
 
     this.el = document.createElement('div');
     this.el.className = 'lop-depths';
@@ -124,6 +133,10 @@ export class DepthsClient {
         </header>
         <div class="dp-lobby__body">
           <p class="dp-lead">Climb down with other heroes. Beat every monster, open the chest, take the ladder. Defeat another hero in a duel to take their loot and XP.</p>
+          <div class="dp-resume" id="dp-resume" hidden>
+            <button type="button" class="dp-btn dp-btn--primary" id="dp-continue" hidden></button>
+            <span class="dp-resume__hint">or make a new hero below</span>
+          </div>
           <label class="dp-field" for="dp-name">Hero name
             <input id="dp-name" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="2 to 20 letters" />
           </label>
@@ -132,7 +145,6 @@ export class DepthsClient {
           <p class="dp-error" id="dp-lobby-error" hidden></p>
           <div class="dp-lobby__actions">
             <button type="button" class="dp-btn dp-btn--primary" data-dp="enter">Enter the Depths</button>
-            <button type="button" class="dp-btn" id="dp-continue" hidden></button>
           </div>
         </div>
       </div>
@@ -142,7 +154,7 @@ export class DepthsClient {
           <div class="dp-status" id="dp-status"></div>
           <button type="button" class="dp-btn dp-btn--ghost dp-leave" data-dp="leave">Leave</button>
         </div>
-        <canvas id="dp-canvas" class="dp-canvas" aria-label="Legends Depths room"></canvas>
+        <canvas id="dp-canvas" class="dp-canvas" tabindex="-1" aria-label="Legends Depths room"></canvas>
         <div class="dp-log" id="dp-log" role="status" aria-live="polite"></div>
         <div class="dp-disconnect" id="dp-disconnect" hidden>
           <p>Connection lost.</p>
@@ -219,11 +231,21 @@ export class DepthsClient {
     this.nameEl = this.el.querySelector('#dp-name');
     this.errorEl = this.el.querySelector('#dp-lobby-error');
     this.continueEl = this.el.querySelector('#dp-continue');
+    this.resumeEl = this.el.querySelector('#dp-resume');
     this.statusEl = this.el.querySelector('#dp-status');
     this.canvas = this.el.querySelector('#dp-canvas');
     this.ctx = this.canvas.getContext('2d');
     this.logEl = this.el.querySelector('#dp-log');
     this.disconnectEl = this.el.querySelector('#dp-disconnect');
+    // DRAFT pass 14 (Hour 6, F45): re-place the log when the top bar changes height after a resize or wrap.
+    this._logRO = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      const topEl = this.el.querySelector('.dp-play__top');
+      if (topEl) {
+        this._logRO = new ResizeObserver(() => this.positionLog());
+        this._logRO.observe(topEl);
+      }
+    }
     this.interactEl = this.el.querySelector('#dp-interact');
     this.challengeEl = this.el.querySelector('#dp-challenge');
     this.battleEl = this.el.querySelector('#dp-battle');
@@ -287,6 +309,7 @@ export class DepthsClient {
     this.el.removeEventListener('pointerup', this.onPointerUp);
     this.el.removeEventListener('pointercancel', this.onPointerUp);
     this.el.removeEventListener('pointerleave', this.onPointerUp);
+    if (this._logRO) this._logRO.disconnect();
     this.closeSocket();
     if (this.logTimer) window.clearTimeout(this.logTimer);
     if (this.pingTimer) window.clearInterval(this.pingTimer);
@@ -314,6 +337,7 @@ export class DepthsClient {
     this.lobbyEl.hidden = false;
     this.playEl.hidden = true;
     this.battleEl.hidden = true;
+    this.clearAutoMove();
   }
 
   showPlay() {
@@ -323,7 +347,16 @@ export class DepthsClient {
     this.el.classList.add('is-touch-style');
     unlockAudio();
     playMusic('dark');
-    window.setTimeout(() => this.resizeCanvas(), 0);
+    window.setTimeout(() => {
+      this.resizeCanvas();
+      // DRAFT pass 14 (Hour 6): move keyboard focus off the hidden lobby button onto the room,
+      // so Enter/Space talk to the room (Interact) and not to a hidden button.
+      try {
+        this.canvas.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }, 0);
   }
 
   setError(text) {
@@ -346,9 +379,15 @@ export class DepthsClient {
       .join('');
   }
 
+  showResume(text) {
+    if (this.resumeEl) this.resumeEl.hidden = !text;
+    this.continueEl.hidden = !text;
+    if (text) this.continueEl.textContent = text;
+  }
+
   async checkSavedLogin() {
     if (!this.token) {
-      this.continueEl.hidden = true;
+      this.showResume('');
       return;
     }
     try {
@@ -360,13 +399,12 @@ export class DepthsClient {
       const data = await res.json();
       if (data && data.ok && data.character) {
         this.savedCharacter = data.character;
-        this.continueEl.hidden = false;
-        this.continueEl.textContent = `Continue as ${data.character.name}`;
+        this.showResume(`Continue as ${data.character.name}`);
       } else {
         this.forgetToken();
       }
     } catch {
-      this.continueEl.hidden = true;
+      this.showResume('');
     }
   }
 
@@ -378,7 +416,7 @@ export class DepthsClient {
     } catch {
       /* ignore */
     }
-    if (this.continueEl) this.continueEl.hidden = true;
+    this.showResume('');
   }
 
   // ---------- Lobby actions ----------
@@ -535,12 +573,14 @@ export class DepthsClient {
       this.battleEndInfo = null;
       this.battleEl.hidden = true;
       this.el.classList.remove('is-battle');
+      this.clearAutoMove();
       this.addLog(`Welcome, ${this.character?.name || 'hero'}. Depth ${this.character?.depth || 1}.`);
       this.showPlay();
       this.refreshStatus();
       return;
     }
     if (type === 'room') {
+      this.clearAutoMove();
       this.character = msg.character || this.character;
       this.floor = msg.floor || this.floor;
       this.room = msg.room || this.room;
@@ -571,6 +611,7 @@ export class DepthsClient {
       return;
     }
     if (type === 'descend') {
+      this.clearAutoMove();
       this.character = msg.character || this.character;
       this.floor = msg.floor || this.floor;
       this.room = msg.room || this.room;
@@ -588,6 +629,7 @@ export class DepthsClient {
       return;
     }
     if (type === 'battle_start') {
+      this.clearAutoMove();
       this.stopInput();
       this.battle = msg.battle;
       this.battleKind = msg.kind || msg.battle?.kind || 'pve';
@@ -686,22 +728,59 @@ export class DepthsClient {
 
   // ---------- Input ----------
 
+  // DRAFT pass 14 (Hour 6): keep Tab focus inside the Depths screen (never on the title buttons behind it).
+  trapFocus(event) {
+    const list = [...this.el.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.disabled && !el.hidden && el.tabIndex !== -1 && el.offsetParent !== null);
+    if (!list.length) return;
+    event.preventDefault();
+    const i = list.indexOf(document.activeElement);
+    let next;
+    if (event.shiftKey) next = i <= 0 ? list[list.length - 1] : list[i - 1];
+    else next = i === -1 || i === list.length - 1 ? list[0] : list[i + 1];
+    try {
+      next.focus();
+    } catch {
+      /* ignore */
+    }
+  }
+
   onKeyDown(event) {
-    if (this.view !== 'play' || this.closed) return;
+    if (this.closed || this.el.hidden) return;
+    if (event.key === 'Tab') {
+      this.trapFocus(event);
+      return;
+    }
+    if (this.view !== 'play') return;
     const tag = event.target && event.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (this.battle && !this.battleEl.hidden) return;
     const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' }[event.key];
     if (dir) {
       event.preventDefault();
+      this.clearAutoMove();
       this.pressed.add(dir);
       this.lastDir = dir;
       this.sendInput(dir, true);
       return;
     }
-    if (event.key === 'e' || event.key === 'E' || event.key === ' ' || event.key === 'Enter') {
+    if (event.key === 'e' || event.key === 'E') {
+      if (!this.interactEl.disabled) {
+        this.clearAutoMove();
+        this.doInteract();
+      }
+      return;
+    }
+    if (event.key === ' ' || event.key === 'Enter') {
+      // F46: a focused button keeps Enter/Space for itself (Leave, Interact, Challenge, D-pad).
+      const onControl = event.target instanceof Element && event.target.closest('button, a, [role="button"]');
+      if (onControl) return;
       event.preventDefault();
-      if (!this.interactEl.disabled) this.doInteract();
+      if (event.repeat) return;
+      if (!this.interactEl.disabled) {
+        this.clearAutoMove();
+        this.doInteract();
+      }
     }
   }
 
@@ -725,6 +804,7 @@ export class DepthsClient {
     const pad = target.closest('[data-dir]');
     if (!pad) return;
     if (this.view !== 'play' || (this.battle && !this.battleEl.hidden)) return;
+    this.clearAutoMove();
     const dir = pad.getAttribute('data-dir');
     this.pressed.add(dir);
     this.lastDir = dir;
@@ -904,6 +984,18 @@ export class DepthsClient {
       </div>
       <div class="dp-status__row dp-status__row--hint">${esc(this.floorHint(roomIdx))}</div>
     `;
+    this.positionLog();
+  }
+
+  // DRAFT pass 14 (Hour 6, F45): the message log sits under the top bar, never on top of the hint text.
+  positionLog() {
+    if (!this.logEl || !this.canvas) return;
+    const topEl = this.el.querySelector('.dp-play__top');
+    if (!topEl) return;
+    const cr = this.canvas.getBoundingClientRect();
+    const tr = topEl.getBoundingClientRect();
+    if (!cr.height) return;
+    this.logEl.style.top = `${Math.max(0, Math.round(tr.bottom - cr.top + 4))}px`;
   }
 
   // ---------- Battle UI ----------
@@ -1748,6 +1840,196 @@ export class DepthsClient {
     }
   }
 
+  interactTarget(kind, id) {
+    if (kind === 'enemy') {
+      const enemy = (this.room?.enemies || []).find((e) => e.id === id && e.alive !== false && e.hp !== 0);
+      if (!enemy) return;
+      this.send({ type: 'interact', target: 'enemy', id });
+      return;
+    }
+    const point = this.room && this.room[kind];
+    if (!point || point.roomIndex !== this.room.roomIndex) return;
+    this.send({ type: 'interact', target: kind });
+  }
+
+  // ---------- Tap / click to move (DRAFT pass 14, Hour 6) ----------
+  // Clicking the floor walks the hero there; clicking a monster, the chest or the ladder walks into range
+  // and then acts. Steering is local (4 directions, checks room solids); the server still moves the hero.
+
+  clearAutoMove() {
+    this.moveTarget = null;
+    this.moveDirSent = null;
+    this.moveSlide = null;
+    this.moveLastPos = null;
+  }
+
+  haltAutoInput() {
+    const had = !!this.moveDirSent;
+    this.moveDirSent = null;
+    if (had && this.ws) this.send({ type: 'input', dir: null, moving: false });
+  }
+
+  roomBoundsNow() {
+    const b = this.floor?.rooms?.[this.room?.roomIndex ?? 0]?.bounds;
+    if (b && Number.isFinite(b.minX)) return b;
+    return { minX: 118, maxX: 680, minY: 76, maxY: 444 };
+  }
+
+  solidAt(x, y, pad = HERO_RADIUS + 2) {
+    for (const s of this.room?.solids || []) {
+      const sx = Number(s.x) || 0;
+      const sy = Number(s.y) || 0;
+      const sw = Number(s.w ?? s.width) || 0;
+      const sh = Number(s.h ?? s.height) || 0;
+      if (x > sx - pad && x < sx + sw + pad && y > sy - pad && y < sy + sh + pad) return true;
+    }
+    return false;
+  }
+
+  clampWalkPoint(x, y, me) {
+    const b = this.roomBoundsNow();
+    const m = HERO_RADIUS + 3;
+    let tx = Math.min(b.maxX - m, Math.max(b.minX + m, x));
+    const ty = Math.min(b.maxY - m, Math.max(b.minY + m, y));
+    // Tapping a doorway walks through it: the goal sits past the door trigger, and the server changes room.
+    // DRAFT pass 14 (Hour 6, F53b): a prop can cover part of the doorway, so find the nearest open lane at the wall.
+    const door = this.room?.doorEast && x > b.maxX - 36 ? 'east' : this.room?.doorWest && x < b.minX + 36 ? 'west' : null;
+    if (door) {
+      const wallX = door === 'east' ? b.maxX - HERO_RADIUS - 1 : b.minX + HERO_RADIUS + 1;
+      const edgeX = door === 'east' ? b.maxX - 2 : b.minX + 2;
+      const lane = (yy) => !this.solidAt(wallX, yy, HERO_RADIUS + 2) && !this.solidAt(edgeX, yy, HERO_RADIUS);
+      const y0 = Math.min(b.maxY - m, Math.max(b.minY + m, y));
+      for (let off = 0; off <= 200; off += 8) {
+        for (const yy of off === 0 ? [y0] : [y0 - off, y0 + off]) {
+          if (yy < b.minY + m || yy > b.maxY - m) continue;
+          if (lane(yy)) return { x: door === 'east' ? b.maxX - 4 : b.minX + 4, y: yy, door: true };
+        }
+      }
+    }
+    if (!this.solidAt(tx, ty, HERO_RADIUS + 1)) return { x: tx, y: ty };
+    let bestPt = null;
+    let bestScore = Infinity;
+    for (let r = 16; r <= 96 && !bestPt; r += 16) {
+      for (let a = 0; a < 12; a += 1) {
+        const ang = (a * Math.PI) / 6;
+        const px = Math.min(b.maxX - m, Math.max(b.minX + m, tx + Math.cos(ang) * r));
+        const py = Math.min(b.maxY - m, Math.max(b.minY + m, ty + Math.sin(ang) * r));
+        if (this.solidAt(px, py, HERO_RADIUS + 1)) continue;
+        const score = Math.hypot(px - tx, py - ty) + 0.35 * Math.hypot(px - me.x, py - me.y);
+        if (score < bestScore) {
+          bestScore = score;
+          bestPt = { x: px, y: py };
+        }
+      }
+    }
+    return bestPt;
+  }
+
+  startAutoMove(x, y, act = null, door = false) {
+    const me = this.findMeInRoom() || this.character;
+    if (!me) return;
+    this.clearAutoMove();
+    this.moveTarget = { x, y, act, door: !!door };
+    this.moveLastPos = { x: me.x, y: me.y, t: performance.now() };
+  }
+
+  updateAutoMove(now) {
+    const mt = this.moveTarget;
+    if (!mt) return;
+    if (this.pressed.size > 0) {
+      this.clearAutoMove();
+      return;
+    }
+    const me = this.findMeInRoom() || this.character;
+    if (!me) {
+      this.haltAutoInput();
+      this.clearAutoMove();
+      return;
+    }
+    const dx = mt.x - me.x;
+    const dy = mt.y - me.y;
+    // A door target never counts as "arrived": keep pushing into the doorway until the server changes room.
+    if (!mt.door && Math.hypot(dx, dy) <= 10) {
+      const act = mt.act;
+      this.haltAutoInput();
+      this.clearAutoMove();
+      if (act) {
+        const targetNow = act.kind === 'enemy' ? (this.room?.enemies || []).find((e) => e.id === act.id) : this.room?.[act.kind];
+        if (targetNow && Math.hypot(me.x - targetNow.x, me.y - targetNow.y) <= 112) this.interactTarget(act.kind, act.id);
+        else this.addLog('Move closer.');
+      }
+      return;
+    }
+    const xAxis = Math.abs(dx) > 4 ? (dx > 0 ? 'right' : 'left') : null;
+    const yAxis = Math.abs(dy) > 4 ? (dy > 0 ? 'down' : 'up') : null;
+    const xFirst = Math.abs(dx) >= Math.abs(dy);
+    const primary = xFirst ? xAxis : yAxis;
+    const secondary = xFirst ? yAxis : xAxis;
+    const look = 22;
+    const b = this.roomBoundsNow();
+    const free = (dir) => {
+      const v = DIR_VEC[dir];
+      const nx = me.x + v.x * look;
+      const ny = me.y + v.y * look;
+      // The two side doors are walk-through points: allow walking past the wall when heading into them.
+      if (dir === 'right' && this.room?.doorEast && ny >= b.minY - 16 && ny <= b.maxY + 16) return !this.solidAt(nx, ny, HERO_RADIUS - 2);
+      if (dir === 'left' && this.room?.doorWest && ny >= b.minY - 16 && ny <= b.maxY + 16) return !this.solidAt(nx, ny, HERO_RADIUS - 2);
+      if (nx < b.minX + 2 || nx > b.maxX - 2 || ny < b.minY + 2 || ny > b.maxY - 2) return false;
+      return !this.solidAt(nx, ny, HERO_RADIUS - 2);
+    };
+    let dir = null;
+    if (primary && free(primary)) {
+      dir = primary;
+      this.moveSlide = null;
+    } else {
+      // Blocked on the main axis: slide along the obstacle until the main axis opens again.
+      if (this.moveSlide && free(this.moveSlide)) {
+        dir = this.moveSlide;
+      } else {
+        this.moveSlide = null;
+        const perp = primary === 'left' || primary === 'right' ? ['up', 'down'] : ['left', 'right'];
+        const order = [];
+        if (secondary) order.push(secondary);
+        for (const p of perp) if (!order.includes(p)) order.push(p);
+        for (const o of order) {
+          if (free(o)) {
+            dir = o;
+            this.moveSlide = o;
+            break;
+          }
+        }
+      }
+    }
+    if (!dir) {
+      this.haltAutoInput();
+      const act = mt.act;
+      const close = Math.hypot(dx, dy) <= 26;
+      this.clearAutoMove();
+      if (close) {
+        if (act) {
+          const targetNow = act.kind === 'enemy' ? (this.room?.enemies || []).find((e) => e.id === act.id) : this.room?.[act.kind];
+          if (targetNow && Math.hypot(me.x - targetNow.x, me.y - targetNow.y) <= 112) this.interactTarget(act.kind, act.id);
+        }
+      } else {
+        this.addLog('That spot is blocked. Tap another spot or use the D-pad.');
+      }
+      return;
+    }
+    if (this.moveDirSent !== dir) {
+      this.lastDir = dir;
+      this.sendInput(dir, true);
+      this.moveDirSent = dir;
+    }
+    const last = this.moveLastPos || { x: me.x, y: me.y, t: now };
+    if (Math.hypot(me.x - last.x, me.y - last.y) > 1.5) {
+      this.moveLastPos = { x: me.x, y: me.y, t: now };
+    } else if (now - last.t > 900) {
+      this.haltAutoInput();
+      this.clearAutoMove();
+      this.addLog('The way is blocked. Tap another spot or use the D-pad.');
+    }
+  }
+
   handleCanvasClick(event) {
     const rect = this.canvas.getBoundingClientRect();
     const view = this.viewState;
@@ -1756,44 +2038,58 @@ export class DepthsClient {
     const py = event.clientY - rect.top;
     const wx = view.fit ? (px - (view.ox || 0)) / view.scale : view.camX + (px - rect.width / 2) / view.scale;
     const wy = view.fit ? (py - (view.oy || 0)) / view.scale : view.camY + (py - rect.height / 2) / view.scale;
+    // Taps outside the drawn room frame (the dark stone around it) do nothing.
+    if (wx < 0 || wy < 0 || wx > 768 || wy > 512) return;
     const me = this.findMeInRoom() || this.character;
     if (!me) return;
+    // Hit radius: at least 46 world px, and at least ~30 CSS px on small screens (finger friendly).
+    const hit = Math.max(46, 30 / Math.max(0.2, view.scale || 1));
     let best = null;
-    let bestD = 48;
+    let bestD = hit;
     for (const e of this.room.enemies || []) {
+      if (e.alive === false || e.hp === 0) continue;
       const d = Math.hypot(wx - e.x, wy - e.y);
       if (d <= bestD) {
         bestD = d;
-        best = { kind: 'enemy', id: e.id };
+        best = { kind: 'enemy', id: e.id, x: e.x, y: e.y };
       }
     }
     if (this.room.chest && this.room.chest.roomIndex === this.room.roomIndex) {
       const d = Math.hypot(wx - this.room.chest.x, wy - this.room.chest.y);
       if (d <= bestD) {
         bestD = d;
-        best = { kind: 'chest' };
+        best = { kind: 'chest', id: '', x: this.room.chest.x, y: this.room.chest.y };
       }
     }
     if (this.room.ladder && this.room.ladder.roomIndex === this.room.roomIndex) {
       const d = Math.hypot(wx - this.room.ladder.x, wy - this.room.ladder.y);
       if (d <= bestD) {
         bestD = d;
-        best = { kind: 'ladder' };
+        best = { kind: 'ladder', id: '', x: this.room.ladder.x, y: this.room.ladder.y };
       }
     }
-    if (!best) return;
-    if (best.kind === 'enemy') {
-      const enemy = (this.room.enemies || []).find((e) => e.id === best.id);
-      if (enemy && Math.hypot(me.x - enemy.x, me.y - enemy.y) <= 110) {
-        this.send({ type: 'interact', target: 'enemy', id: best.id });
-      } else {
-        this.addLog('Move closer to fight.');
+    if (best) {
+      const dx = me.x - best.x;
+      const dy = me.y - best.y;
+      const dd = Math.hypot(dx, dy);
+      if (dd <= 96) {
+        this.interactTarget(best.kind, best.id);
+        return;
       }
-    } else {
-      const point = this.room[best.kind];
-      if (Math.hypot(me.x - point.x, me.y - point.y) <= 110) this.send({ type: 'interact', target: best.kind });
-      else this.addLog('Move closer.');
+      // Stop 78 px from the target: inside the 110 px interact range.
+      const stop = 78;
+      const pt = this.clampWalkPoint(best.x + (dx / (dd || 1)) * stop, best.y + (dy / (dd || 1)) * stop, me);
+      if (!pt) {
+        this.addLog('Move closer.');
+        return;
+      }
+      this.startAutoMove(pt.x, pt.y, { kind: best.kind, id: best.id }, !!pt.door);
+      return;
     }
+    const pt = this.clampWalkPoint(wx, wy, me);
+    if (!pt) return;
+    if (Math.hypot(me.x - pt.x, me.y - pt.y) <= 6) return;
+    this.startAutoMove(pt.x, pt.y, null, !!pt.door);
   }
 
   // ---------- Canvas ----------
@@ -1808,6 +2104,7 @@ export class DepthsClient {
       this.canvas.width = w;
       this.canvas.height = h;
     }
+    this.positionLog();
   }
 
   frame(now) {
@@ -1815,6 +2112,7 @@ export class DepthsClient {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastT) / 1000));
     this.lastT = now;
     if (this.view === 'play' && !this.playEl.hidden) {
+      if (!this.battle || this.battleEl.hidden) this.updateAutoMove(now);
       this.draw(now / 1000);
     }
     if (this.battle && !this.battleEl.hidden) {
@@ -1839,16 +2137,18 @@ export class DepthsClient {
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     };
+    // DRAFT pass 14 (Hour 6, F45b): labels and bars keep ~10 CSS px on screen, also on phone-sized rooms.
+    const k = this.labelK || 1;
     const tag = (x, y, text, color, bg = 'rgba(10,8,6,0.74)') => {
-      ctx.font = 'bold 10px sans-serif';
+      ctx.font = `bold ${Math.round(10 * k)}px sans-serif`;
       ctx.textAlign = 'center';
-      const w = ctx.measureText(text).width + 10;
+      const w = ctx.measureText(text).width + 10 * k;
       ctx.fillStyle = bg;
       if (ctx.roundRect) {
         ctx.beginPath();
-        ctx.roundRect(x - w / 2, y - 11, w, 14, 4);
+        ctx.roundRect(x - w / 2, y - 11 * k, w, 14 * k, 4 * k);
         ctx.fill();
-      } else ctx.fillRect(x - w / 2, y - 11, w, 14);
+      } else ctx.fillRect(x - w / 2, y - 11 * k, w, 14 * k);
       ctx.fillStyle = color;
       ctx.fillText(text, x, y);
     };
@@ -2401,12 +2701,13 @@ export class DepthsClient {
         ctx.closePath();
         ctx.fill();
       }
-      const hpW = big ? 68 : 46;
+      const hpW = (big ? 68 : 46) * k;
+      const hpY = e.y - r - 26 * k + bob;
       ctx.fillStyle = 'rgba(10,8,6,0.78)';
-      ctx.fillRect(e.x - hpW / 2, e.y - r - 26 + bob, hpW, 6);
+      ctx.fillRect(e.x - hpW / 2, hpY, hpW, 6 * k);
       ctx.fillStyle = big ? '#ffb347' : '#d6493a';
-      ctx.fillRect(e.x - hpW / 2 + 1, e.y - r - 25 + bob, (hpW - 2) * Math.max(0, e.hp / Math.max(1, e.maxHp)), 4);
-      tag(e.x, e.y - r - 32 + bob, `${big ? '★ ' : ''}${e.name}`, big ? '#ffd98a' : '#f6ecd8');
+      ctx.fillRect(e.x - hpW / 2 + 1, hpY + 1, (hpW - 2) * Math.max(0, e.hp / Math.max(1, e.maxHp)), 4 * k);
+      tag(e.x, e.y - r - 32 * k + bob, `${big ? '★ ' : ''}${e.name}`, big ? '#ffd98a' : '#f6ecd8');
     }
   }
 
@@ -2457,6 +2758,7 @@ export class DepthsClient {
     const ox = (w - 768 * scale) / 2;
     const oy = topInset + (availH - 512 * scale) / 2;
     this.viewState = { scale, ox, oy, camX: 384, camY: 256, fit: true };
+    this.labelK = Math.max(1, 1 / Math.max(0.25, scale));
 
     // Soft frame shadow under the room.
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
@@ -2488,36 +2790,37 @@ export class DepthsClient {
         ctx.arc(a.x, a.y - size * 0.3, 13, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.font = 'bold 10px sans-serif';
+      const ak = this.labelK || 1;
+      ctx.font = `bold ${Math.round(10 * ak)}px sans-serif`;
       ctx.textAlign = 'center';
       const label = isMe ? 'YOU' : a.agentTag ? `${a.name} [AGENT]` : a.name;
-      const labelY = a.y - size * 0.98;
+      const labelY = a.y - size * 0.94 - 4 * ak;
       if (isMe) {
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3 * ak;
         ctx.strokeStyle = 'rgba(10,8,6,0.85)';
         ctx.strokeText(label, a.x, labelY);
         ctx.fillStyle = '#f5d27a';
         ctx.fillText(label, a.x, labelY);
       } else {
-        const tw = ctx.measureText(label).width + 10;
+        const tw = ctx.measureText(label).width + 10 * ak;
         ctx.fillStyle = 'rgba(10,8,6,0.74)';
         if (ctx.roundRect) {
           ctx.beginPath();
-          ctx.roundRect(a.x - tw / 2, labelY - 11, tw, 14, 4);
+          ctx.roundRect(a.x - tw / 2, labelY - 11 * ak, tw, 14 * ak, 4 * ak);
           ctx.fill();
-        } else ctx.fillRect(a.x - tw / 2, labelY - 11, tw, 14);
+        } else ctx.fillRect(a.x - tw / 2, labelY - 11 * ak, tw, 14 * ak);
         ctx.fillStyle = a.agentTag ? '#ffe08a' : '#f6ecd8';
         ctx.fillText(label, a.x, labelY);
       }
       if (a.agentTag) {
         ctx.fillStyle = '#d9b25f';
-        ctx.fillRect(a.x - 16, labelY + 3, 32, 2);
+        ctx.fillRect(a.x - 16 * ak, labelY + 3 * ak, 32 * ak, 2 * ak);
       }
       if (!isMe) {
         ctx.fillStyle = 'rgba(10,8,6,0.75)';
-        ctx.fillRect(a.x - 20, labelY + 7, 40, 4);
+        ctx.fillRect(a.x - 20 * ak, labelY + 7 * ak, 40 * ak, 4 * ak);
         ctx.fillStyle = '#5fc06a';
-        ctx.fillRect(a.x - 19, labelY + 8, 38 * Math.max(0, a.hp / Math.max(1, a.maxHp || 1)), 2);
+        ctx.fillRect(a.x - 19 * ak, labelY + 8 * ak, 38 * ak * Math.max(0, a.hp / Math.max(1, a.maxHp || 1)), 2 * ak);
       }
     };
     for (const a of others) drawActor(a, false);

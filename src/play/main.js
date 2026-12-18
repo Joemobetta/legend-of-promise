@@ -149,6 +149,7 @@ export class LegendOfPromiseGame {
       newGame: () => this.newGame(),
       loadGame: () => this.loadGame(),
       returnToTitle: () => this.returnToTitle(),
+      depths: () => this.depths || null,
       hasSave: () => hasSavedGame(),
       clearSave: () => clearSave(),
       info: () => ({

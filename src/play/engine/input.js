@@ -34,8 +34,19 @@ export class Input {
       const tag = t.tagName.toUpperCase();
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
     };
+    // DRAFT pass 14 (Hour 6, F46): Enter and Space belong to a focused button, link or custom control.
+    // Without this the global confirm key called preventDefault and no button could be used by keyboard.
+    const isControl = (event) => {
+      const t = event.target;
+      if (!t || !t.tagName) return false;
+      const tag = t.tagName.toUpperCase();
+      if (tag === 'BUTTON' || tag === 'A') return true;
+      return !!(t.closest && t.closest('button, a, [role="button"]'));
+    };
+
     this._onKeyDown = (event) => {
       if (isTyping(event)) return;
+      if (isControl(event) && (event.code === 'Enter' || event.code === 'Space')) return;
       const action = KEYMAP[event.code];
       if (!action) return;
       if (BLOCK_DEFAULT.has(action)) event.preventDefault();
