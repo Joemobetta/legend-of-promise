@@ -4679,11 +4679,8 @@
   .dp-battle__cmds .dp-cmd small { font-size: 8px; }
   .dp-battle__log { right: 112px; bottom: 108px; }
   .dp-battle__msg { right: 112px; bottom: 154px; }
+  .dp-battle__hud { scrollbar-width: thin; }
   .dp-battle__hud .dp-hud-card { flex: 0 0 auto; min-width: 118px; padding: 3px 4px; }
 }
 
 .dp-canvas:focus { outline: none; }
-
-@media (max-height:520px) and (orientation:landscape) {
-  .dp-battle__hud { scrollbar-width: thin; }
-}

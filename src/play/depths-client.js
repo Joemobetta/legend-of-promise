@@ -162,10 +162,10 @@ export class DepthsClient {
         </div>
         <div class="dp-controls" id="dp-controls">
           <div class="dp-dpad" role="group" aria-label="Move">
-            <button type="button" class="dp-dpad__btn dp-dpad__btn--up" data-dir="up" aria-label="Move up">&#9650;</button>
-            <button type="button" class="dp-dpad__btn dp-dpad__btn--left" data-dir="left" aria-label="Move left">&#9664;</button>
-            <button type="button" class="dp-dpad__btn dp-dpad__btn--right" data-dir="right" aria-label="Move right">&#9654;</button>
-            <button type="button" class="dp-dpad__btn dp-dpad__btn--down" data-dir="down" aria-label="Move down">&#9660;</button>
+            <button type="button" class="dp-dpad__btn dp-dpad__btn--up" data-dir="up" aria-label="Move up" tabindex="-1">&#9650;</button>
+            <button type="button" class="dp-dpad__btn dp-dpad__btn--left" data-dir="left" aria-label="Move left" tabindex="-1">&#9664;</button>
+            <button type="button" class="dp-dpad__btn dp-dpad__btn--right" data-dir="right" aria-label="Move right" tabindex="-1">&#9654;</button>
+            <button type="button" class="dp-dpad__btn dp-dpad__btn--down" data-dir="down" aria-label="Move down" tabindex="-1">&#9660;</button>
           </div>
           <div class="dp-act">
             <button type="button" class="dp-btn dp-btn--primary" id="dp-interact" data-dp="interact" disabled>Interact</button>
@@ -1857,6 +1857,9 @@ export class DepthsClient {
   // and then acts. Steering is local (4 directions, checks room solids); the server still moves the hero.
 
   clearAutoMove() {
+    // DRAFT pass 14 follow-up (Hour 6 review): clearing always releases the server input too,
+    // so a room change or descend during a walk cannot leave the hero sliding on its own.
+    this.haltAutoInput();
     this.moveTarget = null;
     this.moveDirSent = null;
     this.moveSlide = null;
@@ -1886,14 +1889,14 @@ export class DepthsClient {
     return false;
   }
 
-  clampWalkPoint(x, y, me) {
+  clampWalkPoint(x, y, me, allowDoor = true) {
     const b = this.roomBoundsNow();
     const m = HERO_RADIUS + 3;
     let tx = Math.min(b.maxX - m, Math.max(b.minX + m, x));
     const ty = Math.min(b.maxY - m, Math.max(b.minY + m, y));
     // Tapping a doorway walks through it: the goal sits past the door trigger, and the server changes room.
     // DRAFT pass 14 (Hour 6, F53b): a prop can cover part of the doorway, so find the nearest open lane at the wall.
-    const door = this.room?.doorEast && x > b.maxX - 36 ? 'east' : this.room?.doorWest && x < b.minX + 36 ? 'west' : null;
+    const door = allowDoor && this.room?.doorEast && x > b.maxX - 36 ? 'east' : allowDoor && this.room?.doorWest && x < b.minX + 36 ? 'west' : null;
     if (door) {
       const wallX = door === 'east' ? b.maxX - HERO_RADIUS - 1 : b.minX + HERO_RADIUS + 1;
       const edgeX = door === 'east' ? b.maxX - 2 : b.minX + 2;
@@ -1929,7 +1932,7 @@ export class DepthsClient {
     const me = this.findMeInRoom() || this.character;
     if (!me) return;
     this.clearAutoMove();
-    this.moveTarget = { x, y, act, door: !!door };
+    this.moveTarget = { x, y, act, door: !!door && !act };
     this.moveLastPos = { x: me.x, y: me.y, t: performance.now() };
   }
 
@@ -1956,7 +1959,7 @@ export class DepthsClient {
       if (act) {
         const targetNow = act.kind === 'enemy' ? (this.room?.enemies || []).find((e) => e.id === act.id) : this.room?.[act.kind];
         if (targetNow && Math.hypot(me.x - targetNow.x, me.y - targetNow.y) <= 112) this.interactTarget(act.kind, act.id);
-        else this.addLog('Move closer.');
+        else if (targetNow) this.addLog('Move closer.');
       }
       return;
     }
@@ -2078,12 +2081,13 @@ export class DepthsClient {
       }
       // Stop 78 px from the target: inside the 110 px interact range.
       const stop = 78;
-      const pt = this.clampWalkPoint(best.x + (dx / (dd || 1)) * stop, best.y + (dy / (dd || 1)) * stop, me);
+      // A walk-up goal is a floor point near the target: never treat it as a doorway exit.
+      const pt = this.clampWalkPoint(best.x + (dx / (dd || 1)) * stop, best.y + (dy / (dd || 1)) * stop, me, false);
       if (!pt) {
         this.addLog('Move closer.');
         return;
       }
-      this.startAutoMove(pt.x, pt.y, { kind: best.kind, id: best.id }, !!pt.door);
+      this.startAutoMove(pt.x, pt.y, { kind: best.kind, id: best.id }, false);
       return;
     }
     const pt = this.clampWalkPoint(wx, wy, me);
