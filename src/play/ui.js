@@ -572,7 +572,7 @@ export class GameUI {
           <article class="party-card">
             <p class="party-card__kicker">Companion</p>
             <h3>${esc(c.name)}</h3>
-            <p class="party-card__meta">Lv ${c.level} &middot; placeholder name</p>
+            <p class="party-card__meta">Lv ${c.level} &middot; Travel companion</p>
             <dl>
               <div><dt>HP</dt><dd>${Math.ceil(c.hp)} / ${c.maxHp}</dd></div>
               <div><dt>PP</dt><dd>${Math.ceil(c.pp)} / ${c.maxPp}</dd></div>

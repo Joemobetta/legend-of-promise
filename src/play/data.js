@@ -99,7 +99,7 @@ export const TEXT = {
   ],
   granOpening: [
     'There you are. Smell that? Seed-loaf, still warm.',
-    "Take it to Wren before it cools. She's been at that tree since dawn.",
+    "Take it to Wren at the herb garden, west side of camp, before it cools. She's been out there since dawn.",
   ],
   granIdle: ["Festival won't plan itself, love."],
   wrenOpening: [
@@ -110,8 +110,10 @@ export const TEXT = {
   wrenChoices: ["Then we'll make it bloom.", "I'll help. Promise."],
   wrenAfterChoice: [
     '…You mean that. Okay! Then we need spring water, not well water. And ash.',
-    'Tobin saves oven ash. And ask Elder Maud why gardens… slip.',
+    'Cold spring water is by the east bridge. Tobin saves oven ash — he\'s by the cook fire.',
+    'And ask Elder Maud why gardens… slip. She\'s at the tent path north of the promise-tree.',
   ],
+  wrenNoLoaf: ["Gran usually sends a warm loaf down with news. Ask her by the campfire, south of the promise-tree."],
   wrenIdle: ['Water alone just makes mud. Ash too. Trust the process.'],
   wrenWaiting: [
     "Water alone just makes mud. Ash too. Trust the process.",
@@ -130,8 +132,12 @@ export const TEXT = {
   promiseKept: ['Promise #001 kept.'],
   objectiveLoaf: 'Find the mage clearing north of the camp.',
   objectiveLoafHint: 'Leave camp by the south path, then walk north through the forest path to the mage clearing.',
+  objectiveLoafDelivery: "Take Gran's warm seed-loaf to Wren by the garden.",
+  objectiveLoafDeliveryHint: 'Gran is by the campfire, south of the promise-tree. Wren tends the herb garden on the west side of camp.',
+  darkObjective: 'Explore the dark world.',
+  darkObjectiveHint: 'Follow the shadowed path south from the portal and find what waits in the dark forest.',
   promiseTitle: "Promise #001 — Help Wren's garden bloom before the festival.",
-  promiseSub: 'Spring water, oven ash, and an answer from Elder Maud.',
+  promiseSub: 'Spring water from the east bridge spring, oven ash from Tobin, and an answer from Elder Maud.',
   promiseKeptTitle: 'Promise #001 — Kept.',
   plazaHint: 'Fallowmere',
   options: ['Music', 'Sound', 'Text Speed', 'Screen Shake', 'Controls', 'Back'],
@@ -298,6 +304,15 @@ export function promiseReady(state) {
   return f.got_spring_water && f.got_oven_ash && f.asked_maud;
 }
 
+export function promiseChecklist(state) {
+  const f = state.flags;
+  return [
+    { label: 'Spring water — spring by the east bridge', done: !!f.got_spring_water },
+    { label: 'Oven ash — Tobin by the cook fire', done: !!f.got_oven_ash },
+    { label: 'An answer from Elder Maud — tent path north', done: !!f.asked_maud },
+  ];
+}
+
 export function objectiveFor(state) {
   const f = state.flags;
   if (!f.opening_done) {
@@ -309,21 +324,23 @@ export function objectiveFor(state) {
       checklist: [],
     };
   }
-  if (f.portal_open) {
+  if (f.portal_open && String(state.map || '').startsWith('D')) {
     return {
-      eyebrow: 'DARK PORTAL',
-      title: 'The portal is open.',
-      sub: 'Walk through the portal in the mage clearing to cross into the dark world.',
+      eyebrow: 'DARK WORLD',
+      title: TEXT.darkObjective,
+      sub: TEXT.darkObjectiveHint,
       done: false,
       checklist: [],
     };
   }
   if (f.promise_001_done) {
     return {
-      eyebrow: 'PROMISE #001',
-      title: TEXT.promiseTitle,
-      sub: '',
-      done: true,
+      eyebrow: 'PROMISE #001 — KEPT',
+      title: f.portal_open ? 'The portal is open.' : TEXT.objectiveLoaf,
+      sub: f.portal_open
+        ? 'Walk through the portal in the mage clearing to cross into the dark world.'
+        : 'Head north through the forest path to the mage clearing.',
+      done: false,
       checklist: [],
     };
   }
@@ -331,13 +348,18 @@ export function objectiveFor(state) {
     return {
       eyebrow: 'PROMISE #001',
       title: TEXT.promiseTitle,
-      sub: TEXT.promiseSub,
+      sub: '',
       done: false,
-      checklist: [
-        { label: 'Spring water', done: f.got_spring_water },
-        { label: 'Oven ash', done: f.got_oven_ash },
-        { label: 'An answer from Elder Maud', done: f.asked_maud },
-      ],
+      checklist: promiseChecklist(state),
+    };
+  }
+  if (hasItem(state, 'warm-seed-loaf')) {
+    return {
+      eyebrow: 'OBJECTIVE',
+      title: TEXT.objectiveLoafDelivery,
+      sub: TEXT.objectiveLoafDeliveryHint,
+      done: false,
+      checklist: [],
     };
   }
   return {
@@ -352,14 +374,27 @@ export function objectiveFor(state) {
 export function journalFor(state) {
   const f = state.flags;
   const list = [];
+  if (!f.opening_done) {
+    list.push({ id: 'p1', title: 'Forest Encampment', text: 'A quiet morning in the camp.', status: 'Starting' });
+    return list;
+  }
   if (f.promise_001_done) {
     list.push({ id: 'p1', title: 'Promise #001', text: "Help Wren's garden bloom before the festival.", status: 'Kept' });
-  } else if (f.portal_open) {
-    list.push({ id: 'p1', title: 'Dark portal', text: 'The mage clearing portal is open. Cross to the dark world.', status: 'Active' });
-  } else if (f.opening_done) {
-    list.push({ id: 'p1', title: 'Current task', text: TEXT.objectiveLoaf, status: 'Active' });
+  } else if (f.promise_001_started) {
+    list.push({
+      id: 'p1',
+      title: 'Promise #001',
+      text: "Help Wren's garden bloom before the festival.",
+      status: 'Active',
+      checklist: promiseChecklist(state),
+    });
+  } else if (hasItem(state, 'warm-seed-loaf')) {
+    list.push({ id: 'p1', title: 'Warm Seed-loaf', text: TEXT.objectiveLoafDelivery, status: 'Active' });
   } else {
-    list.push({ id: 'p1', title: 'Forest Encampment', text: 'A quiet morning in the camp.', status: 'Starting' });
+    list.push({ id: 'p1', title: 'Current task', text: TEXT.objectiveLoaf, status: 'Active' });
+  }
+  if (f.portal_open) {
+    list.push({ id: 'p2', title: 'Dark portal', text: 'The mage clearing portal is open. Cross to the dark world.', status: 'Active' });
   }
   return list;
 }
@@ -408,10 +443,13 @@ const MAP_ENCAMPMENT = {
     { x: 838, y: 722, w: 72, h: 48 }, // campfire bench (left)
     { x: 1024, y: 718, w: 74, h: 48 }, // campfire bench (right)
     { x: 1585, y: 0, w: 240, h: 782 }, // stream north of bridge
-    { x: 1290, y: 870, w: 530, h: 260 }, // stream south of bridge
+    { x: 1580, y: 862, w: 180, h: 96 }, // stream south of bridge (just below the bridge)
+    { x: 1480, y: 946, w: 170, h: 100 }, // stream bend (middle)
+    { x: 1336, y: 1034, w: 190, h: 110 }, // stream bend (lower)
     { x: 1155, y: 660, w: 195, h: 34 }, // training clearing fence
-    { x: 1435, y: 680, w: 95, h: 75 }, // weapon rack
-    { x: 1350, y: 832, w: 95, h: 50 }, // logs
+    { x: 1460, y: 678, w: 82, h: 68 }, // weapon rack (north)
+    { x: 1424, y: 842, w: 90, h: 42 }, // sword rack (south, base)
+    { x: 1310, y: 846, w: 120, h: 66 }, // log pile
     { x: 452, y: 842, w: 100, h: 78 }, // garden bed
     { x: 582, y: 834, w: 122, h: 86 }, // garden bed
     { x: 668, y: 818, w: 112, h: 62 }, // garden bed
@@ -426,18 +464,21 @@ const MAP_ENCAMPMENT = {
     { x: 950, y: 610, r: 115 }, // promise-tree trunk and low canopy
     { x: 960, y: 745, r: 58 }, // campfire ring
     { x: 572, y: 655, r: 84 }, // well (roof blocked, Navi report #2)
-    { x: 1310, y: 705, r: 28 }, // training dummy
-    { x: 1348, y: 778, r: 30 }, // training dummy
-    { x: 1268, y: 812, r: 28 }, // stump
-    { x: 1478, y: 812, r: 26 }, // stump
+    { x: 1310, y: 714, r: 16 }, // training dummy (north)
+    { x: 1380, y: 800, r: 18 }, // axe stump
+    { x: 1268, y: 836, r: 20 }, // stump
     { x: 470, y: 938, r: 20 }, // garden planter
   ],
   npcs: [
-    { id: 'elder', name: 'Elder', x: 1040, y: 395, facing: 'down', sprite: 'elder' },
-    { id: 'cook', name: 'Cook', x: 1125, y: 730, facing: 'left', sprite: 'cook' },
+    { id: 'maud', name: 'Elder Maud', x: 1040, y: 395, facing: 'down', sprite: 'maud' },
+    { id: 'gran', name: 'Gran', x: 1076, y: 786, facing: 'left', sprite: 'elder' },
+    { id: 'tobin', name: 'Tobin', x: 1125, y: 730, facing: 'left', sprite: 'tobin' },
+    { id: 'wren', name: 'Wren', x: 378, y: 988, facing: 'right', sprite: 'wren' },
+    { id: 'pip', name: 'Pip', x: 878, y: 1080, facing: 'right', sprite: 'pip' },
+    { id: 'sella', name: 'Sella', x: 1220, y: 796, facing: 'left', sprite: 'sella' },
     { id: 'hunter', name: 'Hunter', x: 1435, y: 635, facing: 'down', sprite: 'hunter' },
     { id: 'herbalist', name: 'Herbalist', x: 430, y: 980, facing: 'right', sprite: 'herbalist' },
-    { id: 'scout', name: 'Scout', x: 1540, y: 845, facing: 'left', sprite: 'scout' },
+    { id: 'scout', name: 'Scout', x: 1398, y: 660, facing: 'down', sprite: 'scout' },
     { id: 'tatl', name: 'Tatl', x: 1090, y: 690, facing: 'down', sprite: 'tatl', fairy: true },
     { id: 'tael', name: 'Tael', x: 830, y: 690, facing: 'down', sprite: 'tael', fairy: true },
   ],
@@ -479,6 +520,16 @@ const MAP_ENCAMPMENT = {
       toY: 545,
       toFacing: 'right',
       autoExit: { x1: 1868, y1: 750, x2: 1920, y2: 850 },
+    },
+    {
+      id: 'spring',
+      kind: 'spring',
+      label: 'Draw spring water',
+      x: 1822,
+      y: 836,
+      radius: 46,
+      requiresFlag: 'promise_001_started',
+      doneFlag: 'got_spring_water',
     },
   ],
   fires: [{ x: 960, y: 742, size: 92, period: 140 }],
@@ -675,6 +726,35 @@ function findPassableNear(g, c0, r0, maxR = 24) {
   return { c: c0, r: r0 };
 }
 
+// Curated display names for tiles whose generated POI titles still carry draft tags.
+const PLACE_NAMES = {
+  'L4-5': 'Mage Ambush Clearing',
+  'L4-6': 'North Forest Path',
+  'L4-8': 'Southwood Path',
+  'L4-9': 'Sorrelwood Bridge',
+  'L4-10': 'Cobblebrook Tea House',
+  'L4-11': 'Sunmill Road',
+  'L4-12': 'Thistlemoor Ridge',
+  'D4-5': 'Shadow Mage Ambush Clearing',
+  'D4-6': 'Shadow Forest Path',
+  'D4-7': 'Shadow Forest Encampment',
+  'D4-8': 'Dark South Forest',
+  'D4-9': 'Ruined Sorrelwood Bridge',
+  'D4-10': 'Dustbound Tea House',
+  'D4-11': 'Bloodmill Road',
+  'D4-12': 'Gravewool Ridge',
+  'L5-7': 'Deep Forest Path',
+  'D5-7': 'Shadow Deep Forest Path',
+};
+
+export function cleanPlaceName(name) {
+  return String(name || '')
+    .replace(/\s*\((?:draft|placeholder)[^)]*\)\s*/gi, ' ')
+    .replace(/\s*\(draft[^)]*\)\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function makeTileMap(tile, region) {
   const dark = region === 'dark';
   const hotspots = [];
@@ -694,7 +774,7 @@ function makeTileMap(tile, region) {
     }
   } else if (tile.poi) {
     hotspots.push({
-      id: 'poi', kind: 'poi', label: tile.poi.name, x: 1090, y: 900, radius: 54, poi: tile.poi,
+      id: 'poi', kind: 'poi', label: cleanPlaceName(tile.poi.name), x: 1090, y: 900, radius: 54, poi: tile.poi,
     });
   }
   const map = {
@@ -782,7 +862,7 @@ function makeTileMap(tile, region) {
     if (inst.chest && Array.isArray(inst.chest.at)) {
       const cx = (inst.chest.at[0] + g.padX + 0.5) * g.tile;
       const cy = (inst.chest.at[1] + g.padY + 0.5) * g.tile;
-      map.hotspots.push({ id: 'chest', kind: 'chest', label: 'Inspect chest (draft)', x: cx, y: cy, radius: 44, chest: inst.chest });
+      map.hotspots.push({ id: 'chest', kind: 'chest', label: 'Inspect chest', x: cx, y: cy, radius: 44, chest: inst.chest });
     }
     // NPC placement follows Navi npc_event.at grid cell (centred/padded).
     const instNpcs = {
@@ -829,6 +909,11 @@ function makeTileMap(tile, region) {
       ...tile,
       connections: (tile.connections || []).map((c) => (c.dir === 'north' ? { ...c, to: 'L4-6' } : c)),
     };
+  }
+  // Replace raw generated POI names ("Dungeon 42 (draft name)" etc.) with clean place names.
+  map.name = PLACE_NAMES[tile.id] || cleanPlaceName(map.name);
+  for (const hs of map.hotspots) {
+    if (hs.kind === 'poi') hs.label = map.name;
   }
   // Guaranteed first main-world encounter outside the camp: tall-grass / forest path tiles
   // trigger the existing Hollow Husk battle once (Navi report #7: zero battles in the forest).
@@ -914,18 +999,32 @@ export const NESTED_WORLD = buildNestedWorld({
 });
 
 export const NPC_PLACEHOLDER_LINES = {
-  elder: '[Draft placeholder — Elder dialogue pending.]',
-  cook: '[Draft placeholder — Cook dialogue pending.]',
-  hunter: '[Draft placeholder — Hunter dialogue pending.]',
-  herbalist: '[Draft placeholder — Herbalist dialogue pending.]',
-  scout: '[Draft placeholder — Scout dialogue pending.]',
-  stablehand: '[Draft placeholder — Stablehand dialogue pending.]',
-  groom: '[Draft placeholder — Groom dialogue pending.]',
-  innkeeper: '[Draft placeholder — Innkeeper dialogue pending.]',
-  guest1: '[Draft placeholder — Guest dialogue pending.]',
-  guest2: '[Draft placeholder — Guest dialogue pending.]',
+  elder: 'Elder Maud keeps to the tent path up north.',
+  cook: "Stew's on at sundown. Bring a bowl.",
+  hunter: 'Keep to the paths after dark. The husks get bold near the old road.',
+  herbalist: "These beds were Wren's father's. She's kept them alive ever since.",
+  scout: 'Cold spring water runs by the east bridge. Best water in the camp.',
+  stablehand: 'The horses are resting before the festival.',
+  groom: 'Mind the fence posts out east.',
+  innkeeper: 'Rooms are full till the festival.',
+  guest1: 'Have you seen the promise-tree bloom? Not yet? Ah, well.',
+  guest2: 'Pip pinned the notices twice. One still got away.',
   tatl: 'Hey! Keep up, hero. The mage clearing is north of camp — and it feels wrong.',
   tael: '...The portal hums. I can hear it from here.',
+  default: 'They nod, and turn back to their work.',
+};
+
+// Curated one-line dialogue for v2 instance NPCs (replaces raw draft event notes).
+export const INSTANCE_NPC_TEXT = {
+  'L4-9': ['The river bridge is east. Mind the moss on the stones.', "Wren's garden? Her father planted half the herbs in these woods."],
+  'L4-10': ['Tea is steeping. Sit a moment, traveler.', 'The path north climbs toward the Sunmill.'],
+  'L4-11': ['The mill turns slow this season. Sunmill folk make do.', 'Follow the road south to Cobblebrook.'],
+  'L4-12': ['Keep to the ridge path. The moors hide their footing.', 'Thistlemoor lies north, past the standing stones.'],
+  'D4-8': ["The barrel's been empty for years. Still, I stir it. Old habit.", 'Mind the hives south of the ruins.'],
+  'D4-9': ['The herbs here grow in the dark. They remember what the light forgot.', 'The old bridge north is broken. Find another way.'],
+  'D4-10': ['The tea is cold and the cups are dust. Welcome, all the same.', 'The shadowed road runs south.'],
+  'D4-11': ['The mill wheel turns on nothing. It still groans.', 'Shades walk the road south. Keep your lantern close.'],
+  'D4-12': ['The flock here wears old wool and older sorrow.', 'Gravewool lies north. Do not follow the bells.'],
 };
 
 export const HOTSPOT_HINTS = {
@@ -943,7 +1042,6 @@ export const HOTSPOT_HINTS = {
   'camp-gate': 'Enter the Forest Encampment',
   'portal-light': 'Enter the dark portal',
   'portal-dark': 'Return to the light world',
-  spring: 'Spring',
 };
 
 export const FACE_ROW = { down: 0, up: 1, left: 2, right: 3 };

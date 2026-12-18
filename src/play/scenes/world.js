@@ -10,9 +10,11 @@ import {
   WORLD_W,
   WORLD_H,
   addItem,
+  hasItem,
   removeItem,
   promiseReady,
   tileIdForMap,
+  INSTANCE_NPC_TEXT,
 } from '../data.js';
 import { images, drawCell, drawNpc, hasWalkSheet } from '../art.js';
 import { sfx } from '../audio.js';
@@ -678,6 +680,7 @@ export class WorldScene {
     }
     for (const hs of map.hotspots) {
       if (hs.requiresFlag && !this.state.flags[hs.requiresFlag]) continue;
+      if (hs.doneFlag && this.state.flags[hs.doneFlag]) continue;
       const label = hs.kind === 'spring' ? 'Draw spring water' : HOTSPOT_HINTS[hs.id] || hs.label;
       list.push({
         kind: hs.kind,
@@ -821,24 +824,10 @@ export class WorldScene {
       await this.usePortal(target.hs);
     } else if (target.kind === 'chest') {
       sfx('item');
-      const chest = target.hs.chest || this.map.instance?.chest || {};
-      const loot = chest.loot_table_seed_roll || [];
-      const lines = [chest.note ? 'Chest (draft) — ' + chest.note + '.' : 'Chest (draft, seed-rolled once per save).'];
-      if (loot.length) lines.push('Loot table: ' + loot.map((l) => l.item + ' (' + l.weight + '%)').join(', ') + '.');
-      lines.push('Opening/claim is still a draft until Bogey item IDs are confirmed.');
-      await this.say('', lines);
+      await this.say('', ['The old chest is bound with iron rings. Its lid will not move yet.']);
     } else if (target.kind === 'poi') {
       sfx('talk');
-      const lines = [target.hs.label + ' — draft entrance. Interior art pending.'];
-      const info = this.map.instance;
-      if (info) {
-        if (info.quest && info.quest.id) lines.push('Quest draft: ' + info.quest.id + '.');
-        const loot = info.chest && info.chest.loot_table_seed_roll;
-        if (loot && loot.length) lines.push('Chest draft (seed-rolled once): ' + loot.slice(0, 3).map((l) => l.item).join(', ') + '.');
-        const table = info.encounters && info.encounters.table;
-        if (table && table.length) lines.push('Encounters: ' + table.slice(0, 3).map((e) => String(e.mon).replace(/\s*\(.*/, '')).join(', ') + '.');
-      }
-      await this.say('', lines);
+      await this.say('', [target.hs.label + ' — the way in is closed for now.']);
     }
     this.ui.updateHud(this.state);
   }
@@ -918,6 +907,10 @@ export class WorldScene {
 
     if (npc.id === 'wren') {
       if (!f.promise_001_started) {
+        if (!hasItem(this.state, 'warm-seed-loaf')) {
+          await this.say('Wren', TEXT.wrenNoLoaf);
+          return;
+        }
         const pick = await this.say('Wren', TEXT.wrenOpening, TEXT.wrenChoices);
         if (pick === null) return;
         await this.say('Wren', TEXT.wrenAfterChoice);
@@ -943,7 +936,7 @@ export class WorldScene {
     }
 
     if (npc.id === 'maud') {
-      if (!f.asked_maud) {
+      if (f.promise_001_started && !f.asked_maud) {
         await this.say('Elder Maud', TEXT.maudOpening);
         f.asked_maud = true;
         sfx('confirm');
@@ -981,17 +974,21 @@ export class WorldScene {
 
     const inst = this.map.instance;
     if (inst && (this.map.npcs || []).includes(npc)) {
-      const lines = [];
-      const ev = inst.npcEvent && inst.npcEvent.event ? String(inst.npcEvent.event) : 'This place is quiet for now.';
-      lines.push(ev.length > 170 ? ev.slice(0, 167).trimEnd() + '...' : ev);
-      if (inst.quest && inst.quest.id) {
-        lines.push('Quest draft "' + inst.quest.id + '": ' + (inst.quest.steps && inst.quest.steps[0] ? inst.quest.steps[0] : 'Speak here first') + '.');
+      const curated = INSTANCE_NPC_TEXT[inst.id];
+      if (curated) {
+        await this.say(npc.name, curated);
+        return;
       }
-      await this.say(npc.name, lines);
+      const ev = inst.npcEvent && inst.npcEvent.event ? String(inst.npcEvent.event) : '';
+      const cleanEv = ev && !/\(draft|placeholder|bogey|tbd|pending|seed\s*roll/i.test(ev) ? ev : '';
+      const line = cleanEv
+        ? (cleanEv.length > 170 ? cleanEv.slice(0, 167).trimEnd() + '...' : cleanEv)
+        : 'They have nothing to say just now.';
+      await this.say(npc.name, [line]);
       return;
     }
 
-    await this.say(npc.name, [NPC_PLACEHOLDER_LINES[npc.id] || '[Draft placeholder — dialogue pending.]']);
+    await this.say(npc.name, [NPC_PLACEHOLDER_LINES[npc.id] || NPC_PLACEHOLDER_LINES.default]);
   }
 
   async useSpring() {
@@ -1542,6 +1539,33 @@ export class WorldScene {
         ctx.fillStyle = `rgba(225, 248, 255, ${0.45 * a})`;
         ctx.fillRect(Math.round(gx), Math.round(gy), Math.max(2, Math.round(14 * s)), Math.max(1, Math.round(2 * s)));
       }
+    }
+
+    // Spring pool: small bright pool by the east bridge so the spring hotspot is easy to spot.
+    for (const hs of map.hotspots) {
+      if (hs.kind !== 'spring') continue;
+      const sx = view.ox + hs.x * s;
+      const sy = view.oy + hs.y * s;
+      const pr = (hs.radius || 44) * s * 0.62;
+      const pulse = 0.5 + 0.5 * Math.sin(now / 520);
+      ctx.save();
+      const pool = ctx.createRadialGradient(sx - pr * 0.25, sy - pr * 0.2, pr * 0.1, sx, sy, pr);
+      pool.addColorStop(0, 'rgba(214, 247, 255, 0.95)');
+      pool.addColorStop(0.55, 'rgba(98, 178, 214, 0.9)');
+      pool.addColorStop(1, 'rgba(34, 92, 128, 0.85)');
+      ctx.fillStyle = pool;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, pr, pr * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, 2.4 * s);
+      ctx.strokeStyle = 'rgba(40, 62, 52, 0.75)';
+      ctx.stroke();
+      const rp = 0.3 + 0.35 * pulse;
+      ctx.strokeStyle = 'rgba(250, 253, 255, ' + (0.35 + 0.4 * (1 - pulse)).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, pr * rp, pr * 0.52 * rp, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Animated fires and lanterns from Navi's fx sheet.
