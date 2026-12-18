@@ -631,6 +631,31 @@ const SPAWN_POINTS = [
   [{ x: 280, y: 170 }, { x: 280, y: 350 }, { x: 610, y: 256 }, { x: 120, y: 170 }],
 ];
 
+// DRAFT PASS 5: real live multi-enemy encounter. Depth 2 Center Arena holds a
+// six-monster Bell Choir pack (4 front row + 2 back row in the engine formation).
+// Single-enemy rooms stay unchanged. Interacting with any pack member starts one
+// battle with every living member of the pack.
+const PACK_ROOMS = {
+  2: {
+    room: 1,
+    packId: 'd2-r1-bell-choir',
+    templates: ['bat', 'bat', 'slime', 'slime', 'husk', 'husk'],
+    points: [
+      { x: 244, y: 195 },
+      { x: 461, y: 195 },
+      { x: 352, y: 301 },
+      { x: 200, y: 300 },
+      { x: 520, y: 150 },
+      { x: 384, y: 380 },
+    ],
+    hpMul: 0.55,
+    atkMul: 0.6,
+    defMul: 0.85,
+    skillMul: 0.5,
+    rewardMul: 0.5,
+  },
+};
+
 // Floor themes: each depth picks a seeded theme so floors look and feel different.
 export const FLOOR_THEMES = [
   { id: 'stone', name: 'Sunken Stone', floorA: '#302a23', floorB: '#28221c', grout: 'rgba(0,0,0,0.28)', wall: '#4d3f2d', wallDark: '#161109', accent: '#f0c97a', glow: 'rgba(240,201,122,0.16)', props: ['torch', 'banner', 'rubble', 'bones'] },
@@ -798,10 +823,13 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   const enemies = [];
   let n = 0;
   for (let r = 0; r < roomCount; r += 1) {
-    for (let c = 0; c < counts[r]; c += 1) {
+    const packCfg = PACK_ROOMS[d] && PACK_ROOMS[d].room === r ? PACK_ROOMS[d] : null;
+    const roomEnemyCount = packCfg ? packCfg.templates.length : counts[r];
+    for (let c = 0; c < roomEnemyCount; c += 1) {
       n += 1;
-      const isVaultGuard = r === chestRoomIndex && c === counts[r] - 1 && d >= 4;
-      const template = isVaultGuard ? pool[pool.length - 1] : pool[Math.floor(rand() * pool.length)];
+      const isVaultGuard = !packCfg && r === chestRoomIndex && c === counts[r] - 1 && d >= 4;
+      const packTemplate = packCfg ? pool.find((m) => m.kind === packCfg.templates[c % packCfg.templates.length]) : null;
+      const template = packTemplate || (isVaultGuard ? pool[pool.length - 1] : pool[Math.floor(rand() * pool.length)]);
       const roomSpawns = layout && layout.rooms[r].spawns && layout.rooms[r].spawns.length ? layout.rooms[r].spawns : null;
       const base = SPAWN_POINTS[r % SPAWN_POINTS.length];
       // DRAFT: on layout floors without JSON spawn points, keep default spawns out of room solids
@@ -812,10 +840,10 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
         const opts = [...base, { x: 130, y: 150 }, { x: 638, y: 150 }, { x: 130, y: 362 }, { x: 638, y: 362 }, { x: 130, y: 256 }, { x: 638, y: 256 }, { x: 384, y: 106 }, { x: 384, y: 410 }].filter(free);
         return opts.length ? opts[c % opts.length] : base[c % base.length];
       };
-      const point = roomSpawns ? roomSpawns[c % roomSpawns.length] : layout ? safeSpawn() : base[c % base.length];
+      const point = packCfg ? packCfg.points[c % packCfg.points.length] : roomSpawns ? roomSpawns[c % roomSpawns.length] : layout ? safeSpawn() : base[c % base.length];
       const jx = layout ? 0 : Math.round((rand() - 0.5) * 24);
       const jy = layout ? 0 : Math.round((rand() - 0.5) * 24);
-      const hp = Math.round(template.hp * hpScale);
+      const hp = Math.round(template.hp * hpScale * (packCfg ? packCfg.hpMul : 1));
       enemies.push({
         id: `d${d}-e${n}`,
         depth: d,
@@ -830,14 +858,15 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
         y: clampNum(point.y + jy, WALK_MARGIN + 24, ROOM_H - WALK_MARGIN - 24, point.y),
         maxHp: hp,
         hp,
-        atk: Math.round(template.atk * atkScale),
-        def: Math.round(template.def * defScale),
+        atk: Math.round(template.atk * atkScale * (packCfg ? packCfg.atkMul : 1)),
+        def: Math.round(template.def * defScale * (packCfg ? packCfg.defMul : 1)),
         spd: template.spd + Math.floor(d / 4),
-        exp: Math.round(template.exp * expScale),
-        gold: Math.round(template.gold * goldScale),
-        skills: (template.skills || []).map((s) => ({ ...s })),
-        skill: template.skill ? { ...template.skill } : null,
-        drops: rollLoot(rand, 1 + (rand() < 0.35 ? 1 : 0), d),
+        exp: Math.round(template.exp * expScale * (packCfg ? packCfg.rewardMul : 1)),
+        gold: Math.round(template.gold * goldScale * (packCfg ? packCfg.rewardMul : 1)),
+        skills: (template.skills || []).map((s) => ({ ...s, power: Math.round((s.power || 0) * (packCfg ? packCfg.skillMul : 1)) })),
+        skill: template.skill ? { ...template.skill, power: Math.round((template.skill.power || 0) * (packCfg ? packCfg.skillMul : 1)) } : null,
+        drops: rollLoot(rand, packCfg ? (c === 0 ? 2 : 0) : 1 + (rand() < 0.35 ? 1 : 0), d),
+        packId: packCfg ? packCfg.packId : null,
         alive: true,
       });
     }
@@ -913,6 +942,21 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     },
     cleared: false,
   };
+}
+
+// DRAFT PASS 5: upgrade an existing floor in place with its pack room, keeping all other progress.
+export function upgradeFloorWithPack(floor, worldSeed = DEPTHS_WORLD_SEED) {
+  const cfg = floor && PACK_ROOMS[floor.depth];
+  if (!cfg || !Array.isArray(floor.enemies) || floor.enemies.some((e) => e.packId)) return false;
+  const fresh = generateFloor(floor.depth, worldSeed);
+  const pack = fresh.enemies.filter((e) => e.packId === cfg.packId);
+  if (!pack.length) return false;
+  const roomWasCleared = floor.enemies.some((e) => e.roomIndex === cfg.room && !e.alive);
+  floor.enemies = floor.enemies
+    .filter((e) => e.roomIndex !== cfg.room)
+    .concat(roomWasCleared ? pack.map((e) => ({ ...e, alive: false, hp: 0 })) : pack);
+  floor.layoutRev = LAYOUT_REV;
+  return true;
 }
 
 export function publicFloor(floor, { includeEnemies = true } = {}) {
@@ -1142,29 +1186,45 @@ export function aliveOnSide(battle, side) {
   return (battle.sides[side] || []).filter((c) => c.alive && c.hp > 0);
 }
 
-export function createPveBattle({ id, character, enemy, now = Date.now() }) {
+export function battleEnemyIds(battle) {
+  if (!battle) return [];
+  if (Array.isArray(battle.enemyIds) && battle.enemyIds.length) return battle.enemyIds;
+  return battle.enemyId ? [battle.enemyId] : [];
+}
+
+export function createPveBattle({ id, character, enemy, enemies, now = Date.now() }) {
+  // DRAFT PASS 5: PvE battles can hold a pack of 1-6 monsters (single-enemy fights unchanged).
+  const list = (Array.isArray(enemies) && enemies.length ? enemies : [enemy]).filter(Boolean);
+  const lead = list[0] || enemy;
   const hero = makeHeroCombatant(character, 'A');
-  const monster = makeMonsterCombatant(enemy, 'B');
+  const monsters = list.map((e) => makeMonsterCombatant(e, 'B'));
+  const reward = { exp: 0, gold: 0, drops: [] };
+  for (const e of list) {
+    reward.exp += e.exp || 0;
+    reward.gold += e.gold || 0;
+    for (const d of e.drops || []) addLoot(reward.drops, d, d.qty || 1);
+  }
   const battle = {
     id: cleanBattleId(id),
     kind: 'pve',
     ownerId: character.id,
-    depth: enemy.depth || character.depth || 1,
-    roomId: enemy.roomId || '',
-    enemyId: enemy.id,
+    depth: lead.depth || character.depth || 1,
+    roomId: lead.roomId || '',
+    enemyId: lead.id,
+    enemyIds: list.map((e) => e.id),
     round: 1,
     phase: 'collect',
     createdAt: now,
     expiresAt: now + BATTLE_TIMEOUT_MS,
     timerPausedAt: null,
-    sides: { A: [hero], B: [monster] },
+    sides: { A: [hero], B: monsters },
     pending: {},
     log: [],
     winnerSide: null,
     endedAt: null,
-    reward: { exp: enemy.exp || 0, gold: enemy.gold || 0, drops: (enemy.drops || []).map((d) => ({ ...d })) },
+    reward,
   };
-  battle.log.push(`Round 1: ${character.name} faces ${enemy.name}!`);
+  battle.log.push(`Round 1: ${character.name} faces ${list.length > 1 ? `${list.length} monsters (${list.map((e) => e.name).join(', ')})` : lead.name}!`);
   return battle;
 }
 
@@ -1622,7 +1682,7 @@ export function applyPveVictory(character, battle) {
   const events = [];
   character.gold = (character.gold || 0) + (reward.gold || 0);
   for (const item of reward.drops || []) addLoot(character.loot, item, item.qty || 1);
-  character.monsterKills = (character.monsterKills || 0) + 1;
+  character.monsterKills = (character.monsterKills || 0) + Math.max(1, battleEnemyIds(battle).length);
   events.push({
     kind: 'reward',
     text: `${character.name} gains ${reward.exp || 0} EXP, ${reward.gold || 0} gold and ${(reward.drops || []).length} loot stack(s).`,

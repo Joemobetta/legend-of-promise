@@ -2,6 +2,7 @@
 // Run against: npx wrangler dev -c workers/depths-room/wrangler.toml --local --port 8787 --persist-to .wrangler/depths-state-smoke
 // Usage: node workers/depths-room/smoke.mjs [baseUrl]
 import { generateFloor, tryMove, blockedAt, HERO_RADIUS, CHEST_HALF, LADDER_HALF, ENTRY_X, ENTRY_Y } from './game.js';
+import { formationPositions } from '../../src/play/combat-engine.js';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const API = `${BASE}/api/lop/depths`;
@@ -188,7 +189,7 @@ class Client {
     for (let y = 80; y <= 432; y += 8) ys.push(y);
     return { xs, ys };
   }
-  _cellFree(x, y, solids, R = 12) {
+  _cellFree(x, y, solids, R = 14) {
     const b = this._roomBounds();
     if (x - R < b.minX || x + R > b.maxX || y - R < b.minY || y + R > b.maxY) return false;
     for (const s of solids || []) {
@@ -348,6 +349,7 @@ class Client {
     while (Date.now() - t0 < 45000) {
       if (this.lastEnd && this.lastEnd.battleId === battleId) break;
       const battle = this.battles.get(battleId);
+      if (battle) this.lastBattle = battle;
       if (battle && battle.phase === 'collect' && !sentRound.has(battle.round)) {
         sentRound.add(battle.round);
         const foe = battle.sides.B.find((c) => c.alive) || battle.sides.B[0];
@@ -606,6 +608,24 @@ async function main() {
   check(W.character.deepestDepth >= 2 && W.state.roomIndex === 0 && W.state.enemies.length >= 1, 'ladder descends to depth 2 with new floor');
   check(W.floor.depth === 2, 'new floor shell is depth 2');
   check(W.character.gold === goldBeforeDescend, 'gold kept after descending');
+  check(W.state.enemies.length === 1, 'depth 2 room0 keeps a single-enemy fight');
+
+  // DRAFT PASS 5: live multi-enemy pack in depth 2 room 1 (6 monsters -> 4 front + 2 back row).
+  await W.goToRoom(1);
+  await W.waitFor(() => W.state.roomIndex === 1 && W.state.enemies.length === 6, 6000, 'depth 2 pack room has 6 monsters');
+  check(W.state.enemies.every((e) => e.packId === 'd2-r1-bell-choir' && e.packCount === 6), 'depth 2 pack exposes packId + packCount');
+  const packForm = formationPositions({ width: 390, height: 844 }, { party: 1, tames: 0, enemies: 6 });
+  check(packForm.enemies.filter((e) => e.row === 0).length === 4 && packForm.enemies.filter((e) => e.row === 1).length === 2, '6-enemy formation has 4 front + 2 back row');
+  const packLead = W.state.enemies[0];
+  await W.walkNear({ x: packLead.x, y: packLead.y }, 85);
+  const killsBeforePack = W.character.monsterKills;
+  W.lastEnd = null;
+  W.lastBattle = null;
+  const packEnd = await W.fight(packLead.id, packLead.name);
+  check(packEnd.result === 'victory', 'W cleared the 6-monster pack');
+  check(W.lastBattle && W.lastBattle.sides.B.length === 6, 'pack battle_start carries all 6 enemies');
+  check(W.state.enemies.length === 0, 'pack victory removes all 6 enemies from the room');
+  check(W.character.monsterKills === killsBeforePack + 6, `pack victory counts exactly 6 kills (${killsBeforePack} -> ${W.character.monsterKills})`);
 
   // Agent dweller: create Nyx, see it in floor1 room0 with loser, and PvP the agent.
   const agentRes = await http('/agents', { method: 'POST', body: { name: `Nyx${suffix}`, hero: 'sellis' } });

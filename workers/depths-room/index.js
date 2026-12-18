@@ -30,6 +30,7 @@ import {
   publicFloor,
   publicBattle,
   generateFloor,
+  upgradeFloorWithPack,
   layoutForDepth,
   LAYOUT_REV,
   tryMove,
@@ -38,6 +39,7 @@ import {
   randomWanderTarget,
   dist2D,
   createPveBattle,
+  battleEnemyIds,
   createPvpBattle,
   findCombatant,
   submitBattleAction,
@@ -261,6 +263,10 @@ export class DepthsRoom {
       floor.createdAt = Date.now();
       this.floors.set(d, floor);
       await this.storage.put(KEY.floor(d), floor);
+    } else if (upgradeFloorWithPack(floor, this.meta.worldSeed || DEPTHS_WORLD_SEED)) {
+      // DRAFT PASS 5: add the live pack room to an existing depth 2 floor without wiping its progress.
+      this.floors.set(d, floor);
+      await this.storage.put(KEY.floor(d), floor);
     }
     // DRAFT: if every monster is dead but the clear flag was lost, repair it on load (Navi report #6).
     if (floor && floor.chest && !floor.chest.unlocked && Array.isArray(floor.enemies) && floor.enemies.length && floor.enemies.every((e) => !e.alive)) {
@@ -439,6 +445,8 @@ export class DepthsRoom {
         hp: e.hp,
         maxHp: e.maxHp,
         isBoss: !!e.isBoss,
+        packId: e.packId || null,
+        packCount: e.packId ? floor.enemies.filter((x) => x.alive && x.packId === e.packId && x.roomIndex === idx).length : 1,
       }));
     return {
       depth: floor.depth,
@@ -2182,16 +2190,21 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
 
   async startPveBattle(char, floor, enemy) {
     if (this.battleForCharacter(char.id)) return null;
-    const battle = createPveBattle({ id: newId('b'), character: char, enemy, now: Date.now() });
+    // DRAFT PASS 5: a pack encounter pulls every living member of the pack into one battle (max 6).
+    const pack = enemy.packId
+      ? floor.enemies.filter((e) => e.alive && e.packId === enemy.packId && e.roomIndex === enemy.roomIndex).slice(0, 6)
+      : [enemy];
+    const list = pack.length ? pack : [enemy];
+    const battle = createPveBattle({ id: newId('b'), character: char, enemy, enemies: list, now: Date.now() });
     battle.depth = floor.depth;
     battle.roomIndex = enemy.roomIndex;
-    this.lockedEnemies.add(`${floor.depth}:${enemy.id}`);
+    for (const e of list) this.lockedEnemies.add(`${floor.depth}:${e.id}`);
     this.battles.set(battle.id, battle);
     const rt = this.online.get(char.id);
     if (rt) rt.input = { dir: null, moving: false };
     char.moving = false;
     this.sendToChar(char.id, { type: 'battle_start', kind: 'pve', battle: publicBattle(battle) });
-    this.broadcastEvent(floor.depth, enemy.roomIndex, { kind: 'battle', text: `${char.name} engages ${enemy.name}!`, battleId: battle.id }, char.id);
+    this.broadcastEvent(floor.depth, enemy.roomIndex, { kind: 'battle', text: `${char.name} engages ${list.length > 1 ? `${list.length} monsters` : enemy.name}!`, battleId: battle.id }, char.id);
     await this.saveCharacterLike(char);
     await this.advanceBattle(battle);
     return battle;
@@ -2260,13 +2273,13 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     const now = Date.now();
     if (battle.kind === 'pve') {
       const char = this.getCharacter(battle.ownerId);
-      if (!char) {
-        this.lockedEnemies.delete(`${battle.depth}:${battle.enemyId}`);
-        return;
-      }
-      this.lockedEnemies.delete(`${battle.depth}:${battle.enemyId}`);
+      const enemyIds = battleEnemyIds(battle);
+      for (const id of enemyIds) this.lockedEnemies.delete(`${battle.depth}:${id}`);
+      if (!char) return;
       const floor = await this.getFloor(battle.depth);
-      const enemy = floor.enemies.find((e) => e.id === battle.enemyId) || null;
+      const packEnemies = enemyIds.map((id) => floor.enemies.find((e) => e.id === id)).filter(Boolean);
+      const enemy = packEnemies[0] || null;
+      const enemyLabel = packEnemies.length > 1 ? `${packEnemies.length} monsters` : enemy ? enemy.name : 'a monster';
       const roomIdx = enemy ? enemy.roomIndex : clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
       if (battle.escaped) {
         await this.saveCharacterLike(char);
@@ -2281,7 +2294,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         });
         this.broadcastEvent(floor.depth, roomIdx, {
           kind: 'battle_end',
-          text: `${char.name} escapes from ${enemy ? enemy.name : 'a monster'}.`,
+          text: `${char.name} escapes from ${enemyLabel}.`,
           battleId: battle.id,
         }, char.id);
         await this.broadcastState(true);
@@ -2289,9 +2302,9 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         return;
       }
       if (battle.winnerSide === 'A') {
-        if (enemy) {
-          enemy.alive = false;
-          enemy.hp = 0;
+        for (const e of packEnemies) {
+          e.alive = false;
+          e.hp = 0;
         }
         const outcome = applyPveVictory(char, battle);
         const events = outcome.events;
@@ -2318,11 +2331,11 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         });
         this.broadcastEvent(floor.depth, roomIdx, {
           kind: 'battle_end',
-          text: `${char.name} defeated ${enemy ? enemy.name : 'a monster'}!`,
+          text: `${char.name} defeated ${enemyLabel}!`,
           battleId: battle.id,
         }, char.id);
       } else {
-        if (enemy) enemy.hp = enemy.maxHp;
+        for (const e of packEnemies) e.hp = e.maxHp;
         const outcome = applyPveDefeat(char);
         await this.saveFloor(floor);
         await this.saveCharacterLike(char);
@@ -2337,7 +2350,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         });
         this.broadcastEvent(floor.depth, roomIdx, {
           kind: 'battle_end',
-          text: `${char.name} fell to ${enemy ? enemy.name : 'a monster'} and returns to the entrance.`,
+          text: `${char.name} fell to ${enemyLabel} and returns to the entrance.`,
           battleId: battle.id,
         }, char.id);
       }

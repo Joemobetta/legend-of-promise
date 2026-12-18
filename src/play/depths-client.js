@@ -801,7 +801,7 @@ export class DepthsClient {
     if (!busy && me) {
       const enemy = this.nearestEnemy();
       if (enemy) {
-        interactLabel = `Fight ${enemy.name}`;
+        interactLabel = enemy.packCount > 1 ? `Fight ${enemy.name} pack (${enemy.packCount})` : `Fight ${enemy.name}`;
         interactKind = 'enemy';
         interactId = enemy.id;
       } else if (this.room.chest && this.room.chest.roomIndex === roomIdx && Math.hypot(me.x - this.room.chest.x, me.y - this.room.chest.y) <= 110) {
