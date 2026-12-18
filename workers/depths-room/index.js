@@ -31,6 +31,7 @@ import {
   publicBattle,
   generateFloor,
   upgradeFloorWithPack,
+  repairFloorReachability,
   layoutForDepth,
   LAYOUT_REV,
   tryMove,
@@ -265,6 +266,12 @@ export class DepthsRoom {
       await this.storage.put(KEY.floor(d), floor);
     } else if (upgradeFloorWithPack(floor, this.meta.worldSeed || DEPTHS_WORLD_SEED)) {
       // DRAFT PASS 5: add the live pack room to an existing depth 2 floor without wiping its progress.
+      this.floors.set(d, floor);
+      await this.storage.put(KEY.floor(d), floor);
+    }
+    // DRAFT HOUR-1 FIX: repair stored floors in place (sealed doors, out-of-reach spawns, chest, ladder)
+    // without wiping progress, so floors created before the repair pass unstick on the next load.
+    if (floor && repairFloorReachability(floor)) {
       this.floors.set(d, floor);
       await this.storage.put(KEY.floor(d), floor);
     }

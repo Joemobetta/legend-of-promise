@@ -742,6 +742,157 @@ export function pruneRoomSolids(solids) {
   return out;
 }
 
+// DRAFT HOUR-1 FIX: keep generated and stored floors playable.
+// Navi's layout JSON can put a spawn point outside the walk box (clamped under a wide prop)
+// or put solids across a door lane. That leaves a living monster farther than INTERACT_RANGE
+// from any ground the hero can stand on, so the floor can never clear and the chest/ladder
+// stay locked. This pass repairs a floor in place and returns true when it changed anything:
+//   1. Ensure the room entry can reach the east door (drop the lowest layout solid until it can).
+//   2. Ensure the chest and ladder can be used from reachable ground.
+//   3. Move any living enemy out of reach to the nearest reachable cell.
+const REACH_STEP = 4;
+function cellsNear(cells, px, py, range) {
+  for (let i = 0; i < cells.length; i += 1) {
+    if (Math.hypot(cells[i].x - px, cells[i].y - py) <= range) return true;
+  }
+  return false;
+}
+
+export function repairFloorReachability(floor) {
+  if (!floor || !Array.isArray(floor.rooms) || !Array.isArray(floor.enemies)) return false;
+  const R = HERO_RADIUS;
+  const STEP = REACH_STEP;
+  const REACH = INTERACT_RANGE - 10;
+  let changed = false;
+  const layoutSolids = (i) => (Array.isArray(floor.roomSolids) && Array.isArray(floor.roomSolids[i]) ? floor.roomSolids[i] : null);
+  const reachFor = (i) => {
+    const room = floor.rooms[i];
+    const b = room.bounds;
+    const solids = solidRectsForRoom(floor, i);
+    const minX = b.minX + R, maxX = b.maxX - R, minY = b.minY + R, maxY = b.maxY - R;
+    if (maxX < minX || maxY < minY) return { cells: [], east: false };
+    const cols = Math.floor((maxX - minX) / STEP) + 1;
+    const rows = Math.floor((maxY - minY) / STEP) + 1;
+    const xAt = (c) => minX + c * STEP;
+    const yAt = (r) => minY + r * STEP;
+    const blocked = (x, y) => {
+      for (const s of solids) if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return true;
+      return false;
+    };
+    const seen = new Uint8Array(cols * rows);
+    const q = [];
+    const push = (c, r) => {
+      if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+      const k = r * cols + c;
+      if (seen[k]) return;
+      const x = xAt(c), y = yAt(r);
+      if (blocked(x, y)) return;
+      seen[k] = 1;
+      q.push(k);
+    };
+    if (i === 0) {
+      const ex = room.entry && Number.isFinite(room.entry.x) ? room.entry.x : ENTRY_X;
+      const ey = room.entry && Number.isFinite(room.entry.y) ? room.entry.y : ENTRY_Y;
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          if (Math.hypot(xAt(c) - ex, yAt(r) - ey) <= 44) push(c, r);
+        }
+      }
+    } else {
+      // Rooms after the first are entered from the west door at any y the hero crossed at.
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols && c * STEP <= 24; c += 1) push(c, r);
+      }
+    }
+    for (let h = 0; h < q.length; h += 1) {
+      const k = q[h];
+      const c = k % cols, r = (k - c) / cols;
+      push(c + 1, r); push(c - 1, r); push(c, r + 1); push(c, r - 1);
+    }
+    const cells = [];
+    let east = false;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        if (!seen[r * cols + c]) continue;
+        const x = xAt(c), y = yAt(r);
+        cells.push({ x, y });
+        if (maxX - x <= 24) east = true;
+      }
+    }
+    return { cells, east };
+  };
+  const dropLowestSolid = (i) => {
+    const list = layoutSolids(i);
+    if (!list || !list.length) return false;
+    const pts = [];
+    if (floor.chest && floor.chest.roomIndex === i) pts.push(floor.chest);
+    if (floor.ladder && floor.ladder.roomIndex === i) pts.push(floor.ladder);
+    const nearPt = (s, p, pad = 54) => s.x < p.x + pad && s.x + s.w > p.x - pad && s.y < p.y + pad && s.y + s.h > p.y - pad;
+    let pick = null;
+    for (let k = 0; k < list.length; k += 1) {
+      const s = list[k];
+      if (pts.some((p) => nearPt(s, p))) continue;
+      if (!pick || s.y + s.h > pick.s.y + pick.s.h || (s.y + s.h === pick.s.y + pick.s.h && s.h > pick.s.h)) pick = { s, k };
+    }
+    if (!pick) return false;
+    list.splice(pick.k, 1);
+    return true;
+  };
+  for (let i = 0; i < floor.rooms.length; i += 1) {
+    const room = floor.rooms[i];
+    let reach = reachFor(i);
+    let guard = 0;
+    while ((!reach.cells.length || (room.doorEast && !reach.east)) && guard < 8) {
+      if (!dropLowestSolid(i)) break;
+      changed = true;
+      guard += 1;
+      reach = reachFor(i);
+    }
+    for (const key of ['chest', 'ladder']) {
+      const obj = floor[key];
+      if (!obj || obj.roomIndex !== i) continue;
+      let tries = 0;
+      while (reach.cells.length && !cellsNear(reach.cells, obj.x, obj.y, REACH) && tries < 6) {
+        if (!dropLowestSolid(i)) break;
+        changed = true;
+        tries += 1;
+        reach = reachFor(i);
+      }
+    }
+    if (!reach.cells.length) continue;
+    const roomEnemies = floor.enemies.filter((e) => e.roomIndex === i);
+    for (const e of roomEnemies) {
+      if (e.alive === false || e.hp === 0) continue;
+      if (cellsNear(reach.cells, e.x, e.y, REACH)) continue;
+      let best = null;
+      for (let pass = 0; pass < 2 && !best; pass += 1) {
+        let bestD = Infinity;
+        for (const c of reach.cells) {
+          if (pass === 0) {
+            let clash = false;
+            for (const o of roomEnemies) {
+              if (o !== e && Math.hypot(c.x - o.x, c.y - o.y) < 34) { clash = true; break; }
+            }
+            if (!clash) for (const key of ['chest', 'ladder']) {
+              const o = floor[key];
+              if (o && o.roomIndex === i && Math.hypot(c.x - o.x, c.y - o.y) < 64) { clash = true; break; }
+            }
+            if (clash) continue;
+          }
+          const dist = Math.hypot(c.x - e.x, c.y - e.y);
+          if (dist < bestD) { bestD = dist; best = c; }
+        }
+      }
+      if (best) {
+        e.x = best.x;
+        e.y = best.y;
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   const d = Math.max(1, Math.floor(Number(depth) || 1));
   const seed = hashString(`${worldSeed}:depth:${d}`);
@@ -796,7 +947,8 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
       crop: lr ? lr.crop : null,
       entry: { x: ENTRY_X, y: ENTRY_Y },
     });
-    roomSolids.push(lr ? lr.solids || [] : []);
+    // Clone layout solids so repairFloorReachability can drop one without mutating the shared layout JSON.
+    roomSolids.push(lr ? (lr.solids || []).map((s) => ({ ...s })) : []);
   }
   // Keep the spawn entry point clear in the first room: drop JSON solids that cover it.
   if (layout) {
@@ -912,7 +1064,7 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   }
   const chestGold = Math.round((15 * d + 10 + rand() * 20 * d) * Math.min(8, goldScale));
   const chestLoot = rollLoot(rand, 2 + Math.floor(d / 4), d);
-  return {
+  const floor = {
     depth: d,
     seed,
     layoutRev: LAYOUT_REV,
@@ -942,6 +1094,9 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     },
     cleared: false,
   };
+  // DRAFT HOUR-1 FIX: never return a floor with a sealed door lane or an out-of-reach spawn.
+  repairFloorReachability(floor);
+  return floor;
 }
 
 // DRAFT PASS 5: upgrade an existing floor in place with its pack room, keeping all other progress.
