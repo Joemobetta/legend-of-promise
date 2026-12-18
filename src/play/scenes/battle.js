@@ -723,9 +723,9 @@ export class BattleScene {
     // the open arena area above the story HUD cards and command bar.
     // Enemy upper-left, Miri second row in front of Hero (backs to player), Hero lower-right.
     return {
-      enemy: { x: w * 0.26, y: h * 0.34, size: 64 * 1.7 },
-      comp: { x: w * 0.62, y: h * 0.48, size: 64 * 1.45 },
-      hero: { x: w * 0.76, y: h * 0.57, size: 64 * 1.9 },
+      enemy: { x: w * 0.26, y: h * 0.42, size: 64 * 1.55 },
+      comp: { x: w * 0.62, y: h * 0.50, size: 64 * 1.15 },
+      hero: { x: w * 0.76, y: h * 0.58, size: 64 * 1.55 },
     };
   }
 
@@ -742,7 +742,7 @@ export class BattleScene {
 
     // DRAFT PASS 3 (Navi combat-engine camera): Golden Sun side/diagonal battlefield.
     // Scenery horizon upper, lush ground plane lower; no arch void, no tile grid, no back wall.
-    drawGoldenArena(ctx, w, h, now / 1000);
+    drawGoldenArena(ctx, w, h, now / 1000, images.battleArenaForest);
 
     const L = this.layout(w, h);
     ctx.imageSmoothingEnabled = false;

@@ -1256,7 +1256,7 @@ export class DepthsClient {
 
     // DRAFT PASS 3 (Navi combat-engine camera): Golden Sun side/diagonal battlefield.
     // Scenery horizon upper, lush ground plane lower; no arch void, no tile grid, no back wall.
-    drawGoldenArena(ctx, W, H, t);
+    drawGoldenArena(ctx, W, H, t, images.battleArenaForest);
 
     if (this.battleFormation) {
       ctx.fillStyle = 'rgba(10,8,14,0.72)';

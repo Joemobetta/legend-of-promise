@@ -18,13 +18,13 @@ export function formationPositions(viewport={width:390,height:844},counts={party
   const W=viewport.width,H=viewport.height,land=W>H;
   const party=[],tames=[],enemies=[];
   // Diagonal rows: step right+up (parallel). Party foreground lower-right, enemies upper-left.
-  const pStep=land?{x:W*0.085,y:-H*0.075}:{x:W*0.17,y:-H*0.042};
-  const pBase=land?{x:W*0.66,y:H*0.78}:{x:W*0.60,y:H*0.70};
+  const pStep=land?{x:W*0.085,y:-H*0.075}:{x:W*0.21,y:-H*0.035};
+  const pBase=land?{x:W*0.66,y:H*0.78}:{x:W*0.58,y:H*0.70};
   const pCount=clamp(counts.party||0,0,4);
   for(let i=0;i<pCount;i++){
     const off=i-(pCount-1)/2;
     party.push({slot:i,side:'hero',x:pBase.x+off*pStep.x,y:pBase.y+off*pStep.y,
-      scale:land?2.2:1.9,z:100+i,facing:'enemy',backToPlayer:true});
+      scale:land?2.2:1.55,z:100+i,facing:'enemy',backToPlayer:true});
   }
   // Tames: second row, a foot ahead of owner toward enemies (left+up), max 4 out.
   const tCount=clamp(counts.tames||0,0,4);
@@ -32,18 +32,20 @@ export function formationPositions(viewport={width:390,height:844},counts={party
     const owner=party[i%pCount]||{x:pBase.x,y:pBase.y};
     const extra=pCount&&i>=pCount?{x:(i-pCount+1)*W*0.07,y:-(i-pCount+1)*H*0.03}:{x:0,y:0};
     tames.push({slot:i,side:'tame',ownerSlot:pCount?i%pCount:null,
-      x:owner.x-(land?W*0.075:W*0.14)+extra.x,y:owner.y-(land?H*0.10:H*0.062)+extra.y,
-      scale:land?1.7:1.45,z:90+i,facing:'enemy',backToPlayer:true,shieldRow:true});
+      x:owner.x-(land?W*0.075:W*0.13)+extra.x,y:owner.y-(land?H*0.10:H*0.055)+extra.y,
+      scale:land?1.7:1.15,z:90+i,facing:'enemy',backToPlayer:true,shieldRow:true});
   }
-  const eStep=land?{x:W*0.085,y:-H*0.065}:{x:W*0.17,y:-H*0.038};
-  const eBase=land?{x:W*0.24,y:H*0.62}:{x:W*0.30,y:H*0.42};
+  const eStep=land?{x:W*0.085,y:-H*0.05}:{x:W*0.17,y:-H*0.025};
+  // Enemies stand ON the ground plane in front of the tree line/horizon
+  // (JaySmokey 2026-12-17): feet well below horizonY, never embedded in scenery.
+  const eBase=land?{x:W*0.24,y:H*0.68}:{x:W*0.40,y:H*0.50};
   const eCount=clamp(counts.enemies||0,0,8); // formation cap 2x4; encounter design cap 6
   for(let i=0;i<eCount;i++){
     const row=i<4?0:1,col=i%4,off=col-(Math.min(4,eCount-row*4)-1)/2;
     enemies.push({slot:i,side:'enemy',row,col,
       x:eBase.x+off*eStep.x-row*(land?W*0.05:W*0.08),
-      y:eBase.y+off*eStep.y-row*(land?H*0.16:H*0.095),
-      scale:(land?2.0:1.7)*(row?0.85:1),z:50-row*10+col,facing:'party',backToPlayer:false});
+      y:eBase.y+off*eStep.y-row*(land?H*0.12:H*0.07),
+      scale:(land?2.0:1.45)*(row?0.85:1),z:50-row*10+col,facing:'party',backToPlayer:false});
   }
   const fix=p=>({...p,x:clamp(p.x,W*0.08,W*0.92),y:clamp(p.y,H*0.16,H*0.86)});
   return{party:party.map(fix),tames:tames.map(fix),enemies:enemies.map(fix),

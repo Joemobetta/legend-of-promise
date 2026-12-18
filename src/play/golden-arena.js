@@ -44,10 +44,40 @@ function pine(ctx, x, baseY, h, dark, light) {
   ctx.fill();
 }
 
-export function drawGoldenArena(ctx, W, H, t = 0) {
+export function drawGoldenArena(ctx, W, H, t = 0, img = null) {
   const horizon = H * (W > H ? 0.42 : 0.34);
   const groundH = H - horizon;
   ctx.save();
+
+  // DRAFT PASS 4: Navi's painted lush forest-ruin arena (cover-crop, horizon upper,
+  // ground plane lower, edge pillars/braziers only; no arch, no tile grid, no back wall).
+  if (img && img.complete && img.naturalWidth) {
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const scale = Math.max(W / iw, H / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = (W - dw) / 2;
+    // Keep the painted horizon near the engine horizon line on both portrait and landscape.
+    const srcHorizon = ih * 0.3 * scale;
+    const dy = Math.max(H - dh, Math.min(0, horizon - srcHorizon));
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.imageSmoothingEnabled = false;
+    const topShade = ctx.createLinearGradient(0, 0, 0, 64);
+    topShade.addColorStop(0, 'rgba(8,12,24,0.42)');
+    topShade.addColorStop(1, 'rgba(8,12,24,0)');
+    ctx.fillStyle = topShade;
+    ctx.fillRect(0, 0, W, 64);
+    const botShade = ctx.createLinearGradient(0, H - 150, 0, H);
+    botShade.addColorStop(0, 'rgba(6,10,12,0)');
+    botShade.addColorStop(0.55, 'rgba(6,10,12,0.3)');
+    botShade.addColorStop(1, 'rgba(5,8,10,0.7)');
+    ctx.fillStyle = botShade;
+    ctx.fillRect(0, H - 150, W, 150);
+    ctx.restore();
+    return;
+  }
 
   // 1. Sky: deep blue to warm dawn cream at the horizon.
   const sky = ctx.createLinearGradient(0, 0, 0, horizon);
