@@ -4485,3 +4485,120 @@
 /* DRAFT LOP Standard: keep the battle log clean without a visible scrollbar. */
 .dp-battle__log { scrollbar-width: none; }
 .dp-battle__log::-webkit-scrollbar { display: none; }
+
+/* ---------- DRAFT PASS 3 (Navi combat-engine wire): compact Golden Sun battle HUD ---------- */
+.dp-battle__head {
+  top: calc(6px + env(safe-area-inset-top));
+  gap: 7px;
+  padding: 3px 10px;
+}
+.dp-battle__head strong {
+  font-size: 16px;
+  letter-spacing: 0.08em;
+}
+.dp-battle__head span {
+  font-size: 11px;
+}
+.dp-battle__timer {
+  min-width: 42px;
+  padding: 2px 7px;
+  font-size: 11px;
+}
+.dp-battle__list {
+  top: calc(44px + env(safe-area-inset-top));
+  left: 6px;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  max-width: 43%;
+  background: rgba(10, 14, 34, 0.78);
+}
+.dp-battle__list strong {
+  font-size: 11px;
+}
+.dp-eitem small {
+  font-size: 9px;
+}
+.dp-battle__cmds {
+  right: 4px;
+  bottom: 66px;
+  width: 94px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(10, 12, 28, 0.72);
+  border: 1px solid rgba(217, 178, 95, 0.4);
+  max-height: none;
+  overflow: visible;
+}
+.dp-battle__cmds .dp-cmd {
+  min-height: 24px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  background: rgba(18, 20, 48, 0.92);
+}
+.dp-battle__cmds .dp-cmd small {
+  font-size: 8px;
+}
+.dp-battle__log {
+  left: 6px;
+  right: 102px;
+  bottom: 118px;
+  max-height: 46px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(8, 8, 16, 0.72);
+  font-size: 10px;
+  line-height: 1.25;
+}
+.dp-battle__msg {
+  left: 6px;
+  right: 102px;
+  bottom: 168px;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: left;
+}
+.dp-battle__hud {
+  left: 4px;
+  right: 4px;
+  bottom: calc(4px + env(safe-area-inset-bottom));
+  gap: 4px;
+}
+.dp-battle__hud .dp-hud-card {
+  min-width: 0;
+  gap: 4px;
+  padding: 4px 5px;
+  border-radius: 8px;
+}
+.dp-battle__hud .dp-hud__face {
+  width: 34px;
+  height: 34px;
+  border-width: 1.5px;
+}
+.dp-battle__hud .dp-hud__info {
+  gap: 1px;
+}
+.dp-battle__hud .dp-hud__info strong {
+  font-size: 10px;
+}
+.dp-battle__hud .dp-hud__bar {
+  font-size: 8px;
+  gap: 3px;
+}
+.dp-battle__hud .dp-hud__bar .bar {
+  height: 5px;
+  min-width: 16px;
+}
+.dp-battle__result {
+  top: 44%;
+  left: 16px;
+  right: 16px;
+  padding: 14px 12px;
+}
+.dp-battle__result .dp-btn {
+  pointer-events: auto;
+}

@@ -17,7 +17,7 @@ export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
-export const LAYOUT_REV = 13;
+export const LAYOUT_REV = 14;
 // DRAFT FIX GATE: spawn on the open seal floor (was 96,256 = against the west wall/banner).
 export const ENTRY_X = 384;
 export const ENTRY_Y = 340;
@@ -47,7 +47,7 @@ export const PILLARS = [
 export const CHEST_POS = { x: 500, y: 360 };
 // Ladder sits on the upper side, opposite the vault door (never in a doorway).
 export const LADDER_POS = { x: 384, y: 108 };
-export const CHEST_HALF = 18;
+export const CHEST_HALF = 48;
 export const LADDER_HALF = 18;
 
 // Solid chest and ladder boxes for the room they belong to (vault = room index 2).
@@ -335,6 +335,9 @@ export function normalizeCharacter(raw) {
     gold: Math.max(0, Math.floor(Number(raw.vault && raw.vault.gold) || 0)),
     loot: normalizeLoot(raw.vault && raw.vault.loot),
   };
+  // DRAFT PASS 3: keep saved HP/PP inside their maxima.
+  out.hp = Math.max(0, Math.min(out.maxHp, Math.round(Number(out.hp) || out.maxHp)));
+  out.pp = Math.max(0, Math.min(out.maxPp, Math.round(Number(out.pp) || out.maxPp)));
   out.depth = Math.max(1, Math.floor(Number(out.depth) || 1));
   out.deepestDepth = Math.max(out.depth, Math.floor(Number(out.deepestDepth) || 1));
   out.roomIndex = clampNum(out.roomIndex, 0, MAX_ROOM_COUNT - 1, 0);
@@ -1065,9 +1068,11 @@ export function makeHeroCombatant(c, side) {
     element: c.element,
     weak: null,
     level: c.level,
-    hp: Math.min(maxHp, Math.max(0, Math.round(c.hp) + hpBonus + equipHp)),
+    // DRAFT PASS 3: never add the gear HP/PP bonus again on top of the saved current HP.
+    // (That double-add made HP jump 95 -> 141 on reload / next battle.)
+    hp: Math.min(maxHp, Math.max(0, Math.round(c.hp))),
     maxHp,
-    pp: Math.min(maxPp, Math.max(0, Math.round(c.pp) + ppBonus)),
+    pp: Math.min(maxPp, Math.max(0, Math.round(c.pp))),
     maxPp,
     atk: c.atk + atkBonus + equipAtk,
     def: c.def + defBonus + equipDef,
@@ -1610,8 +1615,8 @@ export function respawnAtEntry(character, fullHeal = true) {
 export function applyPveVictory(character, battle) {
   const hero = findCombatant(battle, character.id);
   if (hero) {
-    character.hp = Math.max(1, Math.round(hero.hp));
-    character.pp = Math.max(0, Math.round(hero.pp));
+    character.hp = Math.min(character.maxHp, Math.max(1, Math.round(hero.hp)));
+    character.pp = Math.min(character.maxPp, Math.max(0, Math.round(hero.pp)));
   }
   const reward = battle.reward || { exp: 0, gold: 0, drops: [] };
   const events = [];
@@ -1671,8 +1676,8 @@ export function applyPvpVictory(battle, winnerSide, winner, loser) {
   const loserC = findCombatant(battle, loser.id);
   const events = [];
   if (winnerC) {
-    winner.hp = Math.max(1, Math.round(winnerC.hp));
-    winner.pp = Math.max(0, Math.round(winnerC.pp));
+    winner.hp = Math.min(winner.maxHp, Math.max(1, Math.round(winnerC.hp)));
+    winner.pp = Math.min(winner.maxPp, Math.max(0, Math.round(winnerC.pp)));
   }
   // JaySmokey's rule (relayed by Navi): loser keeps level, stats and gold;
   // winner takes ALL loser loot + accumulated XP pool only.

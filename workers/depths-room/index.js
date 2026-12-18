@@ -1507,7 +1507,12 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         if (battle) {
           if (msg.paused) pauseBattleTimer(battle, now);
           else resumeBattleTimer(battle, now);
-          this.sendToChar(char.id, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: !!battle.timerPausedAt });
+          const seen = new Set();
+          for (const c of [...(battle.sides.A || []), ...(battle.sides.B || [])]) {
+            if (!c.ownerId || seen.has(c.ownerId)) continue;
+            seen.add(c.ownerId);
+            this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: !!battle.timerPausedAt });
+          }
         }
         return;
       }
@@ -1545,6 +1550,18 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     const char = this.getCharacter(charId);
     this.online.delete(charId);
     if (!char) return;
+    // DRAFT PASS 3: if the player who paused the battle timer drops, resume it for the other side.
+    const liveBattle = this.battleForCharacter(charId);
+    if (liveBattle && liveBattle.timerPausedAt) {
+      resumeBattleTimer(liveBattle, Date.now());
+      for (const side of ['A', 'B']) {
+        for (const c of liveBattle.sides[side] || []) {
+          if (c.ownerId) {
+            this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: liveBattle.id, expiresAt: liveBattle.expiresAt, paused: false });
+          }
+        }
+      }
+    }
     char.moving = false;
     await this.saveCharacterLike(char).catch(() => {});
     const floor = await this.getFloor(char.depth).catch(() => null);
@@ -1763,7 +1780,21 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         await this.advanceBattle(battle);
         continue;
       }
-      if (battle.timerPausedAt) continue;
+      if (battle.timerPausedAt) {
+        // DRAFT PASS 3: stuck-PAUSED recovery. A submenu pause can never freeze a battle forever.
+        if (now - battle.timerPausedAt > 45000) {
+          resumeBattleTimer(battle, now);
+          for (const side of ['A', 'B']) {
+            for (const c of battle.sides[side] || []) {
+              if (c.ownerId) {
+                this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: false });
+              }
+            }
+          }
+        } else {
+          continue;
+        }
+      }
       if (now >= battle.expiresAt) {
         for (const side of ['A', 'B']) {
           for (const c of battle.sides[side] || []) {

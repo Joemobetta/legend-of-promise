@@ -6,6 +6,7 @@ import { ENEMY, EXP_BASE, TEXT, addItem, itemQty, removeItem } from '../data.js'
 import { images, drawCell } from '../art.js';
 import { sfx } from '../audio.js';
 import { clamp } from '../engine/gfx.js';
+import { drawGoldenArena } from '../golden-arena.js';
 
 const SHEET_SEQ = [0, 1, 2, 3, 2, 1];
 const BATTLE_TEXT = {
@@ -66,6 +67,8 @@ export class BattleScene {
     this.compFlash = 0;
     this.turnT0 = 0;
     this.turnMs = 30000;
+    this.turnPausedLeft = null;
+    this.round = 1;
     this.timerLast = '';
     this.huskFlash = 0;
     this.shake = null;
@@ -89,7 +92,9 @@ export class BattleScene {
   start() {
     this.active = true;
     this.phase = 'intro';
+    this.round = 1;
     this.enemyDead = false;
+    if (this.ui.battle.round) this.ui.battle.round.textContent = 'ROUND 1';
     this.enemy = { ...ENEMY };
     this.ui.showBattle();
     this.ui.battle.cmds.addEventListener('click', this.onCmdClick);
@@ -168,6 +173,7 @@ export class BattleScene {
       return [
         { id: 'listen', label: 'LISTEN', sub: '0 PP · Hear its promise' },
         { id: 'spark', label: 'SEED SPARK', sub: `3 PP · Magic strike (PP ${Math.ceil(this.hero.pp)}/${this.hero.maxPp})` },
+        { id: 'endturn', label: 'END TURN', sub: 'Pass without acting' },
         { id: 'back', label: 'BACK', sub: 'Return to commands' },
       ];
     }
@@ -175,6 +181,7 @@ export class BattleScene {
       const herbs = itemQty(this.state, 'healing-herb');
       const list = [];
       if (herbs > 0) list.push({ id: 'herb', label: `HEALING HERB ×${herbs}`, sub: 'Restores 20 HP' });
+      list.push({ id: 'endturn', label: 'END TURN', sub: 'Pass without acting' });
       list.push({ id: 'back', label: 'BACK', sub: 'Return to commands' });
       return list;
     }
@@ -196,10 +203,15 @@ export class BattleScene {
       .join('');
   }
 
-  openCommands() {
+  openCommands(resetTimer = true) {
     this.phase = 'command';
     this.sel = 0;
-    this.turnT0 = performance.now();
+    if (resetTimer || this.turnPausedLeft == null) {
+      this.turnT0 = performance.now();
+    } else {
+      this.turnT0 = performance.now() - (this.turnMs - this.turnPausedLeft);
+    }
+    this.turnPausedLeft = null;
     this.timerLast = '';
     this.renderCmds();
   }
@@ -207,10 +219,12 @@ export class BattleScene {
   updateTimer(now) {
     const el = this.ui.battle.timer;
     if (!el) return;
+    if (this.ui.battle.round) this.ui.battle.round.textContent = `ROUND ${this.round}`;
     if (this.phase !== 'command' || this.busy) {
       if (this.phase === 'intro') el.textContent = 'GET READY';
       else if (this.phase === 'seed' || this.phase === 'item') el.textContent = 'PAUSED';
-      else if (this.phase === 'continue') el.textContent = 'DONE';
+      else if (this.phase === 'continue') el.textContent = 'END';
+      else if (this.phase === 'anim') el.textContent = 'WAIT';
       return;
     }
     const left = Math.max(0, Math.ceil((this.turnMs - (now - this.turnT0)) / 1000));
@@ -254,7 +268,7 @@ export class BattleScene {
       if (!item) return;
       if (item.id === 'back') {
         sfx('cancel');
-        this.openCommands();
+        this.openCommands(false);
         return;
       }
       this.chooseCommand(item.id);
@@ -267,13 +281,14 @@ export class BattleScene {
     if (this.busy) return;
     if (this.phase === 'seed' || this.phase === 'item') {
       sfx('cancel');
-      this.openCommands();
+      this.openCommands(false);
     }
   }
 
   chooseCommand(id) {
     if (this.busy) return;
     if (id === 'seed' || id === 'item') {
+      this.turnPausedLeft = Math.max(0, this.turnMs - (performance.now() - this.turnT0));
       this.phase = id;
       this.subSel = 0;
       this.renderCmds();
@@ -408,6 +423,8 @@ export class BattleScene {
         return;
       }
     }
+    // DRAFT PASS 3: unify with Depths — each round resets the 30s timer and the round counter.
+    this.round += 1;
     this.beginCommandTurn();
   }
 
@@ -702,20 +719,13 @@ export class BattleScene {
   // ---------- Canvas render ----------
 
   layout(w, h) {
-    const mobile = w < 640;
-    // DRAFT FIX GATE: diagonal battle layout. Monster upper-left, Miri (front row)
-    // centre, hero (back row, back view) lower-right, all on one diagonal line.
-    if (mobile) {
-      return {
-        enemy: { x: w * 0.26, y: Math.min(h * 0.40, h - 360), size: Math.min(150, w * 0.40) },
-        comp: { x: w * 0.52, y: Math.min(h * 0.53, h - 270), size: Math.min(118, w * 0.31) },
-        hero: { x: w * 0.68, y: Math.min(h * 0.65, h - 196), size: Math.min(150, w * 0.40) },
-      };
-    }
+    // DRAFT PASS 3: Golden Sun diagonal formation (Navi combat-engine scales) kept inside
+    // the open arena area above the story HUD cards and command bar.
+    // Enemy upper-left, Miri second row in front of Hero (backs to player), Hero lower-right.
     return {
-      enemy: { x: w * 0.27, y: h * 0.42, size: Math.min(230, w * 0.19) },
-      comp: { x: w * 0.58, y: h * 0.62, size: Math.min(170, w * 0.135) },
-      hero: { x: w * 0.72, y: h * 0.76, size: Math.min(210, w * 0.165) },
+      enemy: { x: w * 0.26, y: h * 0.34, size: 64 * 1.7 },
+      comp: { x: w * 0.62, y: h * 0.48, size: 64 * 1.45 },
+      hero: { x: w * 0.76, y: h * 0.57, size: 64 * 1.9 },
     };
   }
 
@@ -730,38 +740,9 @@ export class BattleScene {
     ctx.fillStyle = '#0b0f12';
     ctx.fillRect(-20, -20, w + 40, h + 40);
 
-    // DRAFT LOP Standard: detailed ruin arena backdrop (cover-fit crop keeps the
-    // staging zones readable on portrait screens). Falls back to the forest edge.
-    const bg = images.battleArena || images.battleBackdrop || images.encampment;
-    if (bg) {
-      const aspect = w / h;
-      const bgAspect = bg.width / bg.height;
-      let sx = 0;
-      let sy = 0;
-      let sw = bg.width;
-      let sh = bg.height;
-      if (aspect > bgAspect) {
-        sw = bg.width;
-        sh = sw / aspect;
-        sy = (bg.height - sh) * 0.5;
-      } else {
-        sh = bg.height;
-        sw = sh * aspect;
-        sx = (bg.width - sw) * 0.5;
-      }
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(bg, sx, sy, sw, sh, 0, 0, w, h);
-    }
-
-    // Light mood gradient so the DOM boxes and sprites read clearly without
-    // hiding the dawn clearing.
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, 'rgba(7, 10, 14, 0.62)');
-    grad.addColorStop(0.28, 'rgba(10, 14, 16, 0.1)');
-    grad.addColorStop(0.72, 'rgba(10, 12, 10, 0.04)');
-    grad.addColorStop(1, 'rgba(7, 9, 12, 0.8)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    // DRAFT PASS 3 (Navi combat-engine camera): Golden Sun side/diagonal battlefield.
+    // Scenery horizon upper, lush ground plane lower; no arch void, no tile grid, no back wall.
+    drawGoldenArena(ctx, w, h, now / 1000);
 
     const L = this.layout(w, h);
     ctx.imageSmoothingEnabled = false;
@@ -790,7 +771,7 @@ export class BattleScene {
   }
 
   drawHusk(ctx, L, now) {
-    const img = images.huskBattle;
+    const img = images.dryHusk || images.huskBattle;
     if (!img) return;
     const { x, y, size } = L.enemy;
     let row = 0;
@@ -914,9 +895,9 @@ export class BattleScene {
   }
 
   drawCompanion(ctx, L, now) {
-    // Navi's companion battle sheet: 256x192, 4x3 grid of 64x64, baseline y=62.
-    // Row 0 idle sway, row 1 attack x2 + cast x2, row 2 hurt, defend, victory x2.
-    const img = images.compBattle;
+    // DRAFT PASS 3: Miri uses the real 64x64 back-view hero sheet (teal/sea palette),
+    // 4x5 grid: row 0 idle, 1 attack, 2 cast, 3 hurt/defend, 4 victory/death.
+    const img = images.heroLyra || images.heroBattle || images.compBattle;
     if (!img) return;
     const { x, y, size } = L.comp;
     let row = 0;
@@ -925,33 +906,31 @@ export class BattleScene {
     let dy = 0;
     const a = this.compAnim;
     if (a.mode === 'idle') {
-      // Ping-pong 1-2-3-2 (cols 0,1,2,1): skips frame 4 so the back-view idle
-      // does not pop into the profile turn pose.
       const seq = [0, 1, 2, 1];
       col = seq[Math.floor((now - a.t0) / 200) % seq.length];
     } else if (a.mode === 'attack') {
       const p = clamp((now - a.t0) / a.duration, 0, 1);
       row = 1;
-      col = p < 0.5 ? 0 : 1;
+      col = Math.min(3, Math.floor(p * 4));
       const lunge = Math.sin(p * Math.PI);
-      dx = -lunge * size * 1.05;
-      dy = -lunge * size * 0.12;
+      dx = -lunge * size * 0.52;
+      dy = -lunge * size * 0.08;
     } else if (a.mode === 'cast') {
       const p = clamp((now - a.t0) / a.duration, 0, 1);
-      row = 1;
-      col = 2 + (Math.floor(p * 2) % 2);
-      dy = -Math.sin(p * Math.PI) * size * 0.04;
-    } else if (a.mode === 'hurt') {
       row = 2;
-      col = 0;
+      col = Math.min(3, Math.floor(p * 4));
+      dy = -Math.sin(p * Math.PI) * size * 0.03;
+    } else if (a.mode === 'hurt') {
+      row = 3;
+      col = Math.floor((now - a.t0) / 85) % 2;
       dx = Math.sin((now - a.t0) / 22) * 4;
     } else if (a.mode === 'defend') {
-      row = 2;
-      col = 1;
+      row = 3;
+      col = 2 + (Math.floor((now - a.t0) / 140) % 2);
     } else if (a.mode === 'victory') {
       const p2 = Math.floor((now - a.t0) / 260) % 2;
-      row = 2;
-      col = 2 + p2;
+      row = 4;
+      col = p2;
     }
     ctx.save();
     const draw = (extraAlpha = 1) => {
