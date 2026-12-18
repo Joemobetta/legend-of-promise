@@ -131,7 +131,7 @@ export class HomeBaseClient {
               <strong>Blacksmith</strong>
               <button type="button" class="dp-btn dp-btn--ghost" data-hb="forge-close">Close</button>
             </header>
-            <p class="hb-chest__note">Pick a weapon path, then forge one tier. Cost: 25 + 15 per tier in gold (draft). Each tier unlocks a weapon skill in battle.</p>
+            <p class="hb-chest__note">Pick a weapon path, then forge one tier. Cost: 25 + 15 per tier in gold. Max tier 5. Tiers 1–3 unlock a weapon skill; tiers 4–5 add stats.</p>
             <div class="hb-chest__cols" id="hb-forge-cols"></div>
             <div class="hb-chest__log" id="hb-forge-log"></div>
           </div>
@@ -371,7 +371,9 @@ export class HomeBaseClient {
   renderForge(logText) {
     const c = this.character || {};
     const tier = c.weaponTier || 0;
-    const cost = 25 + 15 * tier;
+    const MAX_TIER = 5;
+    const atMax = tier >= MAX_TIER;
+    const cost = atMax ? 0 : 25 + 15 * tier;
     const cur = c.weaponPath || 'blade';
     const cols = this.el.querySelector('#hb-forge-cols');
     if (!cols) return;
@@ -379,6 +381,7 @@ export class HomeBaseClient {
       const e = (c.equipment || []).find((x) => x.slot === slot);
       return e ? ` (equipped: ${e.name})` : '';
     };
+    const has = (id) => (c.equipment || []).some((x) => x && x.id === id);
     const paths = [
       ['blade', 'Blade', '+2 ATK per tier. Skills: Cleave (1), Tempest Edge (2), Renewing Ward (3).'],
       ['aegis', 'Aegis', '+2 DEF and +4 HP per tier. Skills: Shield Bash (1), Bulwark Wave (2), Renewing Ward (3).'],
@@ -391,12 +394,14 @@ export class HomeBaseClient {
             `<button type="button" class="hb-forge__opt${id === cur ? ' is-on' : ''}" data-hb="forge-pick" data-path="${id}"><strong>${name}</strong><span>${desc}</span></button>`,
         )
         .join('') +
-      `<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb="forge-do" data-path="${cur}">Forge ${paths.find((p) => p[0] === cur)[1]} tier ${tier + 1} for ${cost} gold</button>` +
-      `<p class="hb-chest__note">Equipment slots (draft)</p>` +
-      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="oak-ward">Armor: Oak Ward (+4 DEF) — 20 gold${eq('armor')}</button>` +
-      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="sun-charm">Charm: Sun Charm (+12 HP) — 18 gold${eq('charm')}</button>` +
-      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="sun-beads">Trinket: Sun Beads (+2 ATK) — 26 gold${eq('trinket')}</button>` +
-      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="moss-boots">Boots: Moss Boots (+2 SPD) — 22 gold${eq('boots')}</button>` +
+      (atMax
+        ? `<button type="button" class="dp-cmd hb-hatch" disabled>Weapon at max tier (${MAX_TIER})</button>`
+        : `<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb="forge-do" data-path="${cur}">Forge ${paths.find((p) => p[0] === cur)[1]} tier ${tier + 1} for ${cost} gold</button>`) +
+      `<p class="hb-chest__note">Equipment slots</p>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="oak-ward" ${has('oak-ward') ? 'disabled' : ''}>Armor: Oak Ward (+4 DEF) — 20 gold${eq('armor')}</button>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="sun-charm" ${has('sun-charm') ? 'disabled' : ''}>Charm: Sun Charm (+12 HP) — 18 gold${eq('charm')}</button>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="sun-beads" ${has('sun-beads') ? 'disabled' : ''}>Trinket: Sun Beads (+2 ATK) — 26 gold${eq('trinket')}</button>` +
+      `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-equip" data-item="moss-boots" ${has('moss-boots') ? 'disabled' : ''}>Boots: Moss Boots (+2 SPD) — 22 gold${eq('boots')}</button>` +
       `<button type="button" class="dp-cmd hb-hatch" data-hb="forge-quest">${c.quests && c.quests.smith ? 'Blacksmith quest: done' : 'Blacksmith quest: hand in 1 Depth Crystal for 25 gold'}</button>`;
     const log = this.el.querySelector('#hb-forge-log');
     if (log && logText !== undefined) log.textContent = logText;
@@ -413,14 +418,14 @@ export class HomeBaseClient {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        const msg = data && data.error === 'not_enough_gold' ? `The smith needs ${data.cost || 25} gold for the next weapon upgrade.` : 'The smith cannot help now.';
+        const msg = data && data.error === 'not_enough_gold' ? `The smith needs ${data.cost || 25} gold for the next weapon upgrade.` : data && data.error === 'forge_max' ? `Your weapon is already at the maximum tier (${data.maxTier || 5}).` : 'The smith cannot help now.';
         this.addLog(msg);
         this.renderForge(msg);
         return;
       }
       this.character = data.character || this.character;
       const p = data.weaponPath || 'blade';
-      const msg = `Forged ${p} tier ${data.weaponTier}. Your battle skills now include the tier ${data.weaponTier} skill.`;
+      const msg = data.weaponTier <= 3 ? `Forged ${p} tier ${data.weaponTier}. Your battle skills now include the tier ${data.weaponTier} skill.` : `Forged ${p} tier ${data.weaponTier}. Your weapon stats rise.`;
       this.addLog(msg);
       this.renderForge(msg);
       this.updateHud();
@@ -497,7 +502,7 @@ export class HomeBaseClient {
     try {
       const res = await fetch(`${API}/shop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: this.token, itemId }) });
       const data = await res.json();
-      const msg = res.ok && data.ok ? data.text || 'Equipped.' : data && data.error === 'not_enough_gold' ? `The smith wants ${data.price} gold for that.` : 'The smith cannot help now.';
+      const msg = res.ok && data.ok ? data.text || 'Equipped.' : data && data.error === 'not_enough_gold' ? `The smith wants ${data.price} gold for that.` : data && data.error === 'already_equipped' ? 'That gear is already equipped.' : 'The smith cannot help now.';
       if (res.ok && data.ok) this.character = data.character || this.character;
       this.addLog(msg);
       this.renderForge(msg);
@@ -577,9 +582,15 @@ export class HomeBaseClient {
       return 'Walk to the chest at the east end of the rug.';
     }
     if (this.nearHouseDoor()) return 'Interact or walk up: enter your house';
-    if (this.nearProduce()) return 'Interact: Produce Seller — bring 1 Iron Shard (12 gold)';
-    if (this.nearPotion()) return 'Interact: Potion Seller — buy Healing Herb (5 gold) or hand in Ether Drop (15 gold)';
-    if (this.nearSmith()) return `Interact: Blacksmith — weapon ${25 + 15 * (this.character.weaponTier || 0)} gold, armor, charm, quest`;
+    // DRAFT pass 16 (Hour 8, F38): prompts change once a one-time quest is done.
+    const quests = this.character.quests || {};
+    if (this.nearProduce()) return quests.produce ? 'Interact: Produce Seller — quest done' : 'Interact: Produce Seller — bring 1 Iron Shard (12 gold)';
+    if (this.nearPotion()) return quests.potion ? 'Interact: Potion Seller — buy Healing Herb (5 gold)' : 'Interact: Potion Seller — buy Healing Herb (5 gold) or hand in Ether Drop (15 gold)';
+    if (this.nearSmith()) {
+      const tier = this.character.weaponTier || 0;
+      const weapon = tier >= 5 ? 'weapon at max tier' : `weapon ${25 + 15 * tier} gold`;
+      return `Interact: Blacksmith — ${weapon}, armor, charm${quests.smith ? ' (quest done)' : ', quest'}`;
+    }
     if (this.nearGate()) return 'Interact: enter LEGENDS DEPTHS';
     if (this.nearPoint(TOWN_POINTS.northExit, 110)) return 'North path to the main world (opens in a later draft)';
     return 'House NW · Market centre · Blacksmith NE · Depths gate south';
@@ -1096,9 +1107,10 @@ export class HomeBaseClient {
     vendor(TOWN_VENDOR_POS.potion.x, TOWN_VENDOR_POS.potion.y, 'potion', 'Potion Seller');
     vendor(TOWN_VENDOR_POS.smith.x, TOWN_VENDOR_POS.smith.y, 'smith', 'Blacksmith');
     if (this.nearHouseDoor() && !this.door) tag(TOWN_POINTS.houseDoor.x, TOWN_POINTS.houseDoor.y - 56, 'Your House', '#ffe3a8');
-    if (this.nearProduce()) tag(TOWN_POINTS.marketFront.x, TOWN_POINTS.marketFront.y - 56, 'Produce Seller · Interact: hand in Iron Shard', '#ffe3a8');
-    if (this.nearPotion()) tag(TOWN_POINTS.potionFront.x, TOWN_POINTS.potionFront.y - 56, 'Potion Seller · Interact: buy herb / hand in Ether Drop', '#ffe3a8');
-    if (this.nearSmith()) tag(TOWN_POINTS.forgeFront.x, TOWN_POINTS.forgeFront.y - 56, 'Blacksmith · Interact: forge, armor, charm, quest', '#ffcf9a');
+    const qDone = this.character.quests || {};
+    if (this.nearProduce()) tag(TOWN_POINTS.marketFront.x, TOWN_POINTS.marketFront.y - 56, qDone.produce ? 'Produce Seller · quest done' : 'Produce Seller · Interact: hand in Iron Shard', '#ffe3a8');
+    if (this.nearPotion()) tag(TOWN_POINTS.potionFront.x, TOWN_POINTS.potionFront.y - 56, qDone.potion ? 'Potion Seller · Interact: buy herb' : 'Potion Seller · Interact: buy herb / hand in Ether Drop', '#ffe3a8');
+    if (this.nearSmith()) tag(TOWN_POINTS.forgeFront.x, TOWN_POINTS.forgeFront.y - 56, qDone.smith ? 'Blacksmith · Interact: forge, armor, charm' : 'Blacksmith · Interact: forge, armor, charm, quest', '#ffcf9a');
     if (this.nearGate()) tag(TOWN_POINTS.depthsGate.x, TOWN_POINTS.depthsGate.y - 60, 'LEGENDS DEPTHS Gate', '#e3ccff');
     if (this.nearPoint(TOWN_POINTS.northExit, 110)) tag(TOWN_POINTS.northExit.x, 60, 'To the main world (later)', '#cfd7e6');
   }

@@ -31,6 +31,7 @@ import {
   publicBattle,
   generateFloor,
   upgradeFloorWithPack,
+  retuneFloorBoss,
   repairFloorReachability,
   layoutForDepth,
   LAYOUT_REV,
@@ -58,6 +59,9 @@ import {
   openChest,
   descendCharacter,
   clampNum,
+  clampToEffective,
+  restorePp,
+  MAX_WEAPON_TIER,
 } from './game.js';
 
 const ROOM_ID = 'depths';
@@ -260,6 +264,11 @@ export class DepthsRoom {
     // DRAFT HOUR-1 FIX: repair stored floors in place (sealed doors, out-of-reach spawns, chest, ladder)
     // without wiping progress, so floors created before the repair pass unstick on the next load.
     if (floor && repairFloorReachability(floor)) {
+      this.floors.set(d, floor);
+      await this.storage.put(KEY.floor(d), floor);
+    }
+    // DRAFT pass 16 (Hour 8, F15): retune stored boss floors (Depth 10, 20, ...) in place, keeping progress.
+    if (floor && retuneFloorBoss(floor, this.meta.worldSeed || DEPTHS_WORLD_SEED)) {
       this.floors.set(d, floor);
       await this.storage.put(KEY.floor(d), floor);
     }
@@ -678,11 +687,16 @@ export class DepthsRoom {
     if (!char) return json({ ok: false, error: 'invalid_token' }, 401);
     const paths = ['blade', 'aegis', 'staff'];
     const wantPath = paths.includes(body.path) ? body.path : null;
+    // DRAFT pass 16 (Hour 8, F32): the forge has a tier cap so gold cannot buy endless +2 ATK.
+    if ((char.weaponTier || 0) >= MAX_WEAPON_TIER) {
+      return json({ ok: false, error: 'forge_max', maxTier: MAX_WEAPON_TIER, weaponTier: char.weaponTier || 0 }, 400);
+    }
     const cost = 25 + 15 * (char.weaponTier || 0);
     if ((char.gold || 0) < cost) return json({ ok: false, error: 'not_enough_gold', cost }, 400);
     char.gold -= cost;
     char.weaponTier = (char.weaponTier || 0) + 1;
     if (wantPath) char.weaponPath = wantPath;
+    clampToEffective(char);
     char.updatedAt = Date.now();
     await this.saveCharacterLike(char);
     this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
@@ -716,6 +730,7 @@ export class DepthsRoom {
     else char.loot.splice(idx, 1);
     char.equipment = (char.equipment || []).filter((e) => e && e.slot !== entry.slot);
     char.equipment.push(entry);
+    clampToEffective(char);
     char.updatedAt = Date.now();
     await this.saveCharacterLike(char);
     this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
@@ -778,6 +793,10 @@ export class DepthsRoom {
     };
     const item = catalogue[clean(body.itemId, 40)];
     if (!item) return json({ ok: false, error: 'unknown_item' }, 400);
+    // DRAFT pass 16 (Hour 8, F39): never charge for gear that is already equipped in its slot.
+    if (item.slot && (char.equipment || []).some((e) => e && e.id === item.id)) {
+      return json({ ok: false, error: 'already_equipped', itemId: item.id }, 400);
+    }
     if ((char.gold || 0) < item.price) return json({ ok: false, error: 'not_enough_gold', price: item.price }, 400);
     char.gold -= item.price;
     if (item.slot) {
@@ -788,6 +807,7 @@ export class DepthsRoom {
       if (item.spd) entry.spd = item.spd;
       char.equipment = (char.equipment || []).filter((e) => e && e.slot !== item.slot);
       char.equipment.push(entry);
+      clampToEffective(char);
       char.updatedAt = Date.now();
       await this.saveCharacterLike(char);
       this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
@@ -2038,6 +2058,8 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         this.sendError(char.id, res.error);
         return;
       }
+      // DRAFT pass 16 (Hour 8, F36): descending restores 10% of max PP.
+      const ppGain = restorePp(char);
       await this.saveCharacterLike(char);
       const nextFloor = await this.getFloor(char.depth);
       rt.input = { dir: null, moving: false };
@@ -2050,6 +2072,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         events: [
           { kind: 'descend', text: `${char.name} climbs down the ladder to Depth ${nextFloor.depth}.` },
           { kind: 'floor', text: `Depth ${nextFloor.depth}: defeat every monster to unlock the reward chest, then the ladder.` },
+          ...(ppGain > 0 ? [{ kind: 'pp_restore', text: `${char.name} catches a breath: +${ppGain} PP.` }] : []),
         ],
       });
       this.broadcastEvent(oldDepth, oldRoom, { kind: 'descend', text: `${char.name} descends to Depth ${nextFloor.depth}.` }, char.id);
@@ -2325,6 +2348,9 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
               kind: 'floor_clear',
               text: `Floor ${floor.depth} is clear! The reward chest is unlocked. Open it to unlock the ladder.`,
             });
+            // DRAFT pass 16 (Hour 8, F36): clearing the floor restores 10% of max PP.
+            const ppGain = restorePp(char);
+            if (ppGain > 0) events.push({ kind: 'pp_restore', text: `${char.name} catches a breath: +${ppGain} PP.` });
           }
         }
         await this.saveFloor(floor);

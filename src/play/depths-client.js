@@ -32,6 +32,8 @@ const ERRORS = {
   too_far_or_locked: 'The chest is locked. Clear every monster on this floor first.',
   chest_locked: 'The chest is locked. Clear every monster on this floor first.',
   chest_opened: 'The chest is already open.',
+  chest_empty: 'The chest is already open.',
+  not_battle_item: 'That item cannot be used in battle.',
   ladder_locked: 'The ladder is locked. Open the reward chest first.',
   cooldown: 'Wait a moment before the next duel.',
   target_offline: 'That hero is offline.',
@@ -213,6 +215,7 @@ export class DepthsClient {
               <span id="dp-battle-timer" class="dp-battle__timer" aria-live="off">0:45</span>
               <button type="button" class="dp-btn dp-btn--ghost dp-battle__leave" data-dp="leave">Leave</button>
             </header>
+            <div class="dp-battle__order" id="dp-battle-order" hidden></div>
             <div class="dp-battle__list" id="dp-battle-list"></div>
             <div class="dp-battle__log" id="dp-battle-log"></div>
             <div class="dp-battle__result" id="dp-battle-result" hidden></div>
@@ -251,6 +254,7 @@ export class DepthsClient {
     this.battleEl = this.el.querySelector('#dp-battle');
     this.battleTitle = this.el.querySelector('#dp-battle-title');
     this.battleRound = this.el.querySelector('#dp-battle-round');
+    this.battleOrderEl = this.el.querySelector('#dp-battle-order');
     this.battleTimerEl = this.el.querySelector('#dp-battle-timer');
     this.battleLeaveEl = this.el.querySelector('.dp-battle__leave');
     this.battleListEl = this.el.querySelector('#dp-battle-list');
@@ -881,8 +885,9 @@ export class DepthsClient {
         interactKind = 'enemy';
         interactId = enemy.id;
       } else if (this.room.chest && this.room.chest.roomIndex === roomIdx && Math.hypot(me.x - this.room.chest.x, me.y - this.room.chest.y) <= 110) {
+        // DRAFT pass 16 (Hour 8, F11): an opened chest is a label, not a button.
         interactLabel = this.room.chest.opened ? 'Chest (opened)' : this.room.chest.unlocked ? 'Open chest' : 'Chest (locked)';
-        interactKind = 'chest';
+        interactKind = this.room.chest.opened ? '' : 'chest';
       } else if (this.room.ladder && this.room.ladder.roomIndex === roomIdx && Math.hypot(me.x - this.room.ladder.x, me.y - this.room.ladder.y) <= 110) {
         interactLabel = this.room.ladder.unlocked ? 'Climb ladder' : 'Ladder (locked)';
         interactKind = 'ladder';
@@ -950,6 +955,25 @@ export class DepthsClient {
     return bits.join(' ');
   }
 
+  // DRAFT pass 16 (Hour 8, F11): room progress dots (current room, chest room C, ladder room L, boss room B).
+  roomDots(roomIdx) {
+    const f = this.floor;
+    if (!f || !Array.isArray(f.rooms)) return '';
+    const chestIdx = f.chest ? f.chest.roomIndex : -1;
+    const ladderIdx = f.ladder ? f.ladder.roomIndex : -1;
+    const bossIdx = f.boss && f.boss.alive ? f.boss.roomIndex : -1;
+    const cleared = !!f.cleared;
+    return f.rooms.map((r, i) => {
+      const marks = [];
+      if (i === chestIdx) marks.push('C');
+      if (i === ladderIdx) marks.push('L');
+      if (i === bossIdx) marks.push('B');
+      const cls = ['dp-dot', i === roomIdx ? 'is-on' : '', cleared ? 'is-clear' : '', i === bossIdx ? 'is-boss' : ''].filter(Boolean).join(' ');
+      const title = `Room ${i + 1}${marks.length ? ` · ${marks.join(' ')}` : ''}${i === roomIdx ? ' (here)' : ''}`;
+      return `<span class="${cls}" title="${esc(title)}">${i + 1}${marks.length ? `<small>${marks.join('')}</small>` : ''}</span>`;
+    }).join('');
+  }
+
   refreshStatus() {
     const c = this.character;
     if (!c) return;
@@ -982,6 +1006,7 @@ export class DepthsClient {
         <span>Loot ${loot}</span>
         <span>Depth ${c.depth}${c.deepestDepth ? ` (best ${c.deepestDepth})` : ''}</span>
       </div>
+      <div class="dp-status__row dp-status__row--dots" aria-label="Floor rooms">${this.roomDots(roomIdx)}</div>
       <div class="dp-status__row dp-status__row--hint">${esc(this.floorHint(roomIdx))}</div>
     `;
     this.positionLog();
@@ -1074,6 +1099,12 @@ export class DepthsClient {
     const kindLabel = b.kind === 'pvp' ? 'DUEL' : 'BATTLE';
     this.battleTitle.textContent = kindLabel;
     this.battleRound.textContent = b.phase === 'ended' ? 'Ended' : `Round ${b.round}`;
+    // DRAFT pass 16 (Hour 8, F18): show the turn order the server rolled for the last round.
+    if (this.battleOrderEl) {
+      const order = Array.isArray(b.turnOrder) ? b.turnOrder : [];
+      this.battleOrderEl.hidden = !order.length || b.phase === 'ended';
+      this.battleOrderEl.textContent = order.length ? `Turn order: ${order.map((t) => t.name).join(' → ')}` : '';
+    }
     if (this.battleLeaveEl) this.battleLeaveEl.hidden = !this.battleEndInfo;
     const foesAll = b.sides?.[foeSide] || [];
     const alliesAll = b.sides?.[mySide] || [];
@@ -1176,6 +1207,13 @@ export class DepthsClient {
       this.battleCmdsEl.innerHTML = '';
       return;
     }
+    // DRAFT pass 16 (Hour 8, F19): when the timer runs out the turn passes; lock the action buttons.
+    const timeUp = !b.timerPaused && b.expiresAt && b.expiresAt <= Date.now();
+    if (timeUp) {
+      this.battleMsgEl.textContent = 'Time up — turn passed.';
+      this.battleCmdsEl.innerHTML = '';
+      return;
+    }
     if (this.battleFormation) {
       this.battleMsgEl.textContent = 'Formation (side by side). Front row: Tames. Back row: party side by side. Slot ids stay the same in battle.';
       this.battleCmdsEl.innerHTML = '<button type="button" class="dp-cmd dp-cmd--cancel" data-bform="toggle">Back to battle</button><button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>';
@@ -1223,14 +1261,15 @@ export class DepthsClient {
     }
 
     if (this.battleSub === 'item') {
-      this.battleMsgEl.textContent = 'Use an item from your loot.';
-      const items = (this.character?.loot || []).filter((i) => (i.qty || 1) > 0);
+      this.battleMsgEl.textContent = 'Use a battle item (Healing Herb or Ether Drop).';
+      // DRAFT pass 16 (Hour 8, F6): only whitelisted battle items appear; gear, eggs and loot cannot be eaten.
+      const items = (this.character?.loot || []).filter((i) => (i.qty || 1) > 0 && battleItemKind(i.id));
       const cmds = items.map((i) => {
-        const kind = battleItemKind(i.id, i.name || '');
-        const tag = kind === 'run' ? 'escape' : kind === 'pp' ? '+PP' : 'heal';
+        const kind = battleItemKind(i.id);
+        const tag = kind === 'run' ? 'escape' : kind === 'pp' ? '+PP' : 'heal 40';
         return `<button type="button" class="dp-cmd" data-bitem="${esc(i.id)}" data-bkind="${kind}" data-bname="${esc(i.name || i.id)}">${esc(i.name || i.id)} <small>x${i.qty || 1} · ${tag}</small></button>`;
       });
-      if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No items in your loot</button>');
+      if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No battle items</button>');
       cmds.push('<button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>');
       cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
       this.battleCmdsEl.innerHTML = cmds.join('');
@@ -1317,7 +1356,12 @@ export class DepthsClient {
     const left = Math.max(0, Math.ceil(((b.expiresAt || Date.now()) - Date.now()) / 1000));
     el.textContent = `0:${String(left).padStart(2, '0')}`;
     el.classList.toggle('is-low', left <= 10);
-    if (left <= 0 && !this.battleWaiting && this.battleMsgEl) this.battleMsgEl.textContent = 'Time up — unanswered heroes wait.';
+    if (left <= 0 && !this.battleWaiting && this.battlePending && this.battleMsgEl) this.battleMsgEl.textContent = 'Time up — waiting for the round to end.';
+    // DRAFT pass 16 (Hour 8, F19): re-render once when the timer hits zero so the buttons lock.
+    if (left <= 0 && !this.battleWaiting && !this.battlePending && this._timeUpRound !== b.round) {
+      this._timeUpRound = b.round;
+      this.renderBattle();
+    }
   }
 
   // Battle stage (DRAFT, LOP Standard): a separate diagonal battle arena in its own

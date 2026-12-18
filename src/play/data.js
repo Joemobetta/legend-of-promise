@@ -155,7 +155,7 @@ export const ITEMS = {
   'oven-ash': { name: 'Oven Ash', desc: "Saved from Tobin's oven." },
   'dry-husk': { name: 'Dry Husk', desc: 'A hollow husk from the forest edge.' },
   'hollow-husk-egg': { name: 'Hollow Husk Egg', desc: 'A warm egg found in the ruined meadery chest.' },
-  'healing-herb': { name: 'Healing Herb', desc: 'Restores 20 HP.' },
+  'healing-herb': { name: 'Healing Herb', desc: 'Restores 40 HP.' },
 };
 
 // DRAFT pass 15 follow-up (Hour 7 review): one table owns each claimable story chest.

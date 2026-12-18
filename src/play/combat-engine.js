@@ -132,20 +132,26 @@ export function summonDamage(attacker, target, power, element, rand = Math.rando
   });
 }
 
-// Battle items: any carried loot can be used. Herbs heal, ethers restore PP, smoke/bombs flee.
-export function battleItemKind(itemId, itemName = '') {
-  const key = `${itemId || ''} ${itemName || ''}`.toLowerCase();
-  if (/smoke|bomb|flee|escape/.test(key)) return 'run';
-  if (/ether|mana|dew|tonic|elixir/.test(key)) return 'pp';
-  return 'heal';
+// DRAFT pass 16 (Hour 8, F6): one whitelist owns battle items. Only consumables can be used in
+// battle; gear, eggs, quest items and plain loot cannot be eaten. Healing Herb heals 40 everywhere.
+export const BATTLE_ITEMS = {
+  'healing-herb': { kind: 'heal', power: 40 },
+  'ether-drop': { kind: 'pp', power: 25 },
+  'smoke-bomb': { kind: 'run', power: 0 },
+};
+
+export function battleItemKind(itemId) {
+  const def = BATTLE_ITEMS[String(itemId || '').trim().toLowerCase()];
+  return def ? def.kind : null;
 }
 
-export function battleItemPower(itemId, itemName = '') {
-  const kind = battleItemKind(itemId, itemName);
-  if (kind === 'pp') return 25;
-  if (itemId === 'healing-herb') return 40;
-  if (kind === 'heal') return 30;
-  return 0;
+export function battleItemPower(itemId) {
+  const def = BATTLE_ITEMS[String(itemId || '').trim().toLowerCase()];
+  return def ? def.power : 0;
+}
+
+export function isBattleItem(itemId) {
+  return !!BATTLE_ITEMS[String(itemId || '').trim().toLowerCase()];
 }
 
 export function findCombatant(battle, id) {
@@ -254,14 +260,16 @@ export function validateBattleAction(battle, actor, raw) {
     const itemId = cleanBattleId(action.itemId).slice(0, 40);
     if (!itemId) return { error: 'unknown_item' };
     const itemName = String(action.itemName || '').slice(0, 60);
-    const itemKind = battleItemKind(itemId, itemName);
+    // DRAFT pass 16 (Hour 8, F6): only whitelisted consumables can be used in battle.
+    const itemKind = battleItemKind(itemId);
+    if (!itemKind) return { error: 'not_battle_item' };
     if (itemKind === 'run') {
       if (battle.kind === 'pvp') return { error: 'cannot_flee_pvp' };
       return { type: 'item', itemId, itemName, itemKind: 'run' };
     }
     const target = pickAlly(action.targetId);
     if (!target) return { error: 'invalid_target' };
-    return { type: 'item', itemId, itemName, itemKind, power: battleItemPower(itemId, itemName), targetId: target.id };
+    return { type: 'item', itemId, itemName, itemKind, power: battleItemPower(itemId), targetId: target.id };
   }
   return { error: 'unknown_action' };
 }
@@ -426,15 +434,19 @@ function applyBattleAction(battle, actor, action, events, rand) {
   } else if (action.type === 'item') {
     const target = pickAlly(action.targetId);
     if (!target) return;
-    const kind = action.itemKind || battleItemKind(action.itemId, action.itemName);
+    const kind = action.itemKind || battleItemKind(action.itemId);
     const label = action.itemName || action.itemId;
+    if (!kind) {
+      pushLog(battle, events, `${actor.name} cannot use ${label} in battle.`, { actorId: actor.id });
+      return;
+    }
     if (kind === 'pp') {
       const gain = Math.min(target.maxPp - target.pp, action.power || 25);
       target.pp = Math.max(0, Math.min(target.maxPp, target.pp + gain));
       events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gain, pp: target.pp, maxPp: target.maxPp });
       pushLog(battle, events, `${actor.name} uses ${label}. ${target.name} recovers ${gain} PP.`, { actorId: actor.id, targetId: target.id });
     } else {
-      const heal = action.power || 30;
+      const heal = action.power || battleItemPower(action.itemId) || 40;
       const before = target.hp;
       target.hp = Math.min(target.maxHp, target.hp + heal);
       const gained = target.hp - before;
@@ -461,10 +473,13 @@ export function resolveBattleRound(battle, rand = Math.random, now = Date.now())
     for (const c of battle.sides[side] || []) {
       if (!c.alive) continue;
       const action = battle.pending[c.id];
-      if (action) entries.push({ actor: c, action });
+      // DRAFT pass 16 (Hour 8, F18): roll initiative once per actor, then sort. The old comparator
+      // called rand() inside sort(), which biased the order and could break the sort contract.
+      if (action) entries.push({ actor: c, action, init: c.spd + rand() * 3 });
     }
   }
-  entries.sort((a, b) => b.actor.spd + rand() * 3 - (a.actor.spd + rand() * 3));
+  entries.sort((a, b) => b.init - a.init);
+  battle.turnOrder = entries.map((e) => ({ id: e.actor.id, name: e.actor.name, side: e.actor.side, init: Math.round(e.init * 10) / 10 }));
   const escape = entries.find((e) => e.action.type === 'run' || (e.action.type === 'item' && e.action.itemKind === 'run'));
   if (escape && battle.kind === 'pve') {
     pushLog(battle, events, `${escape.actor.name} escapes from the battle!`, { actorId: escape.actor.id, escaped: true });

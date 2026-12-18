@@ -95,7 +95,7 @@ export class BattleScene {
       runChance: 1, // story RUN always escapes
       shieldChance: 0, // no Tame row in story battles
       intro: BATTLE_TEXT.encounter,
-      items: [{ id: 'healing-herb', name: 'Healing Herb', heal: 20, count: itemQty(this.state, 'healing-herb') }],
+      items: [{ id: 'healing-herb', name: 'Healing Herb', heal: 40, count: itemQty(this.state, 'healing-herb') }],
       heroes: [
         {
           id: HERO_ID,
@@ -247,7 +247,7 @@ export class BattleScene {
     if (this.phase === 'item') {
       const herbs = itemQty(this.state, 'healing-herb');
       const list = [];
-      if (herbs > 0) list.push({ id: 'herb', label: `HEALING HERB ×${herbs}`, sub: 'Restores 20 HP' });
+      if (herbs > 0) list.push({ id: 'herb', label: `HEALING HERB ×${herbs}`, sub: 'Restores 40 HP' });
       list.push({ id: 'endturn', label: 'END TURN', sub: 'Pass without acting' });
       list.push({ id: 'back', label: 'BACK', sub: 'Return to commands' });
       return list;

@@ -90,13 +90,23 @@ test('shared damage rolls keep the LOP formulas',()=>{
   assert.equal(summonDamage(atk,def,40,'jupiter',mid),Math.round(40+20*0.3-10*0.25));
   assert.equal(skillDamage({atk:1},{def:99},{power:0},mid),1);
 });
-test('battle items: smoke flees, ether restores PP, herbs heal',()=>{
-  assert.equal(battleItemKind('smoke-bomb','Smoke Bomb'),'run');
-  assert.equal(battleItemKind('ether-1','Ether'),'pp');
-  assert.equal(battleItemKind('healing-herb','Healing Herb'),'heal');
-  assert.equal(battleItemPower('healing-herb','Healing Herb'),40);
-  assert.equal(battleItemPower('mana-dew','Mana Dew'),25);
-  assert.equal(battleItemPower('sun-berry','Sun Berry'),30);
+test('battle items: whitelist only — herb heals 40, ether restores PP, smoke flees, loot cannot be eaten (F6)',()=>{
+  assert.equal(battleItemKind('smoke-bomb'),'run');
+  assert.equal(battleItemKind('ether-drop'),'pp');
+  assert.equal(battleItemKind('healing-herb'),'heal');
+  assert.equal(battleItemPower('healing-herb'),40);
+  assert.equal(battleItemPower('ether-drop'),25);
+  assert.equal(battleItemKind('iron-shard'),null);
+  assert.equal(battleItemKind('bark-armor'),null);
+  assert.equal(battleItemKind('tame-egg-husk'),null);
+  assert.equal(battleItemKind('sun-coin'),null);
+  assert.equal(battleItemKind('mana-dew'),null);
+  assert.equal(battleItemPower('sun-berry'),0);
+  const b=sideBattle();
+  assert.equal(validateBattleAction(b,b.sides.A[0],{type:'item',itemId:'iron-shard'}).error,'not_battle_item');
+  assert.equal(validateBattleAction(b,b.sides.A[0],{type:'item',itemId:'bark-armor'}).error,'not_battle_item');
+  assert.equal(validateBattleAction(b,b.sides.A[0],{type:'item',itemId:'healing-herb',targetId:'h1'}).power,40);
+  assert.equal(validateBattleAction(b,b.sides.A[0],{type:'item',itemId:'ether-drop',targetId:'h1'}).power,25);
 });
 
 function sideBattle(over={}) {
@@ -122,6 +132,24 @@ test('Depths side battle: validate, submit, auto, resolve round',()=>{
   assert.equal(res.ended,false);assert.equal(b.round,2);
   assert.ok(b.sides.B[0].hp<40);assert.ok(res.events.some(e=>e.kind==='damage'));
   assert.equal(b.expiresAt,1000+BATTLE_TIMEOUT_MS);
+});
+test('Depths side battle: turn order rolls initiative once per actor and is recorded (F18)',()=>{
+  const b=sideBattle();
+  b.sides.A[0].spd=20; b.sides.B[0].spd=5;
+  submitBattleAction(b,'h1',{type:'attack',targetId:'m:bat'});
+  submitBattleAction(b,'m:bat',{type:'attack',targetId:'h1'});
+  resolveBattleRound(b,()=>0.5,1000);
+  assert.deepEqual(b.turnOrder.map(t=>t.id),['h1','m:bat']);
+  assert.equal(b.turnOrder[0].init,21.5);
+  assert.equal(b.turnOrder[1].init,6.5);
+  // A slower actor can still act first when its initiative roll is higher.
+  const b2=sideBattle();
+  b2.sides.A[0].spd=10; b2.sides.B[0].spd=9;
+  submitBattleAction(b2,'h1',{type:'attack',targetId:'m:bat'});
+  submitBattleAction(b2,'m:bat',{type:'attack',targetId:'h1'});
+  const seq=[0,1]; let i=0; const rnd=()=> (i<seq.length ? seq[i++] : 0.5);
+  resolveBattleRound(b2,rnd,1000);
+  assert.deepEqual(b2.turnOrder.map(t=>t.id),['m:bat','h1']);
 });
 test('Depths side battle: defend halves, skills, standby Tame Burst',()=>{
   const b=sideBattle();

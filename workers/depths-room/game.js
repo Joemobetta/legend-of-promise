@@ -41,6 +41,10 @@ export {
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
+// DRAFT pass 16 (Hour 8, F32): the forge stops at tier 5 (tiers 1-3 unlock skills, 4-5 add stats).
+export const MAX_WEAPON_TIER = 5;
+// DRAFT pass 16 (Hour 8, F15): stored boss floors are retuned in place when this revision changes.
+export const BOSS_REV = 2;
 export const LAYOUT_REV = 14;
 // DRAFT FIX GATE: spawn on the open seal floor (was 96,256 = against the west wall/banner).
 export const ENTRY_X = 384;
@@ -307,6 +311,49 @@ export function makeCharacter({ id, name, hero = 'aldric', body = '', isAgent = 
   };
 }
 
+// DRAFT pass 16 (Hour 8, F7): gear HP/PP bonuses apply to the real max HP/PP everywhere, not only
+// inside a battle. One helper owns the bonus math for the HUD, battles, level-ups and respawns.
+export function gearBonuses(c) {
+  const tier = (c && c.weaponTier) || 0;
+  const path = (c && c.weaponPath) || 'blade';
+  let hp = path === 'aegis' ? 4 * tier : 0;
+  let pp = path === 'staff' ? 4 * tier : 0;
+  let atk = (path === 'aegis' ? 0 : path === 'staff' ? 1 : 2) * tier;
+  let def = path === 'aegis' ? 2 * tier : 0;
+  let spd = 0;
+  for (const eq of (c && c.equipment) || []) {
+    if (!eq) continue;
+    if (eq.slot === 'armor') def += Number(eq.def) || 0;
+    if (eq.slot === 'charm') hp += Number(eq.hp) || 0;
+    if (eq.slot === 'trinket') atk += Number(eq.atk) || 0;
+    if (eq.slot === 'boots') spd += Number(eq.spd) || 0;
+  }
+  return { hp, pp, atk, def, spd };
+}
+
+export function effectiveMaxHp(c) {
+  return (c.maxHp || 0) + gearBonuses(c).hp;
+}
+
+export function effectiveMaxPp(c) {
+  return (c.maxPp || 0) + gearBonuses(c).pp;
+}
+
+export function clampToEffective(c) {
+  c.hp = Math.max(0, Math.min(effectiveMaxHp(c), Math.round(Number(c.hp) || 0)));
+  c.pp = Math.max(0, Math.min(effectiveMaxPp(c), Math.round(Number(c.pp) || 0)));
+  return c;
+}
+
+// DRAFT pass 16 (Hour 8, F36): clearing a floor or descending restores 10% of max PP.
+export function restorePp(character, fraction = 0.1) {
+  const max = effectiveMaxPp(character);
+  const before = Math.max(0, Math.round(Number(character.pp) || 0));
+  const gain = Math.max(1, Math.round(max * fraction));
+  character.pp = Math.min(max, before + gain);
+  return character.pp - before;
+}
+
 export function normalizeCharacter(raw) {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
   const base = makeCharacter({
@@ -340,9 +387,9 @@ export function normalizeCharacter(raw) {
     gold: Math.max(0, Math.floor(Number(raw.vault && raw.vault.gold) || 0)),
     loot: normalizeLoot(raw.vault && raw.vault.loot),
   };
-  // DRAFT PASS 3: keep saved HP/PP inside their maxima.
-  out.hp = Math.max(0, Math.min(out.maxHp, Math.round(Number(out.hp) || out.maxHp)));
-  out.pp = Math.max(0, Math.min(out.maxPp, Math.round(Number(out.pp) || out.maxPp)));
+  // DRAFT PASS 3 / pass 16 (F7): keep saved HP/PP inside their real maxima (base + gear).
+  out.hp = Math.max(0, Math.min(effectiveMaxHp(out), Math.round(Number(out.hp) || out.maxHp)));
+  out.pp = Math.max(0, Math.min(effectiveMaxPp(out), Math.round(Number(out.pp) || out.maxPp)));
   out.depth = Math.max(1, Math.floor(Number(out.depth) || 1));
   out.deepestDepth = Math.max(out.depth, Math.floor(Number(out.deepestDepth) || 1));
   out.roomIndex = clampNum(out.roomIndex, 0, MAX_ROOM_COUNT - 1, 0);
@@ -370,10 +417,10 @@ export function publicCharacter(c) {
     exp: c.exp,
     expToNext: expToNext(c.level),
     lifetimeExp: c.lifetimeExp || 0,
-    hp: c.hp,
-    maxHp: c.maxHp,
-    pp: c.pp,
-    maxPp: c.maxPp,
+    hp: Math.min(effectiveMaxHp(c), Math.max(0, Math.round(c.hp))),
+    maxHp: effectiveMaxHp(c),
+    pp: Math.min(effectiveMaxPp(c), Math.max(0, Math.round(c.pp))),
+    maxPp: effectiveMaxPp(c),
     atk: c.atk,
     def: c.def,
     spd: c.spd,
@@ -386,8 +433,8 @@ export function publicCharacter(c) {
     team: (c.team || []).map((i) => ({ ...i })),
     weaponTier: c.weaponTier || 0,
     weaponPath: c.weaponPath || 'blade',
-    attackPower: (c.atk || 0) + (c.weaponPath === 'aegis' ? 0 : c.weaponPath === 'staff' ? 1 : 2) * (c.weaponTier || 0),
-    defensePower: (c.def || 0) + (c.weaponPath === 'aegis' ? 2 * (c.weaponTier || 0) : 0) + (c.equipment || []).reduce((n, e) => n + (e && e.slot === 'armor' ? Number(e.def) || 0 : 0), 0),
+    attackPower: (c.atk || 0) + gearBonuses(c).atk,
+    defensePower: (c.def || 0) + gearBonuses(c).def,
     quests: { ...(c.quests || {}) },
     gold: c.gold || 0,
     deepestDepth: c.deepestDepth || 1,
@@ -425,8 +472,8 @@ export function grantExp(character, amount) {
     character.atk += 3;
     character.def += 2;
     character.spd += 1;
-    character.hp = character.maxHp;
-    character.pp = character.maxPp;
+    character.hp = effectiveMaxHp(character);
+    character.pp = effectiveMaxPp(character);
     events.push({
       kind: 'level_up',
       text: `${character.name} reached level ${character.level}! Stats rise and HP/PP are restored.`,
@@ -1042,7 +1089,11 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   if (d % 10 === 0) {
     const bossT = pool[pool.length - 1];
     const bossName = `${BOSS_TITLES[(Math.floor(d / 10) - 1) % BOSS_TITLES.length]} of Depth ${d}`;
-    const bossHp = Math.round(bossT.hp * hpScale * 1.9);
+    // DRAFT pass 16 (Hour 8, F15): tune bosses for the arrival level. Depth 10: HP x1.7 and ATK x0.98
+    // (about 343 HP / 46 ATK, was 383 / 52). Depth 20+: ATK x0.74 (about 53 ATK, was 78), HP stays x1.9.
+    const bossHpMul = d <= 10 ? 1.7 : 1.9;
+    const bossAtkMul = d <= 10 ? 0.98 : 0.74;
+    const bossHp = Math.round(bossT.hp * hpScale * bossHpMul);
     bossId = `d${d}-boss`;
     enemies.push({
       id: bossId,
@@ -1059,7 +1110,7 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
       y: layout && layout.bossSpawn ? layout.bossSpawn.y : 356,
       maxHp: bossHp,
       hp: bossHp,
-      atk: Math.round(bossT.atk * atkScale * 1.1),
+      atk: Math.round(bossT.atk * atkScale * bossAtkMul),
       def: Math.round(bossT.def * defScale * 1.35),
       spd: bossT.spd + Math.floor(d / 3),
       exp: Math.round(bossT.exp * expScale * 4),
@@ -1085,6 +1136,7 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     theme,
     npc,
     bossId,
+    bossRev: BOSS_REV,
     rooms,
     roomSolids,
     enemies,
@@ -1111,6 +1163,22 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
   // DRAFT HOUR-1 FIX: never return a floor with a sealed door lane or an out-of-reach spawn.
   repairFloorReachability(floor);
   return floor;
+}
+
+// DRAFT pass 16 (Hour 8, F15): retune a stored boss floor in place (keeps every other bit of progress).
+export function retuneFloorBoss(floor, worldSeed = DEPTHS_WORLD_SEED) {
+  if (!floor || !floor.bossId || (floor.bossRev || 1) >= BOSS_REV) return false;
+  const fresh = generateFloor(floor.depth, worldSeed);
+  const freshBoss = fresh.enemies.find((e) => e.isBoss);
+  const boss = (floor.enemies || []).find((e) => e.isBoss);
+  if (!freshBoss || !boss) return false;
+  const wasFull = boss.hp >= boss.maxHp;
+  boss.maxHp = freshBoss.maxHp;
+  boss.atk = freshBoss.atk;
+  boss.def = freshBoss.def;
+  boss.hp = wasFull ? boss.maxHp : Math.min(boss.maxHp, Math.max(1, boss.hp));
+  floor.bossRev = BOSS_REV;
+  return true;
 }
 
 // DRAFT PASS 5: upgrade an existing floor in place with its pack room, keeping all other progress.
@@ -1178,6 +1246,8 @@ export function publicFloor(floor, { includeEnemies = true } = {}) {
           y: e.y,
           hp: e.hp,
           maxHp: e.maxHp,
+          atk: e.atk,
+          def: e.def,
           isBoss: !!e.isBoss,
           packId: e.packId || null,
           alive: !!e.alive,
@@ -1278,23 +1348,10 @@ export function makeHeroCombatant(c, side) {
   // Each forged tier unlocks one weapon skill (tier 1, 2, 3).
   const tier = c.weaponTier || 0;
   const path = c.weaponPath || 'blade';
-  const atkBonus = (path === 'aegis' ? 0 : path === 'staff' ? 1 : 2) * tier;
-  const defBonus = path === 'aegis' ? 2 * tier : 0;
-  const hpBonus = path === 'aegis' ? 4 * tier : 0;
-  const ppBonus = path === 'staff' ? 4 * tier : 0;
-  // Equipment slots (beyond weapon paths): armor DEF, charm HP, trinket ATK, boots SPD.
-  let equipDef = 0;
-  let equipHp = 0;
-  let equipAtk = 0;
-  let equipSpd = 0;
-  for (const eq of c.equipment || []) {
-    if (eq && eq.slot === 'armor') equipDef += Number(eq.def) || 0;
-    if (eq && eq.slot === 'charm') equipHp += Number(eq.hp) || 0;
-    if (eq && eq.slot === 'trinket') equipAtk += Number(eq.atk) || 0;
-    if (eq && eq.slot === 'boots') equipSpd += Number(eq.spd) || 0;
-  }
-  const maxHp = c.maxHp + hpBonus + equipHp;
-  const maxPp = c.maxPp + ppBonus;
+  // DRAFT pass 16 (Hour 8, F7): one helper owns weapon-path and equipment bonuses.
+  const g = gearBonuses(c);
+  const maxHp = c.maxHp + g.hp;
+  const maxPp = c.maxPp + g.pp;
   const skills = (c.skills || []).map((s) => ({ ...s }));
   if (tier >= 1) skills.push({ id: 'weapon-cleave', name: path === 'staff' ? 'Arcane Bolt' : path === 'aegis' ? 'Shield Bash' : 'Cleave', element: c.element, pp: 5, power: 34, target: 'enemy' });
   if (tier >= 2) skills.push({ id: 'weapon-tempest', name: path === 'staff' ? 'Starfall' : path === 'aegis' ? 'Bulwark Wave' : 'Tempest Edge', element: c.element, pp: 9, power: 24, target: 'allEnemies' });
@@ -1318,9 +1375,9 @@ export function makeHeroCombatant(c, side) {
     maxHp,
     pp: Math.min(maxPp, Math.max(0, Math.round(c.pp))),
     maxPp,
-    atk: c.atk + atkBonus + equipAtk,
-    def: c.def + defBonus + equipDef,
-    spd: c.spd + equipSpd,
+    atk: c.atk + g.atk,
+    def: c.def + g.def,
+    spd: c.spd + g.spd,
     skills,
     djinn: (c.djinn || []).map((d) => {
       // DRAFT LOP Standard: each Tame out gets its own HP/PP for the battle HUD cards.
@@ -1449,6 +1506,7 @@ export function publicBattle(battle) {
     phase: battle.phase,
     winnerSide: battle.winnerSide,
     escaped: !!battle.escaped,
+    turnOrder: (battle.turnOrder || []).map((t) => ({ ...t })),
     expiresAt: battle.expiresAt,
     timerPaused: !!battle.timerPausedAt,
     sides: {
@@ -1468,8 +1526,8 @@ export function respawnAtEntry(character, fullHeal = true) {
   character.y = ENTRY_Y;
   character.facing = 'right';
   if (fullHeal) {
-    character.hp = character.maxHp;
-    character.pp = character.maxPp;
+    character.hp = effectiveMaxHp(character);
+    character.pp = effectiveMaxPp(character);
   }
   character.updatedAt = Date.now();
   return character;
@@ -1494,8 +1552,8 @@ export function hatchEgg(character) {
 export function applyPveVictory(character, battle) {
   const hero = findCombatant(battle, character.id);
   if (hero) {
-    character.hp = Math.min(character.maxHp, Math.max(1, Math.round(hero.hp)));
-    character.pp = Math.min(character.maxPp, Math.max(0, Math.round(hero.pp)));
+    character.hp = Math.min(effectiveMaxHp(character), Math.max(1, Math.round(hero.hp)));
+    character.pp = Math.min(effectiveMaxPp(character), Math.max(0, Math.round(hero.pp)));
   }
   const reward = battle.reward || { exp: 0, gold: 0, drops: [] };
   const events = [];
@@ -1555,8 +1613,8 @@ export function applyPvpVictory(battle, winnerSide, winner, loser) {
   const loserC = findCombatant(battle, loser.id);
   const events = [];
   if (winnerC) {
-    winner.hp = Math.min(winner.maxHp, Math.max(1, Math.round(winnerC.hp)));
-    winner.pp = Math.min(winner.maxPp, Math.max(0, Math.round(winnerC.pp)));
+    winner.hp = Math.min(effectiveMaxHp(winner), Math.max(1, Math.round(winnerC.hp)));
+    winner.pp = Math.min(effectiveMaxPp(winner), Math.max(0, Math.round(winnerC.pp)));
   }
   // JaySmokey's rule (relayed by Navi): loser keeps level, stats and gold;
   // winner takes ALL loser loot + accumulated XP pool only.
