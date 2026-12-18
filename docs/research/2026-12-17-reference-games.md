@@ -5,6 +5,7 @@
 - Product name: **Legend of Promise** (LOP).
 - Scope: 15 web pages about Golden Sun 1 and 2, The Legend of Zelda: A Link to the Past, retro JRPG design, Asda Story, and Regnum Online (Champions of Regnum).
 - Unchanged on purpose: turn timer, formation switching, depth-10 boss tuning, Floor 1 lush remake, and Bogey's Golden Clouds work.
+- **Firecrawl follow-up pass (2026-12-18)**: 12 more sources are merged in the companion file [2026-12-17-reference-games-firecrawl.md](2026-12-17-reference-games-firecrawl.md) and summarized at the end of this report. Ideas found only by the Firecrawl pass are marked **NEW (Firecrawl)**. The companion file notes the 10 full scrape URLs plus 2 snippet sources that Firecrawl actually read.
 
 ## How to read this report
 
@@ -283,3 +284,53 @@ Each idea is ranked by fit with what already exists, player value, and low risk.
 15. https://mmos.com/review/champions-of-regnum
 
 Extra pages skimmed for background only (not counted in the 15): Regnum Online Wiki Classes, Wikipedia entries for Asda Story and Champions of Regnum, a GamesIndustry.biz Asda Story update note, and the Nintendo Japan Djinn/class page. Their points were not needed for the final ranking.
+
+## Firecrawl follow-up pass (added 2026-12-18)
+
+Full source records and the merged ranked list are in [2026-12-17-reference-games-firecrawl.md](2026-12-17-reference-games-firecrawl.md). This section is the short merge for readers of this file only.
+
+### Sources Firecrawl actually read
+- https://en.wikipedia.org/wiki/Golden_Sun
+- https://en.wikipedia.org/wiki/Golden_Sun_(video_game)
+- https://en.wikipedia.org/wiki/Golden_Sun:_The_Lost_Age
+- https://en.wikipedia.org/wiki/The_Legend_of_Zelda:_A_Link_to_the_Past
+- https://www.vg247.com/a-link-to-the-past-deep-dive-part-4-why-a-link-to-the-pasts-dungeons-were-perfect
+- https://en.wikipedia.org/wiki/Asda_Story
+- https://mmos.com/games/asda-global
+- https://regnum.fandom.com/wiki/Game_Overview
+- https://www.championsofregnum.com/index.php?l=1&sec=2&subsec=10
+- https://www.championsofregnum.com/index.php?l=1&sec=2&subsec=9
+- https://sinisterdesign.net/12-ways-to-improve-turn-based-rpg-combat-systems/
+- QoL snippets: https://www.reddit.com/r/JRPG/comments/164h5oa/quality_of_life_features_a_modern_jrpg_absolutely/ and https://www.dualshockers.com/jrpgs-that-aged-like-milk/
+
+### Highlighted new ideas from the Firecrawl pass
+These are in the merged ranked list in the companion file. Rank numbers below are from that merged list.
+
+| Rank | New idea | Source | Legend of Promise hook | Size |
+| --- | --- | --- | --- | --- |
+| 2 | Retarget a queued action to the next living enemy when its target is already down | Golden Sun: The Lost Age (Wikipedia) | `workers/depths-room/game.js` (`pickFoe`), `src/play/engine/battle.js` (`resolveEnemyTarget`). Both engines already retarget; make the rule clear, the same, and logged. | S |
+| 7 | Self-contained floors: the floor's key or tool sits inside that floor | VG247 (Jeremy Parish) | `floor-layouts.js`, `generateFloor` in `workers/depths-room/game.js`, `src/play/depths-client.js` | S–M |
+| 8 | Readable odd-color or odd-tile signals before puzzles | VG247 (Jeremy Parish) | `src/play/depths-client.js` room drawing, `floor-layouts.js`, art crops | S |
+| 11 | Tames as set/standby class-and-skill engines | Golden Sun (2001) Wikipedia | `workers/depths-room/game.js` (`HEROES`, `tames`, djinn states), `src/play/depths-client.js` (`formationSlots`) | M–L (needs Smokey) |
+| 12 | One small skill used in both battle and the field | Golden Sun series Wikipedia | `workers/depths-room/game.js` skills, `src/play/scenes/world.js` field spots, `floor-layouts.js` | M |
+| 15 | Party markers on the map and party status | Champions of Regnum Parties and Clans | `docs/WORLD-ROOM.md` room snapshot, `src/play/room.js`, `src/play/depths-client.js` player list | M |
+| 17 | Level brackets for shared threats | Asda Story Wikipedia; Regnum wiki | `workers/depths-room/game.js` challenge rules, `workers/depths-room/index.js`, `src/play/depths-client.js` | S–M (needs Smokey) |
+| 18 | Enemy roles: bruiser, ranged, healer, buffer, ambusher | SinisterDesign; Asda Story criticism | `workers/depths-room/game.js` (`MONSTER_TEMPLATES`), `src/play/depths-client.js` enemy display | M (DRAFT, needs Smokey) |
+| 19 | Titles over names for small deeds | Asda Story Wikipedia; Asda review | `src/play/scenes/world.js` nameplates, `src/play/depths-client.js` name tags, `game.js` character and leaderboard | S–M |
+| 20 | Digging or gathering outside towns with level-scaled results | Asda Story Wikipedia | `src/play/scenes/world.js` interact, `src/play/data.js`, `src/play/home-base.js` inventory | M |
+| 21 | Soul Mate style offline growth (stored XP for an offline partner) | Asda Story Wikipedia; RPGamer impression | `workers/depths-room/index.js` character storage, `docs/WORLD-ROOM.md`, `src/play/depths-client.js` | L (needs Smokey) |
+| 22 | Multi-step group goals with partial rewards and a way to undo a step | Champions of Regnum Invasions guide | `workers/depths-room/index.js` room state and alarms, `docs/WORLD-ROOM.md` | L (needs Smokey) |
+| 23 | Subclass split per tier (offensive or supportive) | Regnum wiki; Asda Story Wikipedia | `workers/depths-room/game.js` (`HEROES`, `BODIES`, `makeCharacter`), client and Home Base UI | L (needs Smokey) |
+| 26 | Party quest credit for every member who takes part, plus a group bonus | Champions of Regnum Parties and Clans | `workers/depths-room/game.js` rewards, `src/play/home-base.js` quests | M–L (needs party design and Smokey) |
+| 27 | Side objectives inside battles (protect, harvest, capture) | SinisterDesign | `workers/depths-room/game.js` battle setup, `src/play/depths-client.js` | M–L (needs Smokey) |
+| 28 | Discipline-style progression (unlock and strengthen skills) | Regnum wiki | `workers/depths-room/game.js` hero skills and level-up | L (needs Smokey) |
+| 29 | Socket gear (Sowels-style stat gems) | Asda Story Wikipedia | `src/play/home-base.js` equipment, `workers/depths-room/game.js` loot and shop | M–L |
+| 30 | QoL pass: fast text, safe scene skip, clear next-step line, battle log | r/JRPG QoL thread; DualShockers; Neta pacing | `src/play/scenes/battle.js`, `src/play/depths-client.js`, `src/play/ui.js` | S–M |
+
+### Merge notes
+- Rank 6 in the merged list (one theme per floor, boss tests the lesson) combines pass-1 idea 11 with the Firecrawl VG247 read. Depth-10 boss tuning stays DRAFT.
+- Rank 11 (Tames as class engine) and rank 13 (loadout preview) are linked. The preview card can come first without changing any battle rule.
+- Rank 15 (party markers) expands pass-1 idea 8 (companion presence list). Rank 17 (level brackets) expands pass-1 idea 9 (PvP level band). Rank 19 (titles over names) expands pass-1 idea 13 (title badges).
+- Rank 2 is a polish item, not a bug fix: both battle engines already retarget when a target dies. The server picks the first living enemy; the local engine picks a random living enemy.
+- The Firecrawl notes also argue that a visible countdown is better than a hidden auto-guard for the turn timer. This stays a question for Smokey; no timer was invented.
+- No code changes and nothing deployed in this follow-up pass. Bogey's Golden Clouds work was not touched.
