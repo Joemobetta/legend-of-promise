@@ -12,7 +12,7 @@ async function http(path, { method = 'GET', body } = {}) {
   return { status: res.status, data };
 }
 class Bot {
-  constructor(token) { this.token = token; this.character = null; this.state = null; this.battles = new Map(); this.lastEnd = null; this.errors = []; this.reports = []; this._badLanes = new Set(); this._enemyBadLanes = new Set(); this._enemyTriedFor = null; this._lastCross = null; }
+  constructor(token) { this.token = token; this.character = null; this.state = null; this.battles = new Map(); this.lastEnd = null; this.errors = []; this.reports = []; this._enemyBadLanes = new Set(); this._enemyTriedFor = null; this._laneDepth = null; this._lastCross = null; }
   async connect() {
     const proto = BASE.startsWith('https') ? 'wss' : 'ws';
     this.ws = new WebSocket(`${proto}://${new URL(BASE).host}/api/lop/depths/ws?token=${encodeURIComponent(this.token)}`);
@@ -292,7 +292,7 @@ class Bot {
       // middle of a side wall).
       const my = this.me().y;
       // Lanes that already dropped us into a dead-end pocket for this room are skipped.
-      const laneBad = (l) => this._badLanes.has(`${target}:${l}`) || this._enemyBadLanes.has(`${target}:${l}`);
+      const laneBad = (l) => this._enemyBadLanes.has(`${this.character.depth}:${target}:${l}`);
       const lanes = [428, 256, 340, 410, 430, 180, 110].filter((l) => !laneBad(l));
       if (my >= 205 && my <= 425 && !laneBad(my)) lanes.unshift(my);
       let changed = false;
@@ -421,6 +421,7 @@ class Bot {
     return end;
   }
   async clearFloor() {
+    if (this._laneDepth !== this.character.depth) { this._laneDepth = this.character.depth; this._enemyBadLanes.clear(); this._enemyTriedFor = null; }
     const killed = new Set();
     const lastRoom = Math.max(2, this.state?.chest?.roomIndex ?? 2, this.state?.ladder?.roomIndex ?? 2);
     for (let pass = 0; pass < 2; pass += 1) {
@@ -444,8 +445,8 @@ class Bot {
             // Lanes that fail for one enemy are remembered for this enemy only: another enemy in the
             // same room can live behind that lane's pocket (depth 12 room 3).
             if (this._enemyTriedFor !== e.id) { this._enemyTriedFor = e.id; this._enemyBadLanes.clear(); }
-            if (this._lastCross && this._lastCross.to === room) this._enemyBadLanes.add(`${room}:${this._lastCross.lane}`);
-            if (process.env.ADV_DEBUG) console.log('DBG enemy unreachable from this spot; backing out, bad lanes', [...this._badLanes, ...this._enemyBadLanes].join(','));
+            if (this._lastCross && this._lastCross.to === room) this._enemyBadLanes.add(`${this.character.depth}:${room}:${this._lastCross.lane}`);
+            if (process.env.ADV_DEBUG) console.log('DBG enemy unreachable from this spot; backing out, bad lanes', [...this._enemyBadLanes].join(','));
             if (room > 0) await this.goToRoom(room - 1).catch(() => {});
             continue;
           }

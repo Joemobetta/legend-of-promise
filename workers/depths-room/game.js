@@ -812,44 +812,64 @@ export function repairFloorReachability(floor) {
   let changed = false;
   const layoutSolids = (i) => (Array.isArray(floor.roomSolids) && Array.isArray(floor.roomSolids[i]) ? floor.roomSolids[i] : null);
   const reachFor = (i) => reachableCellsForRoom(floor, i);
-  const dropLowestSolid = (i) => {
-    const list = layoutSolids(i);
-    if (!list || !list.length) return false;
+  const ptsFor = (i) => {
     const pts = [];
     if (floor.chest && floor.chest.roomIndex === i) pts.push(floor.chest);
     if (floor.ladder && floor.ladder.roomIndex === i) pts.push(floor.ladder);
-    const nearPt = (s, p, pad = 54) => s.x < p.x + pad && s.x + s.w > p.x - pad && s.y < p.y + pad && s.y + s.h > p.y - pad;
-    let pick = null;
-    for (let k = 0; k < list.length; k += 1) {
-      const s = list[k];
-      if (pts.some((p) => nearPt(s, p))) continue;
-      if (!pick || s.y + s.h > pick.s.y + pick.s.h || (s.y + s.h === pick.s.y + pick.s.h && s.h > pick.s.h)) pick = { s, k };
+    return pts;
+  };
+  const nearPt = (s, p, pad = 54) => s.x < p.x + pad && s.x + s.w > p.x - pad && s.y < p.y + pad && s.y + s.h > p.y - pad;
+  // DRAFT pass 11 audit fix: drop only solids whose removal repairs the room. Each step scores the
+  // candidates bottom-most first (decor chunks), skips solids near the chest/ladder, and keeps the
+  // one that best improves the room; if no single drop helps (chunked props that only open when
+  // several chunks are gone) it falls back to the bottom-most one. Restored candidates cost nothing.
+  const repairByDrops = (i, ok, maxDrops) => {
+    let drops = 0;
+    let reach = reachFor(i);
+    while (!ok(reach) && drops < maxDrops) {
+      const list = layoutSolids(i);
+      if (!list || !list.length) break;
+      const pts = ptsFor(i);
+      const order = list
+        .map((s, k) => ({ s, k }))
+        .filter(({ s }) => !pts.some((p) => nearPt(s, p)))
+        .sort((a, b) => b.s.y + b.s.h - (a.s.y + a.s.h) || b.s.h - a.s.h);
+      if (!order.length) break;
+      const score = (r) => r.cells.length + (r.east ? 1e5 : 0);
+      const baseScore = score(reach);
+      let pickK = -1;
+      for (const { k } of order) {
+        const [removed] = list.splice(k, 1);
+        const r2 = reachFor(i);
+        list.splice(k, 0, removed);
+        if (ok(r2)) { pickK = k; break; }
+        if (pickK === -1 && score(r2) < baseScore) { pickK = k; break; }
+        if (pickK === -1) pickK = k;
+      }
+      if (pickK === -1) pickK = order[0].k;
+      list.splice(pickK, 1);
+      reach = reachFor(i);
+      drops += 1;
+      changed = true;
     }
-    if (!pick) return false;
-    list.splice(pick.k, 1);
-    return true;
+    return reach;
   };
   for (let i = 0; i < floor.rooms.length; i += 1) {
     const room = floor.rooms[i];
     if (!room || !room.bounds) continue;
-    let reach = reachFor(i);
-    let guard = 0;
-    while ((!reach.cells.length || (room.doorEast && !reach.east)) && guard < 8) {
-      if (!dropLowestSolid(i)) break;
-      changed = true;
-      guard += 1;
-      reach = reachFor(i);
+    // A room after the first is seeded only from the previous room's east door rows. If the
+    // previous room cannot reach its east door, no solid dropped here can help: leave this room alone.
+    if (i > 0) {
+      const back = reachFor(i - 1);
+      if (!back || !back.eastYs.length) continue;
     }
+    let reach = reachFor(i);
+    reach = repairByDrops(i, (r) => r.cells.length > 0 && (!room.doorEast || r.east), 8);
     for (const key of ['chest', 'ladder']) {
       const obj = floor[key];
       if (!obj || obj.roomIndex !== i) continue;
-      let tries = 0;
-      while (reach.cells.length && !cellsNear(reach.cells, obj.x, obj.y, REACH) && tries < 6) {
-        if (!dropLowestSolid(i)) break;
-        changed = true;
-        tries += 1;
-        reach = reachFor(i);
-      }
+      if (!reach.cells.length) break;
+      reach = repairByDrops(i, (r) => r.cells.length > 0 && cellsNear(r.cells, obj.x, obj.y, REACH), 6);
     }
     if (!reach.cells.length) continue;
     const roomEnemies = floor.enemies.filter((e) => e.roomIndex === i);

@@ -4,7 +4,7 @@ Date: 2026-12-18. Scope: Hour 3 of the plan in `docs/audits/2026-12-18-hour1-pla
 
 ## 1. Result in one paragraph
 
-The bot hero `BuffyHour1` started this hour stuck in Depth 6 (6 of 11 monsters left, 21 recorded defeats) and ended on **Depth 13, level 8**, with **Depths 6–12 all cleared** (chests opened, ladders unlocked), **125 monster kills**, **5,401 gold**, and **the Depth 10 boss beaten**. To get there I fixed the floor layouts / movement model that were sealing rooms (P0), then recorded the boss fight. The Depth 10 boss is beatable at level 6 but knife-edge: the bot lost at least 7 recorded attempts and won on the 8th, ending at 31/227 HP and 4/95 PP after 19 rounds. The Depth 20 boss, forecast against the level-10 hero who arrives there, is **unwinnable on paper** (boss DPS 67.6/turn vs a 58 HP heal that costs 6 PP); tune notes are in §5.
+The bot hero `BuffyHour1` started this hour stuck in Depth 6 (6 of 11 monsters left) and ended on **Depth 13, level 8**, with **Depths 6–12 all cleared** (chests opened, ladders unlocked), **125 monster kills**, **5,401 gold**, and **the Depth 10 boss beaten**. To get there I fixed the floor layouts / movement model that were sealing rooms (P0), then recorded the boss fight. The Depth 10 boss is beatable at level 6 but knife-edge: the bot lost at least 7 recorded attempts and won on the 8th, ending at 31/227 HP and 4/95 PP after 19 rounds. The Depth 20 boss, forecast against the level-10 hero who arrives there, is **unwinnable on paper** (boss DPS 67.6/turn vs a 58 HP heal that costs 6 PP); tune notes are in §5.
 
 ## 2. What was played (live site, `BuffyHour1`)
 
@@ -17,8 +17,8 @@ Bot: `workers/depths-room/advance.mjs` on the live worker (`https://legend-of-pr
 | 8 | 5 | 0/14 | – | opened | unlocked | cleared after layout repair (room 2: 4 solids dropped, 26px gap / 6px strip reopened) |
 | 9 | 5 | 0/14 | – | opened | unlocked | cleared |
 | 10 | 5 | 0/15 | d10-boss dead | opened | unlocked | **boss beaten on 8th recorded attempt** |
-| 11 | 5 | 0/14 | – | opened | unlocked | 10 fights, 1 defeat (Rift Chimera), ~38 rounds |
-| 12 | 5 | 0/14 | – | opened | unlocked | 9 fights, 0 defeats, ~40 rounds after the door fix |
+| 11 | 5 | 0/14 | – | opened | unlocked | 10 fights, 1 defeat (Rift Chimera) |
+| 12 | 5 | 0/14 | – | opened | unlocked | 9 fights, 0 defeats, 38 rounds after the door fix |
 | 13 | 5 | 14/14 alive | – | closed | locked | hero enters at 384,340 |
 
 Final live character (`/api/lop/depths/character`): `BuffyHour1`, **depth 13 / deepest 13**, **level 8** (exp 398 / next 3840), **HP 182/243**, **PP 20/109**, ATK 55, DEF 38, SPD 25, **gold 5,401**, **kills 125**, weapon `blade` tier 3 (+6 ATK), equipment `oak-ward` (+4 DEF), `sun-charm` (+12 HP), `sun-beads` (+2 ATK), `moss-boots` (+2 SPD), skills Flame Slash (5 PP, 38), Flare Wave (9 PP, 26 all), Rally (6 PP, heal 30 + 0.4·ATK), Djinn Ember (Mars, set).
@@ -42,11 +42,13 @@ Fixes (pass 11, worker):
 1. **`slideStep` in `tryMove` (`game.js`)**: a 13 px tick that is blocked now tries a half step on x, then on y (and 4 px fallbacks), so the hero can enter 10–13 px slots the collision model already allows. Full steps stay identical.
 2. **`doorSpot` moved to `game.js` and fixed**: y range is now `[minY + HERO_RADIUS, maxY - HERO_RADIUS]` (16..432 on a 76..444 room) and the lane list is `[yPref, ENTRY_Y, 300, 212, 350, 160, 144, 430, 420, 256]`. Crossing at y=428 now lands at (140, 428) in the Depth 12 room 3 bottom strip. `index.js` imports it (no local copy).
 3. **`reachableCellsForRoom` rewritten (`game.js`)**: hero clearance = `HERO_RADIUS + 6` (was ±0), west→east crossing rows come from the **previous room's reachable east rows** and the room to the west must be enterable from the east (flag + east rows), and cells in room i>0 are seeded only near the **real `doorSpot()` landing** for each previous-room crossing row (was: every west-edge row, which let pockets pass). Pockets and props behind them are no longer "reachable".
-4. **`repairFloorReachability`** now runs on the stricter model (drop the outermost non-essential prop rect of the offending room when the exit, a chest, the ladder, the NPC or an enemy is cut off; move an enemy to a connected cell as last resort). `generateFloor` calls it, and the worker repairs stored floors in place on load (LAYOUT_REV unchanged at 14).
+4. **`repairFloorReachability`** now runs on the stricter model and is minimal: each drop step tries the room's solids bottom-most first (skipping solids near the chest/ladder), keeps the candidate that best improves reach, restores candidates that do not help, and falls back to the bottom-most one only when no single drop helps (chunked props that open only when several chunks are gone). A room after the first is skipped when the previous room cannot reach its east door (dropping solids there cannot help). An enemy still outside the reachable cells is moved to the nearest connected cell as last resort. `generateFloor` calls it; the worker repairs stored floors in place on load (LAYOUT_REV unchanged at 14).
 5. **Bot (`advance.mjs`)**: LANES unchanged; lanes that fail for one enemy are now remembered **per enemy** (`_enemyBadLanes`, cleared when the target enemy changes) instead of globally, because different enemies in the same room can live behind different door lanes (Depth 12 room 3: `d12-e6/e9` in the main/bottom area, `d12-e7/e8` only reachable from the top-left pocket). `goToRoom` filters both sets. Boss log/report capture and a `dumpReport` after each descend stay in.
 
 Effect:
-- `check-reach.mjs` local fresh floors 1–50: **0 issues** (before: Depth 12 issue, plus the old list). Solid drops on fresh layouts 1–50: **103 solids across 32 depths** (1:2, 2:2, 3:1, 5:1, 6:3, 7:2, 8:6, 9:2, 10:2, 11:1, 12:2, 13:2, 14:2, 15:2, 16:2, 17:4, 18:5, 19:3, 20:1, 21:3, 22:2, 23:4, 24:10, 25:10, 26:5, 27:4, 28:4, 29:6, 30:3, 31:3, 32:3, 35:1) — every one is a decorative chunk that the stricter model proves unnecessary.
+- `check-reach.mjs` local fresh floors 1–50: **0 issues** (before: Depth 12 issue, plus the old list). Solid drops on fresh layouts 1–50 total 101 across 32 depths, in two different groups: **89 are the existing pre-filters** in `generateFloor` (solids covering the spawn entry 44 px, or the chest/ladder 46 px — there since Hour 1), and only **10 are pass-11 reachability repairs in 8 rooms**: D6 r2 (1), D7 r2 (1), D8 r2 (3), D8 r3 (1), D10 r3 (1), D17 r2 (1), D18 r3 (1), D21 r3 (1). No enemy needed to be moved on fresh floors 1–50. (Pre-audit repair dropped 14 solids in those same rooms; the minimal repair restored 2 that were not needed and saved 1 in D8 r2 and 1 in D6 r2.)
+- Live stored floors already generated keep the repair result from earlier this hour (for example D8 room 2 live has 5 solids, a fresh D8 room 2 has 6) and stay consistent with their own stored roomSolids; all live floors 1–20 pass the strict audit (0 issues) and D6–D12 are cleared. The layout JSON source still has the original solids: moving these 10 fixes into `floor-layouts.js` (and bumping `LAYOUT_REV`) so stored and fresh floors agree is an Hour 8 follow-up.
+- Clearance note: `reachableCellsForRoom` uses `R = HERO_RADIUS + 6` (18 px, a 36 px corridor) as the audit/repair rule, while physics (`blockedAt`/`tryMove`) uses 12 px. The larger value is the bot's comfort clearance (the bot plans on a 6 px grid and moves in 13 px ticks with slide steps); a human can use narrower gaps. This is a deliberate rule, not physics — if it should be split into "hard reach" (12) and "comfort reach" (18), do it together with the layout-source fix.
 - `check-reach.mjs https://legend-of-promise.pages.dev`: LOCAL fresh 1–50 **0 issues**, LIVE stored floors 1–20 **0 issues** (after the worker loaded and repaired them in place).
 - Bot cleared Depth 6 → 12 without a single navigation lock; Depth 12 took 9 fights, 0 defeats.
 - Worker deploys this hour: `v5c07aed0` (slideStep), `d012cf86` (reach pad+12), `8687fcfa` (strict model + repair), `bdde3df0` (doorSpot landing seed + floorShell boss), plus the final redeploy after F8.
@@ -59,7 +61,7 @@ Layout enemies often sit 1–13 px outside the walkable rect: e.g. `d12-e7` at (
 
 Boss: **Vault Warden of Depth 10** (`d10-boss`), level 12, Mars, **weak Venus**, HP 383, ATK 52, DEF 37, SPD 17, exp 671, gold 327, room 1 (index, room 2 "Center Gearheart Boss Arena"), skills Rift Rend (power 56, single) and Ash Breath (power 34, allEnemies). Spawns alive on every floor state; floor 10 clear required all 15 enemies dead, chest opened, ladder unlocked.
 
-Hero at the fight: level 6, battle max HP **227** (215 on entry), PP **95**, ATK 57, DEF 38, SPD 25, skills Flame Slash (5 PP), Rally (6 PP, heals 53), items Healing Herb ×?/Ether Drop (bot uses them at low HP/PP), no Djinn or Tame actions.
+Hero at the fight: level 6, battle max HP **227** (215 on entry), PP **95**, ATK 57, DEF 38, SPD 25, skills Flame Slash (5 PP), Rally (6 PP, heals 53). The bot also uses Healing Herbs and Ether Drops when HP/PP run low (exact per-attempt item counts were not logged), and it issued no Djinn or Tame actions.
 
 | Attempt (recorded) | Result | Rounds | Hero end | Boss end (approx) |
 | --- | --- | --- | --- | --- |
@@ -72,7 +74,7 @@ Hero at the fight: level 6, battle max HP **227** (215 on entry), PP **95**, ATK
 | timed run #5 | defeat | 20 | 0/227 | alive |
 | timed run #6 | **victory** | **19** | **31/227 HP, 4/95 PP** | 0 |
 
-Earlier attempts in the long run were not logged (the `BOSS_FIGHT` line was added mid-hour), so the true count is **at least 7 defeats before the first win**. HP/PP per-round trace for the winning fight was not saved (the report JSON captured only the summary line: `BOSS_FIGHT victory round 19 heroHp 31/227 heroPp 4/95`); `out/hour3-run.json` / `out/hour3-run2.json` have `bossReports: []` because the boss died before the report-capture build.
+Earlier attempts in the longer bot run were not kept (its log was overwritten by later runs), so the recorded count is **at least 7 defeats before the first win**. The winning attempt ran with `ADV_REPORT` unset and its stdout was not saved to a file: only the summary line was recorded in the session (`BOSS_FIGHT victory round 19 heroHp 31/227 heroPp 4/95`). The report files `out/hour3-run.json` (saved at Depth 12 entry, 11 fights, 1 defeat) and `out/hour3-run2.json` (Depth 12 clear, 9 fights, 0 defeats) were written after the boss was dead, so both have `bossReports: []`. Per-round HP/PP trace of the winning fight is therefore missing; capture it on the Depth 20 attempt.
 
 ### 4.1 Why it is so hard — the numbers
 
@@ -105,16 +107,16 @@ Not reached this hour (hero stopped on Depth 13). Numbers from `generateFloor(20
 - **Cinder Tyrant of Depth 20** (`d20-boss`, level 22, Mars, weak Venus, HP 574, ATK 78, DEF 55, SPD 20, exp 974, gold 461, same 2 skills): basic `78 − 23 = 55` (≈57.8 w/ crit); cast `101.4 − 23 = 78.4` (≈82.3 w/ crit); **avg 67.6/turn**.
 - **Verdict: unwinnable on paper at lv 10.** Rally heals 58 < boss DPS 67.6, so healing forever solves nothing; the HP pool supports only 283/(67.6−58) turns of pure healing. Racing: 12 attacks + h heals needs `67.6·(12+h) ≤ 283 + 58·h` → impossible for any h. Even with unlimited PP the hero needs **56 heals**; only 10 fit. Hero dies around turn 14 with the boss at ~270 HP.
 
-| Hero lv | HP / PP / ATK / DEF | Flame | Boss DPS | Heal | Attacks | Heals fit | Heals needed | Result |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 283 / 123 / 69 / 46 | 49.1 | 67.6 | 58 | 12 | 10 | 56 | loses |
-| 12 | 311 / 137 / 75 / 50 | 51.5 | 65.5 | 60 | 12 | 12 | 87 | loses |
-| 14 | 339 / 151 / 81 / 54 | 53.9 | 63.4 | 62 | 11 | 16 | 260 | loses |
-| 16 | 367 / 165 / 87 / 58 | 56.3 | 61.3 | 65 | 11 | 18 | 83 | loses |
-| 18 | 395 / 179 / 93 / 62 | 58.7 | 59.2 | 67 | 10 | 21 | 25 | barely loses |
-| 20 | 423 / 193 / 99 / 66 | 61.1 | 57.1 | 70 | 10 | 23 | 12 | wins (~22 turns) |
+| Hero lv | HP / PP / ATK / DEF | Flame | Boss DPS | Heal | Attacks | Heals fit | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 283 / 123 / 69 / 46 | 49.1 | 67.6 | 58 | 12 | 10 | loses: DPS > heal (impossible for any number of heals) |
+| 12 | 311 / 137 / 75 / 50 | 51.5 | 65.5 | 60 | 12 | 12 | loses: DPS > heal (impossible) |
+| 14 | 339 / 151 / 81 / 54 | 53.9 | 63.4 | 62 | 11 | 16 | loses: DPS > heal (impossible) |
+| 16 | 367 / 165 / 87 / 58 | 56.3 | 61.3 | 65 | 11 | 18 | loses: needs 83 heals in 11 attack turns |
+| 18 | 395 / 179 / 93 / 62 | 58.7 | 59.2 | 67 | 10 | 21 | barely loses: needs 25 heals |
+| 20 | 423 / 193 / 99 / 66 | 61.1 | 57.1 | 70 | 10 | 23 | wins (needs 12 heals, ~22 turns) |
 
-So the boss is tuned for about **level 19–20**, while players reach it at **level 10**. Options (DRAFT, pick one in Hour 8):
+Where boss DPS ≥ heal, healing cannot keep up at all (each heal turn still loses HP), so those rows are impossible regardless of PP. Where DPS < heal, "needs heals" = `(DPS·attacks − HP) / (heal − DPS)` compared with the heals that fit in PP after the attacks. So the boss is tuned for about **level 19–20**, while players reach it at **level 10**. Options (DRAFT, pick one in Hour 8):
 
 1. **Lower ATK**: at lv 10 a winnable race needs boss DPS ≤ 39.2 → **ATK ≤ 53** (ATK 50 gives DPS 34.7, ~6 heals, 18 rounds). Recommended: **ATK 78 → 52** (same as D10) or 50, keep HP 574 (12–13 hero turns; total ~19–21 rounds, same shape as the D10 win).
 2. **Make casts use `skill.power` / real AoE** in `enemyAction` (see §4.3): a single-target Rift Rend (power 56 → `0.4·78+56−23 = 64.2`) plus an AoE Ash Breath (34 → `0.4·78+34−23 = 42.2`, hits Tames) gives the boss a real pattern. At ATK 78 that is still ~60+ DPS on one hero → combine with option 1 (ATK ~55–60).
@@ -157,9 +159,10 @@ Forecast for the whole stretch after Depth 13 (for Hour 4+): D13–D19 are regul
 - Live character API: final state in §2.
 - `npm test` 32/32, `npm run typecheck`, `npm run build` — see commit / final message.
 - Local fresh-state smoke (`wrangler dev --local --persist-to .wrangler/depths-state-h4`, `node workers/depths-room/smoke.mjs http://127.0.0.1:8787`) — result in final message.
-- Worker deployed (`wrangler deploy`, version `2ca93854-2598-4fdf-ab22-76319213706a`); live WS shell checked (see §6).
-- Pages deploy of the built bundle with the F8 hint (main sync / Pages build) — result in the final message.
-- Live UI: not clicked through this hour (no browser screenshots); F8 checked at WS-shell/build level only.
+- Worker deployed twice at the end of the hour (`wrangler deploy`: `2ca93854-2598-4fdf-ab22-76319213706a` with the F8 shell boss, then `4818b50a-8da8-45da-bbbf-f1138da66920` with the minimal repair); live WS shell checked (see §6); live `check-reach` after the final deploy: fresh 1–50 0 issues, stored 1–20 0 issues.
+- Pages production deployed from `dist` built on the synced commit (`wrangler pages deploy`, deployment `52fa845c`); live `/play` now serves `assets/index-BlUwg430.js`, which contains the new F8 hint (checked by string in the served bundle).
+- Local fresh-state smoke: `SMOKE_PASS 112 checks`.
+- Live UI: not clicked through this hour (no browser screenshots); F8 checked at WS-shell/build/bundle level only.
 
 ## 10. What I could not verify this hour
 
@@ -168,4 +171,7 @@ Forecast for the whole stretch after Depth 13 (for Hour 4+): D13–D19 are regul
 - Depth 14–19 by play (0 issues in `check-reach.mjs`, but not walked).
 - The bot's full clear of Depth 13 → 14 (ran out of this hour at the Depth 13 entry).
 - Home Base UI (hatch, shop, forge), PvP, mobile viewport, audio.
-- The F8 boss-hint text rendered in the browser (WS shell + build only).
+- The F8 boss-hint text rendered in the browser (WS shell + build + bundle string only).
+- Depth 20 boss tune numbers are a paper forecast (no play, no trace); they assume the current formulas and no crits/variance on the hero side.
+- Whether the 10 minimal repair drops look right in the art (each dropped solid is a layout prop chunk; none was inspected on screen).
+- Live stored floors and fresh floors can differ by a few props (see §3.1); not reconciled at the layout source yet.
