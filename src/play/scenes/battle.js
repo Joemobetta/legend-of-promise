@@ -23,9 +23,7 @@ const BATTLE_TEXT = {
   defeated: 'The Hollow Husk crumbles into dry husks.',
   victory: 'The grass settles. +6 EXP',
   spark: 'Seed Spark!',
-  attack: 'Hero attacks!',
   defend: 'Hero guards.',
-  guardUp: 'Guarding!',
   run: 'Got away safely.',
   notEnoughPp: 'Not enough PP.',
   fullHp: 'HP is already full.',
@@ -488,8 +486,8 @@ export class BattleScene {
         sfx('confirm');
         this.setMsg(e.text || BATTLE_TEXT.defend);
         this.effects.push({ type: 'guard', t0: performance.now(), ms: 600 });
-        if (actor.kind === 'hero') await this.playHeroAnim('defend', 460);
-        else if (actor.kind === 'comp') await this.playCompAnim('defend', 460);
+        if (actor.kind === 'hero') await this.playAnim('hero', 'defend', 460);
+        else if (actor.kind === 'comp') await this.playAnim('comp', 'defend', 460);
         continue;
       }
       if (e.anim !== 'lunge' && e.anim !== 'cast') continue;
@@ -502,9 +500,9 @@ export class BattleScene {
         sfx('confirm');
         this.setMsg('Hero listens…');
         this.effects.push({ type: 'cast', t0: performance.now(), ms: 480 });
-        if (actor.kind === 'hero') await this.playHeroAnim('cast', 480);
-        else if (actor.kind === 'comp') await this.playCompAnim('cast', 480);
-        else await this.playHuskAnim('cast', 480);
+        if (actor.kind === 'hero') await this.playAnim('hero', 'cast', 480);
+        else if (actor.kind === 'comp') await this.playAnim('comp', 'cast', 480);
+        else await this.playAnim('enemy', 'cast', 480);
         if (!this.active) return;
         this.setMsg(e.text || BATTLE_TEXT.listen);
         await wait(1400);
@@ -517,7 +515,7 @@ export class BattleScene {
         this.setMsg(BATTLE_TEXT.spark);
         this.effects.push({ type: 'cast', t0: performance.now(), ms: 520 });
       } else if (e.label) {
-        if (actor.kind === 'hero' && sfx) sfx('confirm');
+        if (actor.kind === 'hero') sfx('confirm');
         this.setMsg(e.label);
       }
 
@@ -593,9 +591,8 @@ export class BattleScene {
         }
       };
 
-      if (actor.kind === 'hero') await this.playHeroAnim(isCast ? 'cast' : 'attack', ms, mid);
-      else if (actor.kind === 'comp') await this.playCompAnim(isCast ? 'cast' : 'attack', ms, mid);
-      else await this.playHuskAnim(isCast ? 'cast' : 'attack', ms, mid);
+      const kind = actor.kind === 'hero' ? 'hero' : actor.kind === 'comp' ? 'comp' : 'enemy';
+      await this.playAnim(kind, isCast ? 'cast' : 'attack', ms, mid);
     }
   }
 
@@ -611,54 +608,13 @@ export class BattleScene {
 
   // ---------- Canvas animation state ----------
 
-  playHeroAnim(mode, ms, mid = null) {
+  playAnim(kind, mode, ms, mid = null) {
+    const key = kind === 'hero' ? 'heroAnim' : kind === 'comp' ? 'compAnim' : 'huskAnim';
     return new Promise((resolve) => {
       const t0 = performance.now();
-      this.heroAnim = { mode, t0, duration: ms };
+      this[key] = { mode, t0, duration: ms };
       const finish = () => {
-        if (this.heroAnim.mode === mode) this.heroAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
-        resolve();
-      };
-      if (mid) {
-        window.setTimeout(async () => {
-          if (!this.active) return resolve();
-          await mid();
-          const rest = Math.max(0, ms * 0.45 - (performance.now() - (t0 + ms * 0.55)));
-          window.setTimeout(finish, rest);
-        }, ms * 0.55);
-      } else {
-        window.setTimeout(finish, ms);
-      }
-    });
-  }
-
-  playCompAnim(mode, ms, mid = null) {
-    return new Promise((resolve) => {
-      const t0 = performance.now();
-      this.compAnim = { mode, t0, duration: ms };
-      const finish = () => {
-        if (this.compAnim.mode === mode) this.compAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
-        resolve();
-      };
-      if (mid) {
-        window.setTimeout(async () => {
-          if (!this.active) return resolve();
-          await mid();
-          const rest = Math.max(0, ms * 0.45 - (performance.now() - (t0 + ms * 0.55)));
-          window.setTimeout(finish, rest);
-        }, ms * 0.55);
-      } else {
-        window.setTimeout(finish, ms);
-      }
-    });
-  }
-
-  playHuskAnim(mode, ms, mid = null) {
-    return new Promise((resolve) => {
-      const t0 = performance.now();
-      this.huskAnim = { mode, t0, duration: ms };
-      const finish = () => {
-        if (this.huskAnim.mode === mode) this.huskAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
+        if (this[key].mode === mode) this[key] = { mode: 'idle', t0: performance.now(), duration: 0 };
         resolve();
       };
       if (mid) {
@@ -743,7 +699,7 @@ export class BattleScene {
     this.setMsg(BATTLE_TEXT.victory);
     this.levelMessages = [];
     const rewardExp = this.engine && this.engine.rewards ? this.engine.rewards.exp : 0;
-    const exp = rewardExp || this.enemy.exp || ENEMY.exp;
+    const exp = Number.isFinite(rewardExp) ? rewardExp : this.enemy.exp || ENEMY.exp;
     this.levelMessages.push(...this.grantExp(this.hero, exp, true, 'Hero'));
     this.levelMessages.push(...this.grantExp(this.companion, exp, false, this.companion.name));
     this.syncHud();

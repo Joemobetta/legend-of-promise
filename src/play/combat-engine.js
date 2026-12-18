@@ -592,6 +592,7 @@ function enemyAction(s,enemy){
   else hurt(s,enemy,target,enemy.mult??1,'lunge',`${enemy.name} attacks!`);
 }
 function checkEnd(s){
+  if(s.phase==='victory'||s.phase==='defeat')return true; // already ended: never emit twice
   if(!s.enemies.some(e=>e.alive)){s.phase='victory';
     s.heroes.filter(h=>h.alive).forEach(h=>ev(s,{type:'anim',anim:'victory',actorId:h.id}));
     say(s,`Victory! +${s.rewards.exp} EXP, +${s.rewards.gold} gold${s.rewards.loot.length?', loot: '+s.rewards.loot.join(', '):''}.`);

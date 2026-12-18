@@ -222,3 +222,14 @@ test('story: item heal 20, dispatch/serialize roundtrip',()=>{
   const copy=serialize(s);
   assert.equal(copy.round,s.round);assert.equal(copy.rng,undefined);assert.equal(copy.items[0].count,1);
 });
+
+test('story: victory is emitted once when the first actor kills the last enemy',()=>{
+  const s=createBattle({mode:'story',seed:7,runChance:1,shieldChance:0,
+    heroes:[{id:'hero',name:'Hero',hp:58,maxHp:58,atk:9,def:3,agi:6},
+      {id:'miri',name:'Miri',hp:42,maxHp:42,atk:7,def:2,agi:8,mult:0.65,auto:true}],
+    enemies:[{id:'husk',name:'Hollow Husk',hp:1,maxHp:14,atk:4,def:0,agi:3,exp:6}]});
+  chooseCommand(s,{command:'ATTACK',targetId:'husk'});
+  assert.equal(s.phase,'victory');
+  assert.equal(s.log.filter(l=>l.startsWith('Victory!')).length,1);
+  assert.equal(s.events.filter(e=>e.anim==='victory').length,2);
+});
