@@ -1010,6 +1010,7 @@ export function publicFloor(floor, { includeEnemies = true } = {}) {
           hp: e.hp,
           maxHp: e.maxHp,
           isBoss: !!e.isBoss,
+          packId: e.packId || null,
           alive: !!e.alive,
         }))
       : undefined,
