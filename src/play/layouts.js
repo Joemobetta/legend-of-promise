@@ -51,9 +51,12 @@ const tileCenter = (tx, ty, size) => ({ x: tx * size + size / 2, y: ty * size + 
 export const TOWN_POINTS = {
   northExit: tileCenter(13, 0, 64),
   houseDoor: tileCenter(7, 7, 64),
-  marketFront: tileCenter(14, 10, 64),
+  // DRAFT pass 12 (Hour 4): marketFront (14,10) sat in a blocked tile (only a 2-cell spot in range) and
+  // forgeFront (20,8) sat inside the forge roof tiles (no reachable cell within 68px at all). Both moved
+  // to the walkable ground in front of the stalls.
+  marketFront: tileCenter(15, 10, 64),
   potionFront: tileCenter(19, 12, 64),
-  forgeFront: tileCenter(20, 8, 64),
+  forgeFront: tileCenter(22, 10, 64),
   wellFront: tileCenter(12, 14, 64),
   campfire: tileCenter(7, 16, 64),
   depthsGate: tileCenter(17, 19, 64),

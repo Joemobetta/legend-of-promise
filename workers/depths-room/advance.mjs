@@ -355,6 +355,9 @@ class Bot {
     const id = start.id; const sent = new Set(); const t0 = Date.now();
     const isBoss = !!(start.sides?.B || []).some((c) => c.isBoss) || !!meta.isBoss;
     const heroStart = start.sides?.A?.[0] || {};
+    // DRAFT HOUR-4: economy record per fight (gold/xp/drops/items/level, before and after).
+    const before = this.character ? { gold: this.character.gold || 0, kills: this.character.monsterKills || 0, level: this.character.level, lootCount: (this.character.loot || []).reduce((n, i) => n + (i.qty || 1), 0) } : null;
+    const itemsUsed = [];
     const logAll = []; let trace = [];
     const herbEntry = (this.character?.loot || []).find((i) => i.id === 'healing-herb');
     let herbs = herbEntry ? (herbEntry.qty || 1) : 0;
@@ -393,6 +396,7 @@ class Bot {
           if (meC.pp >= single.pp + reserve) action = { type: 'skill', skillId: single.id, targetId: foe.id };
         }
         if (!action) action = { type: 'attack', targetId: foe.id };
+        if (action.type === 'item') itemsUsed.push(action.itemId);
         this.send({ type: 'battle_action', battleId: id, action });
       }
       await sleep(60);
@@ -412,6 +416,16 @@ class Bot {
       result: end.result,
       rewards: end.rewards || null,
       events: (end.events || []).map((e) => e.text).filter(Boolean),
+      economy: {
+        before,
+        itemsUsed,
+        after: end.character ? {
+          gold: end.character.gold || 0, kills: end.character.monsterKills || 0, level: end.character.level, exp: end.character.exp,
+          hp: end.character.hp, maxHp: end.character.maxHp, pp: end.character.pp, maxPp: end.character.maxPp,
+          lootCount: (end.character.loot || []).reduce((n, i) => n + (i.qty || 1), 0),
+          tames: (end.character.tames || []).length, weaponTier: end.character.weaponTier || 0,
+        } : null,
+      },
     };
     this.reports.push(report);
     if (isBoss) {
@@ -475,6 +489,7 @@ class Bot {
   async openAndDescend() {
     await sleep(600);
     const depthBefore = this.character.depth;
+    const goldBeforeChest = this.character.gold || 0;
     const chest = this.state.chest;
     if (chest && chest.roomIndex !== this.state.roomIndex) await this.goToRoom(chest.roomIndex);
     if (chest) {
@@ -502,6 +517,9 @@ class Bot {
     await this.waitFor(() => this.character.depth > depthBefore, 8000, 'descend');
     await this.waitFor(() => this.state && this.state.roomIndex === 0, 5000, 'new floor room0');
     await sleep(600);
+    this.chestGold = this.chestGold || [];
+    const chestDelta = (this.character.gold || 0) - goldBeforeChest;
+    if (chestDelta > 0) this.chestGold.push({ depth: depthBefore, gold: chestDelta });
   }
 }
 
@@ -528,8 +546,18 @@ async function main() {
     fs.writeFileSync(process.env.ADV_REPORT, JSON.stringify({
       name, at: new Date().toISOString(), depth: c.depth, deepest: c.deepestDepth, level: c.level, exp: c.exp, hp: c.hp, maxHp: c.maxHp, pp: c.pp, maxPp: c.maxPp, atk: c.atk, def: c.def, spd: c.spd, gold: c.gold, kills: c.monsterKills,
       weaponTier: c.weaponTier, weaponPath: c.weaponPath, equipment: c.equipment || [], loot: c.loot || [],
+      tames: (c.tames || []).length, quests: c.quests || {}, chests: bot.chestGold || [],
       bossReports: bot.reports.filter((r) => r.isBoss),
-      fights: bot.reports.map((r) => ({ depth: r.depth, name: r.name, isBoss: r.isBoss, result: r.result, rounds: r.rounds, hpAfter: r.trace && r.trace.length ? r.trace[r.trace.length - 1].hp : null, ppAfter: r.trace && r.trace.length ? r.trace[r.trace.length - 1].pp : null })),
+      fights: bot.reports.map((r) => ({
+        depth: r.depth, name: r.name, isBoss: r.isBoss, result: r.result, rounds: r.rounds,
+        lvBefore: r.economy?.before?.level ?? null, lvAfter: r.economy?.after?.level ?? null,
+        maxHp: r.heroStart?.maxHp ?? null, hpAfter: r.trace && r.trace.length ? r.trace[r.trace.length - 1].hp : null,
+        ppStart: r.trace && r.trace.length ? r.trace[0].pp : (r.heroStart?.pp ?? null), ppAfter: r.trace && r.trace.length ? r.trace[r.trace.length - 1].pp : null, maxPp: r.heroStart?.maxPp ?? null,
+        itemsUsed: r.economy?.itemsUsed || [], xpGain: r.rewards?.exp ?? 0, goldGain: r.rewards?.gold ?? 0,
+        drops: r.rewards?.loot || r.rewards?.drops || [], events: r.events || [],
+        goldBefore: r.economy?.before?.gold ?? null, goldAfter: r.economy?.after?.gold ?? null,
+        lootCountAfter: r.economy?.after?.lootCount ?? null, tamesAfter: r.economy?.after?.tames ?? null,
+      })),
     }, null, 1));
   };
   let guard = 0;

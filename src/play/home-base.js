@@ -29,7 +29,9 @@ const TOWN_STALL_BLOCKS = [
 const TOWN_VENDOR_POS = {
   produce: { x: 1000, y: 720 },
   potion: { x: 1260, y: 780 },
-  smith: { x: 1312, y: 560 },
+  // DRAFT pass 12 (Hour 4): the smith stood on a blocked tile (1312, 560); draw him on the walkable
+  // ground in front of the forge, next to his new interact point.
+  smith: { x: 1440, y: 608 },
 };
 const HOUSE_W = 384;
 const HOUSE_H = 320;
@@ -352,8 +354,12 @@ export class HomeBaseClient {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        errEl.textContent = data && data.error === 'not_enough_gold' ? 'Not enough gold.' : 'That did not work.';
+        errEl.textContent = data && data.error === 'not_enough_gold' ? 'Not enough gold.' : data && data.error === 'tame_roster_full' ? 'Tame roster is full (4/4). The egg is kept.' : 'That did not work.';
         errEl.hidden = false;
+        // DRAFT pass 12: re-read server state so a failed action never leaves the panel stale.
+        await this.loadVault();
+        this.renderChest();
+        this.updateHud();
         return;
       }
       this.vault = data.vault || this.vault;
@@ -872,6 +878,7 @@ export class HomeBaseClient {
             .join('')
         : `<p class="hb-empty">${empty}</p>`;
     const hasEgg = car.some((i) => i.id === 'tame-egg-husk');
+    const rosterFull = (c.tames || []).length >= 4;
     this.el.querySelector('#hb-chest-cols').innerHTML = `
       <div class="hb-col">
         <h4>Carried</h4>
@@ -882,7 +889,8 @@ export class HomeBaseClient {
           </span>
         </div>
         ${rows(car, 'deposit-item', 'No loot carried.')}
-        ${hasEgg ? '<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb-vault="hatch-egg">Hatch Hollow Husk Egg into a Tame</button>' : ''}
+        ${hasEgg && !rosterFull ? '<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb-vault="hatch-egg">Hatch Hollow Husk Egg into a Tame</button>' : ''}
+        ${hasEgg && rosterFull ? '<p class="hb-empty">Tame roster full (4/4). The egg stays safe in your bag until a slot is free.</p>' : ''}
         <h4 class="hb-sub">Tames (${(c.tames || []).length}/4)</h4>
         ${(c.tames || []).length ? (c.tames || []).map((t) => `<div class="hb-row"><span>${esc(t.name)} <small>Lv ${t.level || 1}</small></span></div>`).join('') : '<p class="hb-empty">No Tames yet. Find an egg in the Depths.</p>'}
       </div>
