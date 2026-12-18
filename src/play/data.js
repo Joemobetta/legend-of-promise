@@ -137,8 +137,6 @@ export const TEXT = {
   darkObjective: 'Explore the dark world.',
   darkObjectiveHint: 'Follow the shadowed path south from the portal and find what waits in the dark forest.',
   promiseTitle: "Promise #001 — Help Wren's garden bloom before the festival.",
-  promiseSub: 'Spring water from the east bridge spring, oven ash from Tobin, and an answer from Elder Maud.',
-  promiseKeptTitle: 'Promise #001 — Kept.',
   plazaHint: 'Fallowmere',
   options: ['Music', 'Sound', 'Text Speed', 'Screen Shake', 'Controls', 'Back'],
 };
@@ -333,13 +331,20 @@ export function objectiveFor(state) {
       checklist: [],
     };
   }
+  if (f.portal_open) {
+    return {
+      eyebrow: 'DARK PORTAL',
+      title: 'The portal is open.',
+      sub: 'Walk through the portal in the mage clearing to cross into the dark world.',
+      done: false,
+      checklist: [],
+    };
+  }
   if (f.promise_001_done) {
     return {
       eyebrow: 'PROMISE #001 — KEPT',
-      title: f.portal_open ? 'The portal is open.' : TEXT.objectiveLoaf,
-      sub: f.portal_open
-        ? 'Walk through the portal in the mage clearing to cross into the dark world.'
-        : 'Head north through the forest path to the mage clearing.',
+      title: TEXT.objectiveLoaf,
+      sub: 'Head north through the forest path to the mage clearing.',
       done: false,
       checklist: [],
     };
@@ -726,23 +731,15 @@ function findPassableNear(g, c0, r0, maxR = 24) {
   return { c: c0, r: r0 };
 }
 
-// Curated display names for tiles whose generated POI titles still carry draft tags.
+// Curated display names for hand-built tiles (tiles with a v2 instance keep their
+// cleaned instance name instead; see makeTileMap).
 const PLACE_NAMES = {
   'L4-5': 'Mage Ambush Clearing',
   'L4-6': 'North Forest Path',
   'L4-8': 'Southwood Path',
-  'L4-9': 'Sorrelwood Bridge',
-  'L4-10': 'Cobblebrook Tea House',
-  'L4-11': 'Sunmill Road',
-  'L4-12': 'Thistlemoor Ridge',
   'D4-5': 'Shadow Mage Ambush Clearing',
   'D4-6': 'Shadow Forest Path',
   'D4-7': 'Shadow Forest Encampment',
-  'D4-8': 'Dark South Forest',
-  'D4-9': 'Ruined Sorrelwood Bridge',
-  'D4-10': 'Dustbound Tea House',
-  'D4-11': 'Bloodmill Road',
-  'D4-12': 'Gravewool Ridge',
   'L5-7': 'Deep Forest Path',
   'D5-7': 'Shadow Deep Forest Path',
 };
@@ -750,7 +747,6 @@ const PLACE_NAMES = {
 export function cleanPlaceName(name) {
   return String(name || '')
     .replace(/\s*\((?:draft|placeholder)[^)]*\)\s*/gi, ' ')
-    .replace(/\s*\(draft[^)]*\)\s*/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -910,8 +906,10 @@ function makeTileMap(tile, region) {
       connections: (tile.connections || []).map((c) => (c.dir === 'north' ? { ...c, to: 'L4-6' } : c)),
     };
   }
-  // Replace raw generated POI names ("Dungeon 42 (draft name)" etc.) with clean place names.
-  map.name = PLACE_NAMES[tile.id] || cleanPlaceName(map.name);
+  // One display name per map: cleaned instance name if the tile has an instance, curated
+  // name for hand-built tiles, cleaned POI name otherwise. POI prompt and World Map read it.
+  map.name = cleanPlaceName(map.name);
+  if (!map.instance && PLACE_NAMES[tile.id]) map.name = PLACE_NAMES[tile.id];
   for (const hs of map.hotspots) {
     if (hs.kind === 'poi') hs.label = map.name;
   }
@@ -976,7 +974,7 @@ export function worldCells(state) {
       y: t.y,
       biome: biomeLabel(t.biome),
       biomeKey: biomeBase(t.biome),
-      poi: t.poi ? { type: t.poi.type.replace(/^shadow_/, ''), name: t.poi.name } : null,
+      poi: t.poi ? { type: t.poi.type.replace(/^shadow_/, ''), name: TILE_MAPS[t.id]?.name || cleanPlaceName(t.poi.name) } : null,
       current: t.id === tid,
       discovered: !!disc[t.id],
     })),
@@ -998,33 +996,28 @@ export const NESTED_WORLD = buildNestedWorld({
   maps: MAPS,
 });
 
+// Short one-liners for map NPCs that have no quest handler.
 export const NPC_PLACEHOLDER_LINES = {
-  elder: 'Elder Maud keeps to the tent path up north.',
-  cook: "Stew's on at sundown. Bring a bowl.",
   hunter: 'Keep to the paths after dark. The husks get bold near the old road.',
   herbalist: "These beds were Wren's father's. She's kept them alive ever since.",
   scout: 'Cold spring water runs by the east bridge. Best water in the camp.',
-  stablehand: 'The horses are resting before the festival.',
-  groom: 'Mind the fence posts out east.',
-  innkeeper: 'Rooms are full till the festival.',
-  guest1: 'Have you seen the promise-tree bloom? Not yet? Ah, well.',
-  guest2: 'Pip pinned the notices twice. One still got away.',
   tatl: 'Hey! Keep up, hero. The mage clearing is north of camp — and it feels wrong.',
   tael: '...The portal hums. I can hear it from here.',
   default: 'They nod, and turn back to their work.',
 };
 
-// Curated one-line dialogue for v2 instance NPCs (replaces raw draft event notes).
+// Curated two-line dialogue for v2 instance NPCs (replaces raw draft event notes).
+// Directions match tile.connections (north/south) for each instance tile.
 export const INSTANCE_NPC_TEXT = {
-  'L4-9': ['The river bridge is east. Mind the moss on the stones.', "Wren's garden? Her father planted half the herbs in these woods."],
-  'L4-10': ['Tea is steeping. Sit a moment, traveler.', 'The path north climbs toward the Sunmill.'],
-  'L4-11': ['The mill turns slow this season. Sunmill folk make do.', 'Follow the road south to Cobblebrook.'],
-  'L4-12': ['Keep to the ridge path. The moors hide their footing.', 'Thistlemoor lies north, past the standing stones.'],
+  'L4-9': ['The river bridge is east. Mind the moss on the stones.', 'North to Southwood Path, south to Cobblebrook. Follow the dirt road.'],
+  'L4-10': ['Tea is steeping. Sit a moment, traveler.', 'Sorrelwood Bridge is north. The Sunmill road runs south.'],
+  'L4-11': ['The mill turns slow this season. Sunmill folk make do.', 'Cobblebrook lies north, up the road. Thistlemoor is south.'],
+  'L4-12': ['Keep to the ridge path. The moors hide their footing.', 'The Sunmill road leads north, down off the ridge.'],
   'D4-8': ["The barrel's been empty for years. Still, I stir it. Old habit.", 'Mind the hives south of the ruins.'],
-  'D4-9': ['The herbs here grow in the dark. They remember what the light forgot.', 'The old bridge north is broken. Find another way.'],
-  'D4-10': ['The tea is cold and the cups are dust. Welcome, all the same.', 'The shadowed road runs south.'],
-  'D4-11': ['The mill wheel turns on nothing. It still groans.', 'Shades walk the road south. Keep your lantern close.'],
-  'D4-12': ['The flock here wears old wool and older sorrow.', 'Gravewool lies north. Do not follow the bells.'],
+  'D4-9': ['The herbs here grow in the dark. They remember what the light forgot.', 'The Dark South Forest lies north. The road south leads to the ruined tea house.'],
+  'D4-10': ['The tea is cold and the cups are dust. Welcome, all the same.', 'The ruined bridge is north. Bloodmill Road runs south.'],
+  'D4-11': ['The mill wheel turns on nothing. It still groans.', 'The tea house lies north. Shades walk the road south to Gravewool.'],
+  'D4-12': ['The flock here wears old wool and older sorrow.', 'Bloodmill Road leads north. Do not follow the bells.'],
 };
 
 export const HOTSPOT_HINTS = {

@@ -291,7 +291,6 @@ export class GameUI {
       <p class="hud-quest__title">${esc(obj.title)}</p>
       ${obj.sub ? `<p class="hud-quest__sub">${esc(obj.sub)}</p>` : ''}
       ${checks ? `<ul class="hud-checklist">${checks}</ul>` : ''}
-      ${obj.done ? '<p class="hud-kept">&#10003; Kept</p>' : ''}
     `;
   }
 

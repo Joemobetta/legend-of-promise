@@ -53,12 +53,23 @@ Smokey approval for item 1 was not in the feed; the slice ships DRAFT, so I ship
 
 ### 2.3 Draft and placeholder text removed from player view
 
-- `PLACE_NAMES` + `cleanPlaceName` in `data.js`: 18 tiles mapped to clean names (L4-8 "Southwood Path", D4-8 "Dark South Forest", L4-9 "Sorrelwood Bridge", D4-7 "Shadow Forest Encampment", L5-7 "Deep Forest Path", D4-12 "Gravewool Ridge", …); any other map name or POI hotspot label is stripped of "(draft name)" / "(placeholder …)". Checked all 207 maps: no name, hotspot label, NPC name or dialogue table entry contains "draft" or "placeholder".
+- One display name per map (`MAPS[id].name`), shared by the map, the POI prompt and the World Map panel (`worldCells`): v2 instance tiles keep their cleaned instance name (e.g. L4-10 "Cobblebrook Riverbend — Falls, Stone Bridge & Teahouse Landing", D4-8 "Dark South Forest — Blood River & Ruined Meadery"), 8 hand-built tiles use curated `PLACE_NAMES` (L4-8 "Southwood Path", L4-5 "Mage Ambush Clearing", D4-7 "Shadow Forest Encampment", L5-7 "Deep Forest Path", …), and anything else is stripped of "(draft name)" / "(placeholder …)" by `cleanPlaceName`. Checked all 207 maps and both World Map regions (80 POIs each): no map name, hotspot label, World Map place name, NPC name or dialogue table entry contains "draft" or "placeholder".
 - Chest: label "Inspect chest", text "The old chest is bound with iron rings. Its lid will not move yet." (no loot-table, seed or Bogey notes).
 - POI: `<place name> — the way in is closed for now.` (no quest id, loot or encounter notes).
 - Instance NPCs: curated two-line `INSTANCE_NPC_TEXT` for L4-9, L4-10, L4-11, L4-12, D4-8, D4-9, D4-10, D4-11, D4-12; fallback drops text that looks like a design note and never prints "Quest draft". D4-8 brewer answers: "The barrel's been empty for years. Still, I stir it. Old habit." / "Mind the hives south of the ruins."
 - `NPC_PLACEHOLDER_LINES` replaced with real one-liners and a neutral default; the world fallback is no longer a placeholder string.
 - `ui.js` party card: "Lv 1 · placeholder name" → "Lv 1 · Travel companion".
+
+### 2.4 Fixes from the audit of pass 10
+
+The auditor found a real remaining leak and a few consistency gaps; I fixed them in the same pass before the final deploy.
+
+- **World Map panel showed raw draft names.** `worldCells` returned `t.poi.name` ("L4-8 — Deep Forest · Dungeon 42 (draft name)" on the live bundle). It now reads the single owner `MAPS[id].name`; checked in the dev browser: the Map panel shows "L4-7 — Forest Encampment · Forest Encampment" and "L4-8 — Deep Forest · Southwood Path", 0 draft titles.
+- **Instance names were overridden** by invented `PLACE_NAMES` entries (e.g. "Dustbound Tea House"). Now 9 instance tiles keep their cleaned instance names; `PLACE_NAMES` holds only the 8 non-instance tiles.
+- **`INSTANCE_NPC_TEXT` direction lines** for L4-10, L4-11, L4-12, D4-9, D4-10, D4-12 were rewritten against `tile.connections` (e.g. L4-10: "Sorrelwood Bridge is north. The Sunmill road runs south.").
+- **Portal objective precedence** restored: if the portal opens before Promise #001 is kept, light maps show "DARK PORTAL / The portal is open." again (the first pass 10 draft hid it behind the loaf step).
+- Dead code removed: `TEXT.promiseSub`, `TEXT.promiseKeptTitle`, the unreachable `.hud-kept` branch in `ui.js`, 7 dead `NPC_PLACEHOLDER_LINES` keys, a redundant regex in `cleanPlaceName`; stale comments in `art.js` / `world.js` fixed.
+- **Regression test added:** `src/play/encampment-reach.test.js` (run by `npm test`) guards east-camp reachability, NPC/hotspot reach, clean display names in `MAPS` + `worldCells`, and every objective/journal stage.
 
 ## 3. Confirmed findings (Hour 2)
 
@@ -67,7 +78,7 @@ Smokey approval for item 1 was not in the feed; the slice ships DRAFT, so I ship
 | F24 | **Encampment east half unreachable on foot** (x stops at 1304): bridge, stream, Scout, deep-forest exit, training clearing east, log pile and the new spring are cut off by prop collision padding. | Play, BFS, live key-walk | **Fixed in pass 10** |
 | F25 | **Herb garden west entry is pinned by the tool rack + bed padding**; the garden is only reachable through the south-path link and the bottom strip. | BFS | Open (Wren now stands inside the garden; players can reach her from the south link). Idea 20. |
 | F2 | **Promise #001 could not be started** (quest NPCs and spring placed on no map). | Play, Code | **Fixed in pass 10** (re-verified end to end in browser) |
-| F3 | **Draft text in player view** (Elder/Cook placeholders, "Dungeon 42 (draft name)", chest/POI/instance draft notes, "placeholder name"). | Play, Code | **Fixed in pass 10** for story-mode surfaces checked; generator JSON still holds draft notes (not shown). |
+| F3 | **Draft text in player view** (Elder/Cook placeholders, "Dungeon 42 (draft name)", chest/POI/instance draft notes, "placeholder name", World Map panel draft place names). | Play, Code; audit found the World Map leak | **Fixed in pass 10 + audit fixes** for the story-mode surfaces checked (camp, tile maps, chest/POI/instance NPCs, Journal, World Map); generator JSON still holds draft notes (not shown). |
 | F13 | **Dark world objective / journal stale.** | Code, data-level check | Fixed in data; not played with `portal_open` on a dark map this hour. |
 | F12 | **First Husk win teleports the hero to camp** (spawn 950,1120) instead of the L4-8 fight spot. | Play (still happens on live) | Open (Hour 1 item 2). |
 | F29 | **Camp corridor through the training props is narrower than the rest of the map** (about 24 px centre band between the dummy/stump and weapon rack). It works with keys but is tight for tap-to-move. | Code, BFS, dev walk | Open; idea 19 (widen prop gaps / half-step). |
@@ -85,12 +96,13 @@ Smokey approval for item 1 was not in the feed; the slice ships DRAFT, so I ship
 
 ## 5. Checks run (Hour 2)
 
-- `npm test` — 28/28 pass (`combat-engine.test.js`).
+- `npm test` — 32/32 pass (28 in `combat-engine.test.js`, 4 in the new `encampment-reach.test.js`).
 - `npm run typecheck` — pass (`tsc --noEmit`).
-- `npm run build` — pass, bundle rebuilt for pass 10 (see section 7 for the live hash).
+- `npm run build` — pass, bundle `assets/index-CmuL1A-J.js` (after the audit fixes; the first pass 10 build was `index-rXQ5dc5O.js`).
 - `node out/validate-enc.mjs` — VALIDATION_OK (BFS reach, NPCs, hotspots, spring, exits, objective/journal smoke). Script lives in `out/` only (untracked).
 - Dev browser flow (`vite` on :3000 through the preview hostname): fresh save → delivery objective → Maud early (idle, `asked_maud` stays false) → Gran → Wren (choice) → Promise #001 checklist (loaf removed from Items) → spring prompt "E Draw spring water" → `got_spring_water` and checklist tick → Tobin → Maud → Wren → kept; HUD "PROMISE #001 — KEPT / Find the mage clearing north of the camp."; Journal kept card; screenshots `out/hour2-05-camp-fixed.png`, `out/hour2-06-camp-gran-sheet.png`, `out/hour2-07-spring-pool.png`, `out/hour2-08-journal-kept.png`.
-- Dev browser text checks: L4-8 name "Southwood Path", POI text clean; D4-8 "Dark South Forest", brewer curated lines, chest clean text; no "(draft" / "placeholder" on screen.
+- Dev browser text checks: L4-8 name "Southwood Path", POI text clean; D4-8 "Dark South Forest — Blood River & Ruined Meadery", brewer curated lines, chest clean text; L4-10 "Cobblebrook Riverbend — Falls, Stone Bridge & Teahouse Landing" with the teahouse apprentice line; World Map panel 0 draft titles; no "(draft" / "placeholder" on screen.
+- Live browser checks on `index-rXQ5dc5O.js` (first pass 10 build): fresh save → delivery objective → Maud early (idle, `asked_maud` false) → Gran → Wren choice → Promise #001 checklist → spring prompt "E Draw spring water" → `got_spring_water` → Tobin → Maud → Wren → "PROMISE #001 — KEPT / Find the mage clearing north of the camp."; screenshot `out/hour2-09-live-camp.png`. Live `index-CmuL1A-J.js` (audit fixes) was re-checked after deploy: bundle served, World Map panel clean, status OK (26 characters, 2 agents).
 - Local Worker smoke on a fresh persist state — `SMOKE_PASS 112 checks`.
 - `node workers/depths-room/check-reach.mjs https://legend-of-promise.pages.dev` — 0 issues (local fresh floors 1–50, live stored floors 1–20).
 
@@ -103,7 +115,7 @@ Smokey approval for item 1 was not in the feed; the slice ships DRAFT, so I ship
 
 ## 7. What I could not verify this hour
 
-- The live deployment of pass 10: it is built, committed and deployed at the end of this hour (live bundle hash in the final message); the browser evidence above is from the local dev build (`vite`), not the live bundle.
+- Full Promise #001 loop on the second live bundle `index-CmuL1A-J.js` (audit fixes): the loop was played live on `index-rXQ5dc5O.js`, then the audit fixes touched naming, one dialogue table, objective precedence and dead code; on `index-CmuL1A-J.js` I re-checked the live bundle, the World Map panel and the L4-8 map name, and ran the 32 tests + typecheck + build. The dev-browser full loop ran on the fixed code.
+- Tap-to-move and pointer input through the training corridor; only keyboard walking was tested.
 - Dark-world objective with real `portal_open` (data-level check only).
-- Pointer / tap-to-move through the narrow training corridor (keys tested; taps not).
 - Touch/mobile controls, audio, and the Depths flow (not changed this hour; smoke + check-reach passed).

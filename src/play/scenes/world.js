@@ -296,7 +296,7 @@ export class WorldScene {
   }
 
   // NPCs with 6x4 walk sheets pace a short way around their home spot.
-  // NPCs without a walk sheet (Gran, Sella, Hettie, Corin, Pip, Tobin, Fern) stay put.
+  // NPCs without a walk sheet (Sella, Hettie, Corin, Pip, Tobin, Fern) stay put; Gran uses the elder sheet.
   npcWalkable(x, y, npc) {
     const map = this.map;
     if (map.gridWalk) {

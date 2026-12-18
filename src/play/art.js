@@ -201,7 +201,7 @@ export function drawNpc(ctx, key, facing, x, y, size, frame = 0) {
     }
     return;
   }
-  // Gran has no approved redo sheet yet, so keep the outlined placeholder.
+  // NPCs without a sheet fall back to the outlined palette sprite.
   const set = npcs[key];
   if (!set) return;
   const sprite = set[facing] || set.down;
