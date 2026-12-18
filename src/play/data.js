@@ -158,6 +158,19 @@ export const ITEMS = {
   'healing-herb': { name: 'Healing Herb', desc: 'Restores 20 HP.' },
 };
 
+// DRAFT pass 15 follow-up (Hour 7 review): one table owns each claimable story chest.
+// Adding a chest is a data edit: map id -> flag, reward, lines, toast and empty-chest line.
+export const CHEST_CLAIMS = {
+  'D4-8': {
+    flag: 'dark_chest_claimed',
+    item: 'hollow-husk-egg',
+    qty: 1,
+    lines: TEXT.chestOpen,
+    toast: 'Hollow Husk Egg added to Items.',
+    empty: TEXT.chestEmpty,
+  },
+};
+
 export const HERO = {
   name: 'Hero',
   level: 1,
@@ -261,6 +274,7 @@ export function createState() {
       mage_defeated: false,
       portal_open: false,
       dark_chest_claimed: false,
+      dark_quest_done: false,
     },
   };
 }
@@ -280,6 +294,8 @@ export function normalizeState(raw) {
     s.y = base.y;
     s.facing = base.facing;
   }
+  // DRAFT pass 15 follow-up (Hour 7 review): a save with the meadery claim already back in the light world is finished.
+  if (s.flags.dark_chest_claimed && !String(s.map).startsWith('D')) s.flags.dark_quest_done = true;
   s.hood = s.hood === 'up' ? 'up' : 'down';
   return s;
 }
@@ -333,6 +349,15 @@ export function objectiveFor(state) {
     };
   }
   const inDark = String(state.map || '').startsWith('D');
+  if (f.dark_chest_claimed && f.dark_quest_done) {
+    return {
+      eyebrow: 'DARK WORLD — DONE',
+      title: TEXT.darkDoneTitle,
+      sub: TEXT.darkDoneHint,
+      done: true,
+      checklist: [],
+    };
+  }
   if (f.portal_open && inDark) {
     if (f.dark_chest_claimed) {
       return {
@@ -428,24 +453,28 @@ export function journalFor(state) {
     list.push({ id: 'p1', title: 'Current task', text: TEXT.objectiveLoaf, status: 'Active' });
   }
   const inDark = String(state.map || '').startsWith('D');
+  const questDone = !!f.dark_quest_done;
   if (f.portal_open) {
     list.push({
       id: 'p2',
       title: 'Dark portal',
-      text: inDark
-        ? 'You crossed into the dark world. The way back is the portal in the Shadow Mage clearing.'
-        : 'The mage clearing portal is open. Cross to the dark world.',
-      status: inDark ? 'Crossed' : 'Active',
+      text: questDone
+        ? 'You crossed into the dark world and came back through the portal.'
+        : inDark
+          ? 'You crossed into the dark world. The way back is the portal in the Shadow Mage clearing.'
+          : 'The mage clearing portal is open. Cross to the dark world.',
+      status: questDone ? 'Done' : inDark ? 'Crossed' : 'Active',
     });
   }
   if (f.dark_chest_claimed) {
+    const claimedDone = questDone || !inDark;
     list.push({
       id: 'p3',
       title: 'The Ruined Meadery',
-      text: inDark
-        ? 'You opened the old chest. Return through the portal to the light world.'
-        : 'You opened the old chest in the dark world and brought a Hollow Husk Egg back to the light.',
-      status: inDark ? 'Active' : 'Done',
+      text: claimedDone
+        ? 'You opened the old chest in the dark world and brought a Hollow Husk Egg back to the light.'
+        : 'You opened the old chest. Return through the portal to the light world.',
+      status: claimedDone ? 'Done' : 'Active',
     });
   }
   return list;

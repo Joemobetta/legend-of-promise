@@ -210,6 +210,7 @@ export class LegendOfPromiseGame {
     if (this.state.hood === next) return;
     this.state.hood = next;
     this.ui.updateHud(this.state);
+    this.saveNow();
   }
 
   saveNow() {
@@ -378,7 +379,6 @@ export class LegendOfPromiseGame {
     this.world.busy = false;
     await this.changeMap(map, x, y, facing, { fast: true });
     this.world.guard = 0.7;
-    this.saveNow();
   }
 
   async changeMap(toId, x, y, facing, opts = {}) {
@@ -389,6 +389,8 @@ export class LegendOfPromiseGame {
     this.state.x = x;
     this.state.y = y;
     this.state.facing = facing;
+    // DRAFT pass 15 follow-up (Hour 7 review): coming back to the light world finishes the dark-world quest.
+    if (this.state.flags.dark_chest_claimed && !String(toId).startsWith('D')) this.state.flags.dark_quest_done = true;
     this.camReady = false;
     this.world.enter();
     this.ui.updateHud(this.state);

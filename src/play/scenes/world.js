@@ -15,6 +15,7 @@ import {
   promiseReady,
   tileIdForMap,
   INSTANCE_NPC_TEXT,
+  CHEST_CLAIMS,
 } from '../data.js';
 import { images, drawCell, drawNpc, hasWalkSheet } from '../art.js';
 import { sfx } from '../audio.js';
@@ -831,25 +832,25 @@ export class WorldScene {
     this.ui.updateHud(this.state);
   }
 
-  // DRAFT pass 15 (Hour 7): the Ruined Meadery chest (D4-8) can be claimed once; the other dark
-  // chests stay sealed until their rewards are approved.
+  // DRAFT pass 15 (Hour 7): a chest listed in CHEST_CLAIMS opens once; every other chest stays
+  // sealed until its reward is approved. The table in data.js owns the flag, item, lines and toast.
   async useChest() {
     const f = this.state.flags;
-    const meadery = this.state.map === 'D4-8';
-    if (meadery && !f.dark_chest_claimed) {
+    const claim = CHEST_CLAIMS[this.state.map];
+    if (claim && !f[claim.flag]) {
       sfx('item');
-      await this.say('', TEXT.chestOpen);
-      f.dark_chest_claimed = true;
-      addItem(this.state, 'hollow-husk-egg', 1);
+      await this.say('', claim.lines);
+      f[claim.flag] = true;
+      addItem(this.state, claim.item, claim.qty || 1);
       sfx('item');
       this.ui.updateHud(this.state);
-      this.ui.toast('Hollow Husk Egg added to Items.');
+      this.ui.toast(claim.toast);
       this.game.saveNow?.();
       return;
     }
-    if (meadery && f.dark_chest_claimed) {
+    if (claim && f[claim.flag]) {
       sfx('talk');
-      await this.say('', [TEXT.chestEmpty]);
+      await this.say('', [claim.empty]);
       return;
     }
     sfx('item');
@@ -1179,7 +1180,6 @@ export class WorldScene {
     this.busy = false;
     const name = dest.map === 'encampment' ? 'Forest Encampment' : MAPS[dest.map]?.name || dest.map;
     this.ui.toast(name);
-    this.game.saveNow?.();
   }
 
   async startMageEvent() {

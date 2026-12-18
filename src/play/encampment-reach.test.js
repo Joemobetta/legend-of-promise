@@ -15,6 +15,7 @@ import {
   journalFor,
   worldCells,
   ITEMS,
+  CHEST_CLAIMS,
 } from './data.js';
 
 const map = MAPS.encampment;
@@ -175,16 +176,25 @@ test('dark-world quest step and meadery chest claim move objective and journal',
   assert.equal(j.find((e) => e.id === 'p3').status, 'Active');
   assert.match(j.find((e) => e.id === 'p3').text, /Return through the portal/);
 
-  // Back in the light world with the claim kept.
+  // Back in the light world with the claim kept: the quest is finished.
   s.map = 'L4-5';
+  s.flags.dark_quest_done = true;
   obj = objectiveFor(s);
   assert.equal(obj.eyebrow, 'DARK WORLD — DONE');
   assert.equal(obj.title, TEXT.darkDoneTitle);
   assert.equal(obj.done, true);
   j = journalFor(s);
-  assert.equal(j.find((e) => e.id === 'p2').status, 'Active');
+  assert.equal(j.find((e) => e.id === 'p2').status, 'Done');
   assert.equal(j.find((e) => e.id === 'p3').status, 'Done');
   assert.match(j.find((e) => e.id === 'p3').text, /Hollow Husk Egg/);
+
+  // Re-entering the dark world after finishing keeps the quest done.
+  s.map = 'D4-8';
+  obj = objectiveFor(s);
+  assert.equal(obj.eyebrow, 'DARK WORLD — DONE');
+  j = journalFor(s);
+  assert.equal(j.find((e) => e.id === 'p2').status, 'Done');
+  assert.equal(j.find((e) => e.id === 'p3').status, 'Done');
 });
 
 test('meadery chest reward and flag survive save normalization; old saves get the new flag', () => {
@@ -201,4 +211,19 @@ test('meadery chest reward and flag survive save normalization; old saves get th
   const old = createState();
   delete old.flags.dark_chest_claimed;
   assert.equal(normalizeState(JSON.parse(JSON.stringify(old))).flags.dark_chest_claimed, false);
+
+  // The claim table owns the D4-8 chest; a save with the claim in the light world normalizes to done.
+  assert.equal(CHEST_CLAIMS['D4-8'].flag, 'dark_chest_claimed');
+  assert.equal(CHEST_CLAIMS['D4-8'].item, 'hollow-husk-egg');
+  assert.equal(CHEST_CLAIMS['D4-9'], undefined);
+  const back = createState();
+  back.map = 'L4-5';
+  back.flags.dark_chest_claimed = true;
+  delete back.flags.dark_quest_done;
+  const norm = normalizeState(JSON.parse(JSON.stringify(back)));
+  assert.equal(norm.flags.dark_quest_done, true);
+  const inDark = createState();
+  inDark.map = 'D4-8';
+  inDark.flags.dark_chest_claimed = true;
+  assert.equal(normalizeState(JSON.parse(JSON.stringify(inDark))).flags.dark_quest_done, false);
 });
