@@ -696,57 +696,13 @@ export function powerScale(depth, cap = 55) {
 }
 
 
-// DRAFT: drop JSON solids that seal the path between room doors (Floor 13 arena side blocks left no gap).
-export function pruneRoomSolids(solids) {
-  const R = HERO_RADIUS;
-  if (!Array.isArray(solids) || !solids.length) return solids;
-  const minX = WALK_MARGIN + R, maxX = ROOM_W - WALK_MARGIN - R, minY = WALK_MARGIN + R, maxY = ROOM_H - WALK_MARGIN - R;
-  const step = 8;
-  const cols = Math.floor((maxX - minX) / step) + 1, rows = Math.floor((maxY - minY) / step) + 1;
-  const connected = (list) => {
-    const cellBlocked = (c, r) => {
-      const x = minX + c * step, y = minY + r * step;
-      for (const sd of list) if (x + R > sd.x && x - R < sd.x + sd.w && y + R > sd.y && y - R < sd.y + sd.h) return true;
-      return false;
-    };
-    const sc = Math.round((ENTRY_X - minX) / step), sr = Math.round((ENTRY_Y - minY) / step);
-    if (sc < 0 || sr < 0 || sc >= cols || sr >= rows) return true;
-    const seen = new Uint8Array(cols * rows);
-    const q = [sc + sr * cols]; seen[q[0]] = 1;
-    let left = false, right = false;
-    for (let qi = 0; qi < q.length; qi += 1) {
-      const c = q[qi] % cols, r = (q[qi] / cols) | 0;
-      if (c <= 0) left = true;
-      if (c >= cols - 1) right = true;
-      if (left && right) return true;
-      for (const [dc, dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-        const nc = c + dc, nr = r + dr;
-        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
-        const ni = nc + nr * cols;
-        if (seen[ni]) continue;
-        seen[ni] = 1;
-        if (cellBlocked(nc, nr)) continue;
-        q.push(ni);
-      }
-    }
-    return false;
-  };
-  let out = solids.slice();
-  let guard = 0;
-  while (!connected(out) && out.length && guard < 4) {
-    // Remove the lowest solid first: bottom blocks are the usual door-path seal.
-    out.sort((a, b) => (b.y + b.h) - (a.y + a.h));
-    out.shift();
-    guard += 1;
-  }
-  return out;
-}
-
 // DRAFT HOUR-1 FIX: keep generated and stored floors playable.
 // Navi's layout JSON can put a spawn point outside the walk box (clamped under a wide prop)
 // or put solids across a door lane. That leaves a living monster farther than INTERACT_RANGE
 // from any ground the hero can stand on, so the floor can never clear and the chest/ladder
-// stay locked. This pass repairs a floor in place and returns true when it changed anything:
+// stay locked. `reachableCellsForRoom` holds the shared walk model; `repairFloorReachability`
+// repairs a floor in place and returns true when it changed anything (best effort: door drops
+// stop after 8 solids, chest/ladder drops after 6, relocation tries 2 passes):
 //   1. Ensure the room entry can reach the east door (drop the lowest layout solid until it can).
 //   2. Ensure the chest and ladder can be used from reachable ground.
 //   3. Move any living enemy out of reach to the nearest reachable cell.
@@ -758,69 +714,78 @@ function cellsNear(cells, px, py, range) {
   return false;
 }
 
-export function repairFloorReachability(floor) {
-  if (!floor || !Array.isArray(floor.rooms) || !Array.isArray(floor.enemies)) return false;
+// Ground the hero can stand on in one room, seeded from the entry (room 0) or from the west
+// door edge (other rooms). Uses the same solids and pillars as blockedAt(). Shared by the
+// repair and workers/depths-room/check-reach.mjs. Accepts a server floor (roomSolids) or a
+// public /floor payload (rooms[i].solids).
+export function reachableCellsForRoom(floor, i) {
   const R = HERO_RADIUS;
   const STEP = REACH_STEP;
+  const room = floor.rooms[i];
+  const b = room.bounds;
+  const hasRoomSolids = Array.isArray(floor.roomSolids) && Array.isArray(floor.roomSolids[i]);
+  const solids = hasRoomSolids ? solidRectsForRoom(floor, i) : Array.isArray(room.solids) ? room.solids : solidRectsForRoom(floor, i);
+  const pillars = room.pillars || [];
+  const minX = b.minX + R, maxX = b.maxX - R, minY = b.minY + R, maxY = b.maxY - R;
+  if (maxX < minX || maxY < minY) return { cells: [], east: false };
+  const cols = Math.floor((maxX - minX) / STEP) + 1;
+  const rows = Math.floor((maxY - minY) / STEP) + 1;
+  const xAt = (c) => minX + c * STEP;
+  const yAt = (r) => minY + r * STEP;
+  const blocked = (x, y) => {
+    for (const s of solids) if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return true;
+    for (const s of pillars) if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return true;
+    return false;
+  };
+  const seen = new Uint8Array(cols * rows);
+  const q = [];
+  const push = (c, r) => {
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+    const k = r * cols + c;
+    if (seen[k]) return;
+    const x = xAt(c), y = yAt(r);
+    if (blocked(x, y)) return;
+    seen[k] = 1;
+    q.push(k);
+  };
+  if (i === 0) {
+    const ex = room.entry && Number.isFinite(room.entry.x) ? room.entry.x : ENTRY_X;
+    const ey = room.entry && Number.isFinite(room.entry.y) ? room.entry.y : ENTRY_Y;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        if (Math.hypot(xAt(c) - ex, yAt(r) - ey) <= 44) push(c, r);
+      }
+    }
+  } else {
+    // Rooms after the first are entered from the west door at any y the hero crossed at.
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols && c * STEP <= 24; c += 1) push(c, r);
+    }
+  }
+  for (let h = 0; h < q.length; h += 1) {
+    const k = q[h];
+    const c = k % cols, r = (k - c) / cols;
+    push(c + 1, r); push(c - 1, r); push(c, r + 1); push(c, r - 1);
+  }
+  const cells = [];
+  let east = false;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      if (!seen[r * cols + c]) continue;
+      const x = xAt(c), y = yAt(r);
+      cells.push({ x, y });
+      if (maxX - x <= 24) east = true;
+    }
+  }
+  return { cells, east };
+}
+
+export function repairFloorReachability(floor) {
+  if (!floor || !Array.isArray(floor.rooms) || !Array.isArray(floor.enemies)) return false;
   const REACH = INTERACT_RANGE - 10;
   let changed = false;
   const layoutSolids = (i) => (Array.isArray(floor.roomSolids) && Array.isArray(floor.roomSolids[i]) ? floor.roomSolids[i] : null);
-  const reachFor = (i) => {
-    const room = floor.rooms[i];
-    const b = room.bounds;
-    const solids = solidRectsForRoom(floor, i);
-    const minX = b.minX + R, maxX = b.maxX - R, minY = b.minY + R, maxY = b.maxY - R;
-    if (maxX < minX || maxY < minY) return { cells: [], east: false };
-    const cols = Math.floor((maxX - minX) / STEP) + 1;
-    const rows = Math.floor((maxY - minY) / STEP) + 1;
-    const xAt = (c) => minX + c * STEP;
-    const yAt = (r) => minY + r * STEP;
-    const blocked = (x, y) => {
-      for (const s of solids) if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return true;
-      return false;
-    };
-    const seen = new Uint8Array(cols * rows);
-    const q = [];
-    const push = (c, r) => {
-      if (c < 0 || r < 0 || c >= cols || r >= rows) return;
-      const k = r * cols + c;
-      if (seen[k]) return;
-      const x = xAt(c), y = yAt(r);
-      if (blocked(x, y)) return;
-      seen[k] = 1;
-      q.push(k);
-    };
-    if (i === 0) {
-      const ex = room.entry && Number.isFinite(room.entry.x) ? room.entry.x : ENTRY_X;
-      const ey = room.entry && Number.isFinite(room.entry.y) ? room.entry.y : ENTRY_Y;
-      for (let r = 0; r < rows; r += 1) {
-        for (let c = 0; c < cols; c += 1) {
-          if (Math.hypot(xAt(c) - ex, yAt(r) - ey) <= 44) push(c, r);
-        }
-      }
-    } else {
-      // Rooms after the first are entered from the west door at any y the hero crossed at.
-      for (let r = 0; r < rows; r += 1) {
-        for (let c = 0; c < cols && c * STEP <= 24; c += 1) push(c, r);
-      }
-    }
-    for (let h = 0; h < q.length; h += 1) {
-      const k = q[h];
-      const c = k % cols, r = (k - c) / cols;
-      push(c + 1, r); push(c - 1, r); push(c, r + 1); push(c, r - 1);
-    }
-    const cells = [];
-    let east = false;
-    for (let r = 0; r < rows; r += 1) {
-      for (let c = 0; c < cols; c += 1) {
-        if (!seen[r * cols + c]) continue;
-        const x = xAt(c), y = yAt(r);
-        cells.push({ x, y });
-        if (maxX - x <= 24) east = true;
-      }
-    }
-    return { cells, east };
-  };
+  const reachFor = (i) => reachableCellsForRoom(floor, i);
   const dropLowestSolid = (i) => {
     const list = layoutSolids(i);
     if (!list || !list.length) return false;
@@ -840,6 +805,7 @@ export function repairFloorReachability(floor) {
   };
   for (let i = 0; i < floor.rooms.length; i += 1) {
     const room = floor.rooms[i];
+    if (!room || !room.bounds) continue;
     let reach = reachFor(i);
     let guard = 0;
     while ((!reach.cells.length || (room.doorEast && !reach.east)) && guard < 8) {
@@ -865,6 +831,8 @@ export function repairFloorReachability(floor) {
       if (e.alive === false || e.hp === 0) continue;
       if (cellsNear(reach.cells, e.x, e.y, REACH)) continue;
       let best = null;
+      // Pass 0 keeps clear of other enemies, chest and ladder; pass 1 drops that spacing so a
+      // cramped room still gets a reachable spot.
       for (let pass = 0; pass < 2 && !best; pass += 1) {
         let bestD = Infinity;
         for (const c of reach.cells) {
