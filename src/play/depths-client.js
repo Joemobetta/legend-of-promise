@@ -92,6 +92,7 @@ export class DepthsClient {
     this.battlePending = null;
     this.battleSub = null;
     this.battleWaiting = false;
+    this.battleWaitReason = '';
     this.battleEndInfo = null;
     this.ws = null;
     this.closed = false;
@@ -589,6 +590,7 @@ export class DepthsClient {
       this.battlePending = null;
       this.battleSub = null;
       this.battleWaiting = false;
+      this.battleWaitReason = '';
       this.battleEndInfo = null;
       this.battleLog = (msg.battle?.log || []).slice(-12);
       this.battleFormation = false;
@@ -606,6 +608,7 @@ export class DepthsClient {
     if (type === 'battle_update') {
       this.battle = msg.battle || this.battle;
       this.battleWaiting = false;
+      this.battleWaitReason = '';
       this.battlePending = null;
       this.battleSub = null;
       this.battleFormation = false;
@@ -627,11 +630,13 @@ export class DepthsClient {
     }
     if (type === 'battle_waiting') {
       this.battleWaiting = true;
+      this.battleWaitReason = msg.reason || 'action';
       this.renderBattle();
       return;
     }
     if (type === 'battle_end') {
       this.battleWaiting = false;
+      this.battleWaitReason = '';
       this.battlePending = null;
       this.battleSub = null;
       this.battleFormation = false;
@@ -660,6 +665,7 @@ export class DepthsClient {
       this.addLog(text);
       if (this.battle && !this.battleEndInfo) {
         this.battleWaiting = false;
+        this.battleWaitReason = '';
         this.battlePending = null;
         this.renderBattle();
       }
@@ -932,7 +938,14 @@ export class DepthsClient {
     const me = this.myCombatant();
     const myChar = this.character || {};
     const tameDefs = [];
-    if (me) for (const d of me.djinn || []) tameDefs.push({ name: d.name || 'Tame', element: d.element, state: d.state, id: `tame-${d.id || tameDefs.length}` });
+    if (me) {
+      for (const d of me.djinn || []) {
+        const entry = { name: d.name || 'Tame', element: d.element, state: d.state, id: `tame-${d.id || tameDefs.length}` };
+        if (Number.isFinite(d.hp) && Number.isFinite(d.maxHp)) { entry.hp = d.hp; entry.maxHp = d.maxHp; }
+        if (Number.isFinite(d.pp) && Number.isFinite(d.maxPp)) { entry.pp = d.pp; entry.maxPp = d.maxPp; }
+        tameDefs.push(entry);
+      }
+    }
     for (const tm of myChar.tames || []) {
       if (tameDefs.length >= 4) break;
       const entry = { name: tm.name || 'Tame', element: tm.element || 'venus', state: 'set', id: `tame-${tm.id || ('joined' + tameDefs.length)}` };
@@ -973,11 +986,17 @@ export class DepthsClient {
       .map((tm) => {
         const col = ELEMENT_COLOR[tm.element] || '#b189e0';
         const hasHp = Number.isFinite(tm.hp) && Number.isFinite(tm.maxHp) && tm.maxHp > 0;
-        return `<div class="dp-hud-card is-tame">
-          <span class="dp-hud__face dp-hud__face--tame" style="background:${col}" aria-hidden="true"></span>
+        const hasPp = Number.isFinite(tm.pp) && Number.isFinite(tm.maxPp) && tm.maxPp > 0;
+        const hpCur = hasHp ? tm.hp : tm.maxHp || 0;
+        const hpMax = hasHp ? tm.maxHp : 0;
+        const ppCur = hasPp ? tm.pp : tm.maxPp || 0;
+        const ppMax = hasPp ? tm.maxPp : 0;
+        return `<div class="dp-hud-card is-tame" style="--tame-col:${col}">
+          <canvas class="dp-hud__face dp-hud__face--tame" data-tame="1" data-element="${esc(tm.element || 'jupiter')}" width="44" height="44"></canvas>
           <div class="dp-hud__info">
             <strong>${esc(tm.name || 'Tame')} <small>TAME</small></strong>
-            ${hasHp ? `<div class="dp-hud__bar">${bar(tm.hp / Math.max(1, tm.maxHp), 'bar--hp')}<span>${Math.max(0, Math.round(tm.hp))}/${tm.maxHp}</span></div>` : `<span class="dp-hud__state">${esc(tm.state || 'set')}</span>`}
+            <div class="dp-hud__bar">${bar(hpMax ? hpCur / Math.max(1, hpMax) : 0, 'bar--hp')}<span>${Math.max(0, Math.round(hpCur))}/${hpMax || '--'}</span></div>
+            <div class="dp-hud__bar">${bar(ppMax ? ppCur / Math.max(1, ppMax) : 0, 'bar--pp')}<span>${Math.max(0, Math.round(ppCur))}/${ppMax || '--'}</span></div>
           </div>
         </div>`;
       })
@@ -1053,13 +1072,15 @@ export class DepthsClient {
       return;
     }
     if (this.battleWaiting) {
-      this.battleMsgEl.textContent = 'Action sent. Waiting for the round to resolve…';
+      this.battleMsgEl.textContent = this.battleWaitReason === 'end_turn'
+        ? 'Turn ended — waiting for the other side…'
+        : 'Action sent — waiting for the other side…';
       this.battleCmdsEl.innerHTML = '';
       return;
     }
     if (this.battleFormation) {
       this.battleMsgEl.textContent = 'Formation (side by side). Front row: Tames. Back row: party side by side. Slot ids stay the same in battle.';
-      this.battleCmdsEl.innerHTML = '<button type="button" class="dp-cmd dp-cmd--cancel" data-bform="toggle">Back to battle</button>';
+      this.battleCmdsEl.innerHTML = '<button type="button" class="dp-cmd dp-cmd--cancel" data-bform="toggle">Back to battle</button><button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>';
       this.drawHudFaces();
       return;
     }
@@ -1071,6 +1092,7 @@ export class DepthsClient {
         cmds.push(`<button type="button" class="dp-cmd" data-bskill="${esc(s.id)}" ${can ? '' : 'disabled'}>${esc(s.name)} <small>${s.pp} PP</small></button>`);
       }
       if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No skills</button>');
+      cmds.push('<button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>');
       cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
       this.battleCmdsEl.innerHTML = cmds.join('');
       return;
@@ -1096,6 +1118,7 @@ export class DepthsClient {
         }
       }
       if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No Tames ready</button>');
+      cmds.push('<button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>');
       cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
       this.battleCmdsEl.innerHTML = cmds.join('');
       return;
@@ -1111,6 +1134,7 @@ export class DepthsClient {
         return `<button type="button" class="dp-cmd" data-bitem="${esc(i.id)}" data-bkind="${kind}" data-bname="${esc(i.name || i.id)}">${esc(i.name || i.id)} <small>x${i.qty || 1} · ${tag}</small></button>`;
       });
       if (!cmds.length) cmds.push('<button type="button" class="dp-cmd" disabled>No items in your loot</button>');
+      cmds.push('<button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>');
       cmds.push('<button type="button" class="dp-cmd dp-cmd--cancel" data-bsub="main">Back</button>');
       this.battleCmdsEl.innerHTML = cmds.join('');
       return;
@@ -1134,10 +1158,12 @@ export class DepthsClient {
   drawHudFaces() {
     if (!this.battleHudEl) return;
     const sheet = images.heroDown || images.heroBattle;
+    const tameSheet = images.huskEgg || null;
     for (const cv of this.battleHudEl.querySelectorAll('canvas.dp-hud__face')) {
       const ctx = cv.getContext('2d');
       if (!ctx) continue;
-      const face = cv.getAttribute('data-face') || 'mars';
+      const isTame = cv.getAttribute('data-tame') === '1';
+      const face = cv.getAttribute('data-face') || cv.getAttribute('data-element') || 'mars';
       ctx.clearRect(0, 0, 44, 44);
       const col = ELEMENT_COLOR[face] || '#b189e0';
       const g = ctx.createLinearGradient(0, 0, 0, 44);
@@ -1151,15 +1177,18 @@ export class DepthsClient {
       ctx.beginPath();
       ctx.arc(22, 22, 21, 0, Math.PI * 2);
       ctx.fill();
-      if (sheet) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(22, 22, 19, 0, Math.PI * 2);
-        ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(22, 22, 19, 0, Math.PI * 2);
+      ctx.clip();
+      if (isTame) {
+        // Real Tame portrait: baby-husk Tame sheet front view (row 2, col 0).
+        if (tameSheet) ctx.drawImage(tameSheet, 0, 128, 64, 64, 4, 5, 36, 36);
+      } else if (sheet) {
         ctx.drawImage(sheet, 4, 4, 20, 20, 6, 4, 36, 40);
-        ctx.restore();
       }
+      ctx.restore();
     }
   }
 
@@ -1188,12 +1217,12 @@ export class DepthsClient {
     const left = Math.max(0, Math.ceil(((b.expiresAt || Date.now()) - Date.now()) / 1000));
     el.textContent = `0:${String(left).padStart(2, '0')}`;
     el.classList.toggle('is-low', left <= 10);
-    if (left <= 0 && !this.battleWaiting && this.battleMsgEl) this.battleMsgEl.textContent = 'Time up — your hero guards.';
+    if (left <= 0 && !this.battleWaiting && this.battleMsgEl) this.battleMsgEl.textContent = 'Time up — unanswered heroes wait.';
   }
 
-  // Battle stage (DRAFT, FIX GATE): a separate diagonal battle scene, never the room art.
-  // Enemies sit in parallel diagonal rows upper-left; Tames form the front row with
-  // their backs to the player; the party holds the back row side by side.
+  // Battle stage (DRAFT, LOP Standard): a separate diagonal battle arena in its own
+  // 390x844 design space (Navi formation math), never the dungeon room art and never
+  // the dungeon HUD. One feet anchor per unit drives sprite, shadow and damage numbers.
   drawBattleStage(t) {
     const b = this.battle;
     const can = this.battleStage;
@@ -1208,108 +1237,109 @@ export class DepthsClient {
       can.width = cw;
       can.height = ch;
     }
-    const W = 400;
-    const scale = cw / W;
-    const viewH = ch / scale;
+    const scale = ch / 844;
+    const viewW = cw / scale;
+    const ox = (viewW - 390) / 2;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = false;
+
+    // 1. Dedicated lush ruin arena backdrop (cover-fit in design space).
+    const bg = images.battleArena || images.battleBackdrop;
+    if (bg) {
+      ctx.imageSmoothingEnabled = true;
+      const s = Math.max(viewW / bg.width, 844 / bg.height);
+      const dw = bg.width * s;
+      const dh = bg.height * s;
+      ctx.drawImage(bg, (viewW - dw) / 2, (844 - dh) / 2, dw, dh);
+      ctx.imageSmoothingEnabled = false;
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, 844);
+      g.addColorStop(0, '#16303a');
+      g.addColorStop(0.5, '#27414a');
+      g.addColorStop(1, '#141019');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, viewW, 844);
+    }
+    // Light top/bottom wash so the HUD reads clearly. No arena rings or ellipses.
+    const topWash = ctx.createLinearGradient(0, 0, 0, 150);
+    topWash.addColorStop(0, 'rgba(6,8,14,0.62)');
+    topWash.addColorStop(1, 'rgba(6,8,14,0)');
+    ctx.fillStyle = topWash;
+    ctx.fillRect(0, 0, viewW, 150);
+    const botWash = ctx.createLinearGradient(0, 600, 0, 844);
+    botWash.addColorStop(0, 'rgba(6,6,12,0)');
+    botWash.addColorStop(0.55, 'rgba(6,6,12,0.42)');
+    botWash.addColorStop(1, 'rgba(5,4,10,0.84)');
+    ctx.fillStyle = botWash;
+    ctx.fillRect(0, 600, viewW, 244);
+
+    if (this.battleFormation) {
+      ctx.save();
+      ctx.translate(ox, 0);
+      this.drawFormationDiagram(ctx, 390, 844, this.battleSideOf(this.myCombatant()));
+      ctx.restore();
+      return;
+    }
 
     const me = this.myCombatant();
     const mySide = this.battleSideOf(me);
     const foeSide = mySide === 'A' ? 'B' : 'A';
     const foes = (b.sides?.[foeSide] || []).slice(0, 8);
     const allies = (b.sides?.[mySide] || []).filter((c) => !c.isMonster).slice(0, 4);
+    const { tameRow } = this.formationSlots(mySide);
 
-    // 1. Dedicated arena backdrop (clean dawn/dungeon edge, never the current room).
-    const bg = images.battleBackdrop;
-    if (bg) {
-      const s = Math.max(W / bg.width, viewH / bg.height);
-      const dw = bg.width * s;
-      const dh = bg.height * s;
-      ctx.drawImage(bg, (W - dw) / 2, (viewH - dh) / 2, dw, dh);
-    } else {
-      const g = ctx.createLinearGradient(0, 0, 0, viewH);
-      g.addColorStop(0, '#3a3346');
-      g.addColorStop(1, '#17131d');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, viewH + 10);
-    }
-    // Dark floor wash and edge vignette so sprites and HUD read clearly.
-    const wash = ctx.createLinearGradient(0, 0, 0, viewH);
-    wash.addColorStop(0, 'rgba(6,5,10,0.62)');
-    wash.addColorStop(0.22, 'rgba(8,6,12,0.20)');
-    wash.addColorStop(0.78, 'rgba(8,6,12,0.30)');
-    wash.addColorStop(1, 'rgba(4,3,8,0.86)');
-    ctx.fillStyle = wash;
-    ctx.fillRect(0, 0, W, viewH + 10);
-
-    // Diagonal stone arena band running from upper-left (enemies) to lower-right (party).
-    const topPad = 78;
-    const bottomPad = 246;
-    const fieldH = Math.max(210, viewH - topPad - bottomPad);
-    const baseY = topPad + fieldH * 0.86;
-    const arenaY = topPad + fieldH * 0.46;
-
-    ctx.save();
-    // soft ground plane
-    const ground = ctx.createRadialGradient(W * 0.5, arenaY, 10, W * 0.5, arenaY, W * 0.72);
-    ground.addColorStop(0, 'rgba(52,42,66,0.36)');
-    ground.addColorStop(0.65, 'rgba(22,16,30,0.34)');
-    ground.addColorStop(1, 'rgba(6,4,10,0)');
-    ctx.fillStyle = ground;
-    ctx.beginPath();
-    ctx.ellipse(W * 0.5, arenaY, W * 0.62, fieldH * 0.56, -0.22, 0, Math.PI * 2);
-    ctx.fill();
-    // carved sun emblem on the floor
-    ctx.strokeStyle = 'rgba(240,207,122,0.20)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(W * 0.5, arenaY, W * 0.30, fieldH * 0.20, -0.22, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(W * 0.5, arenaY, W * 0.19, fieldH * 0.12, -0.22, 0, Math.PI * 2);
-    ctx.stroke();
-    for (let i = 0; i < 10; i += 1) {
-      const a = (i / 10) * Math.PI * 2;
-      const ex = W * 0.5 + Math.cos(a) * W * 0.25;
-      const ey = arenaY + Math.sin(a) * fieldH * 0.155;
-      ctx.beginPath();
-      ctx.moveTo(W * 0.5 + Math.cos(a) * W * 0.21, arenaY + Math.sin(a) * fieldH * 0.13);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    const fx = this.battleFx || { hurt: {}, attack: {} };
-    const nowT = performance.now() / 1000;
-    const slotPos = {};
-    ctx.imageSmoothingEnabled = false;
-
-    if (this.battleFormation) {
-      this.drawFormationDiagram(ctx, W, viewH, mySide);
-      return;
-    }
-
-    const contactShadow = (x, y, rx, ry, alpha = 0.5) => {
-      ctx.save();
-      ctx.fillStyle = `rgba(5,4,8,${alpha})`;
-      ctx.beginPath();
-      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    };
-
-    // Diagonal row helper: parallel rows, side by side, never stacked behind each other.
-    const rowSlots = (n, cx, cy, gap) => {
+    // Navi formation math (390x844 feet anchors, parallel diagonal rows).
+    const PARTY_CENTER = { x: 218, y: 578 };
+    const TAME_CENTER = { x: 178, y: 532 };
+    const ENEMY_FRONT = { x: 148, y: 318 };
+    const ENEMY_BACK = { x: 118, y: 244 };
+    const STEP = { x: 62, y: -28 };
+    const ENEMY_STEP = { x: 58, y: -26 };
+    const BASE = 62 / 64;
+    const SIZE = { party: 64 * 1.6, tame: 64 * 1.35, enemyFront: 64 * 1.45, enemyBack: 64 * 1.25 };
+    const rowSlots = (n, cx, cy, step) => {
       const out = [];
       for (let i = 0; i < n; i += 1) {
         const k = i - (n - 1) / 2;
-        out.push({ x: cx + k * gap * 0.94, y: cy - k * gap * 0.24 });
+        out.push({ x: cx + k * step.x, y: cy + k * step.y });
       }
       return out;
     };
 
-    // 2. Enemies: up to two diagonal rows, max 2 x 4, upper-left, facing the party.
+    const slotPos = {};
+    const drawShadow = (x, y, factor) => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(5,4,8,0.52)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 20 * factor, 6 * factor, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    const drawSheetUnit = (sheet, col, row, x, feetY, size, alpha = 1) => {
+      if (!sheet) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(sheet, col * 64, row * 64, 64, 64, x - size / 2, feetY - size * BASE, size, size);
+      ctx.restore();
+    };
+
+    const fx = this.battleFx || { hurt: {}, attack: {} };
+    const nowT = performance.now() / 1000;
+
+    ctx.save();
+    ctx.translate(ox, 0);
+
+    // Enemy slots: front row first (max 4), back row next (max 4), parallel diagonal.
+    const frontFoes = foes.slice(0, 4);
+    const backFoes = foes.slice(4, 8);
+    const foeSlots = new Map();
+    rowSlots(frontFoes.length, ENEMY_FRONT.x, ENEMY_FRONT.y, ENEMY_STEP).forEach((p, i) => {
+      if (frontFoes[i]) foeSlots.set(frontFoes[i].id, { ...p, factor: 1.45, size: SIZE.enemyFront });
+    });
+    rowSlots(backFoes.length, ENEMY_BACK.x, ENEMY_BACK.y, ENEMY_STEP).forEach((p, i) => {
+      if (backFoes[i]) foeSlots.set(backFoes[i].id, { ...p, factor: 1.25, size: SIZE.enemyBack });
+    });
+
     const foeSheet = (c) => {
       if (c.kind === 'slime') return images.gloomSlime || null;
       if (c.kind === 'bat') return images.caveBat || null;
@@ -1319,181 +1349,134 @@ export class DepthsClient {
       if (c.kind === 'husk') return images.dryHusk || images.huskBattle || null;
       return images.dryHusk || null;
     };
-    const foeSlots = new Map();
-    if (foes.length === 1) {
-      foeSlots.set(foes[0].id, { x: W * 0.44, y: baseY - Math.min(212, fieldH * 0.62) });
-    } else {
-      const front = foes.slice(0, 4);
-      const back = foes.slice(4, 8);
-      rowSlots(front.length, W * 0.36, baseY - Math.min(206, fieldH * 0.58), Math.min(50, 168 / Math.max(1, front.length))).forEach((p, i) => {
-        if (front[i]) foeSlots.set(front[i].id, p);
-      });
-      rowSlots(back.length, W * 0.25, baseY - Math.min(268, fieldH * 0.76), Math.min(48, 150 / Math.max(1, back.length))).forEach((p, i) => {
-        if (back[i]) foeSlots.set(back[i].id, p);
-      });
-    }
 
     const drawFoe = (c) => {
       const p = foeSlots.get(c.id);
       if (!p) return;
-      slotPos[c.id] = p;
-      const big = c.isBoss ? 1.36 : 1;
+      slotPos[c.id] = { x: p.x, y: p.y, size: p.size };
+      const alive = c.alive && c.hp > 0;
       const sheet = foeSheet(c);
       const hitAt = fx.hurt[c.id];
       const atkAt = fx.attack[c.id];
-      const isHurt = hitAt != null && nowT - hitAt < 0.42;
-      const lungeP = atkAt != null && nowT - atkAt >= 0 && nowT - atkAt < 0.42 ? (nowT - atkAt) / 0.42 : -1;
-      const lunge = lungeP >= 0 ? Math.sin(lungeP * Math.PI) : 0;
-      // Enemies lunge toward the party (down-right).
-      const dx = lunge * 20 * big;
-      const dy = lunge * 13 * big;
-      const x = p.x + dx;
-      const y = p.y + dy;
-      const drawSize = 76 * big;
-      const footY = p.y + drawSize * 0.13;
-      contactShadow(p.x + dx * 0.6, footY, drawSize * 0.30, drawSize * 0.105, c.alive ? 0.52 : 0.25);
-      if (!c.alive) {
-        ctx.save();
-        ctx.globalAlpha = 0.22;
-      }
+      const hurtAge = hitAt != null ? nowT - hitAt : 99;
+      const isHurt = hurtAge >= 0 && hurtAge < 0.36;
+      const atkAge = atkAt != null ? nowT - atkAt : -1;
+      const lungeP = atkAge >= 0 && atkAge < 0.42 ? atkAge / 0.42 : -1;
+      const lunge = lungeP >= 0 ? Math.sin(Math.PI * lungeP) : 0;
+      const x = p.x + lunge * 24;
+      const feetY = p.y + lunge * 13;
+      drawShadow(x, feetY, p.factor);
       if (sheet) {
-        const col0 = Math.floor(t * (c.kind === 'bat' ? 8 : 5) + p.x * 0.02) % 4;
-        let row = 0;
-        let frame = col0;
-        if (isHurt) { row = 2; frame = Math.min(3, Math.floor((nowT - hitAt) / 0.045)); }
-        else if (lungeP >= 0) { row = 1; frame = Math.min(3, Math.floor(lungeP * 6)); }
         const rows = Math.max(1, Math.floor((sheet.height || 384) / 64));
-        if (row >= rows) row = 0;
-        ctx.drawImage(sheet, frame * 64, row * 64, 64, 64, x - drawSize / 2, p.y - drawSize * 0.87, drawSize, drawSize);
-        if (isHurt) {
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, 1 - (nowT - hitAt) / 0.42) * 0.62;
-          ctx.fillStyle = '#fff1e2';
-          ctx.beginPath();
-          ctx.ellipse(x, p.y - drawSize * 0.38, drawSize * 0.34, drawSize * 0.40, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+        let row = 0;
+        let col = Math.floor(t * 5 + p.x * 0.03) % 4;
+        if (!alive) {
+          row = rows >= 3 ? Math.min(rows - 1, 2) : 0;
+          col = 3;
+        } else if (isHurt && rows >= 3) {
+          row = 2;
+          col = Math.min(3, Math.floor(hurtAge / 0.05));
+        } else if (lungeP >= 0 && rows >= 2) {
+          row = 1;
+          col = Math.min(3, Math.floor(lungeP * 6));
         }
+        drawSheetUnit(sheet, col, row, x, feetY, p.size, alive ? 1 : 0.24);
       } else {
-        // Last-resort silhouette only when no Navi sheet exists for the kind.
-        const r = 25 * big;
-        ctx.fillStyle = ELEMENT_COLOR[c.element] || '#b189e0';
+        // Last-resort silhouette only when no sheet exists for the kind.
+        const r = p.size * 0.3;
+        ctx.fillStyle = alive ? (ELEMENT_COLOR[c.element] || '#b189e0') : 'rgba(120,110,100,0.35)';
         ctx.strokeStyle = '#120d18';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.ellipse(x, p.y - r * 0.6, r * 0.85, r, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, feetY - r, r * 0.85, r, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
-      if (!c.alive) ctx.restore();
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(8,6,12,0.85)';
-      ctx.strokeText(c.name, p.x, p.y + 22);
-      ctx.fillStyle = c.alive ? (c.isBoss ? '#ffe08a' : '#f6ecd8') : '#8d8476';
-      ctx.fillText(c.name, p.x, p.y + 22);
-      if (c.isBoss) {
-        ctx.fillStyle = '#ffd45e';
-        ctx.beginPath();
-        ctx.moveTo(x - 10, p.y - drawSize * 0.80);
-        ctx.lineTo(x, p.y - drawSize * 1.02);
-        ctx.lineTo(x + 10, p.y - drawSize * 0.80);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (!c.alive) {
-        ctx.font = 'bold 9px sans-serif';
-        ctx.fillStyle = '#b9ab92';
-        ctx.fillText('DOWN', p.x, p.y + 35);
-      }
     };
-    // Back row first (depth sort), then front row.
-    foes.slice(4, 8).forEach(drawFoe);
-    foes.slice(0, 4).forEach(drawFoe);
+    backFoes.forEach(drawFoe);
+    frontFoes.forEach(drawFoe);
 
-    // 3. Tames: front row in front of the party, backs to the player, facing the monsters.
-    const { tameRow } = this.formationSlots(mySide);
-    const partyGap = Math.min(58, 200 / Math.max(1, allies.length || 1));
-    const partySlots = rowSlots(Math.max(1, allies.length), W * 0.62, baseY, partyGap);
-    const tameGap = Math.min(54, 190 / Math.max(1, tameRow.length || 1));
-    const tameSlots = rowSlots(Math.max(1, tameRow.length), W * 0.62 - 30, baseY - 66, tameGap);
-    const husk = images.dryHusk || images.huskBattle || null;
+    // Tame row: second row in front of the party, backs to player facing the enemy.
+    // Baby-husk Tame sheet (4x3): row 1 = back view, row 2 = front (portrait).
+    const tameSlots = rowSlots(tameRow.length, TAME_CENTER.x, TAME_CENTER.y, STEP);
+    const tameSheet = images.huskEgg || null;
     tameRow.forEach((tm, i) => {
-      const p = tameSlots[i] || tameSlots[0];
+      const p = tameSlots[i];
       if (!p) return;
-      const drawSize = 60;
-      contactShadow(p.x, p.y + 2, 19, 6.2, 0.5);
-      const sheet = husk;
-      if (sheet) {
-        const rows = Math.max(1, Math.floor((sheet.height || 384) / 64));
-        const row = rows >= 6 ? 3 : Math.floor(rows / 2);
-        const frame = Math.floor(t * 3.5 + i * 0.7) % 4;
-        ctx.drawImage(sheet, frame * 64, row * 64, 64, 64, p.x - drawSize / 2, p.y - drawSize * 0.92, drawSize, drawSize);
+      drawShadow(p.x, p.y, 1.35);
+      if (tameSheet) {
+        const seq = [0, 1, 2, 1];
+        const col = seq[Math.floor(t * 3.5 + i * 0.9) % seq.length];
+        drawSheetUnit(tameSheet, col, 1, p.x, p.y, SIZE.tame, 1);
       } else {
         ctx.fillStyle = ELEMENT_COLOR[tm.element] || '#b189e0';
         ctx.beginPath();
-        ctx.ellipse(p.x, p.y - 20, 18, 22, 0, 0, Math.PI * 2);
+        ctx.ellipse(p.x, p.y - 24, 20, 26, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.font = 'bold 9px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(8,6,12,0.85)';
-      const tameLabel = String(tm.name || 'Tame');
-      const short = tameLabel.length > 9 ? tameLabel.slice(0, 8) + '\u2026' : tameLabel;
-      ctx.strokeText(short, p.x, p.y + 14);
-      ctx.fillStyle = tm.state === 'standby' ? '#ffe08a' : '#bfe4ff';
-      ctx.fillText(short, p.x, p.y + 14);
     });
 
-    // 4. Party: back row, side by side along the same diagonal, backs to camera.
+    // Party back row: side by side on one parallel diagonal, backs to camera.
+    const partySlots = rowSlots(Math.max(1, allies.length), PARTY_CENTER.x, PARTY_CENTER.y, STEP);
+    const heroSheet = images.heroBattle || null;
     allies.forEach((c, i) => {
-      const p = partySlots[i] || { x: W * 0.62, y: baseY };
-      slotPos[c.id] = p;
-      const drawSize = 84;
-      contactShadow(p.x, p.y + 3, 24, 7.5, c.alive ? 0.55 : 0.25);
-      ctx.save();
-      if (!c.alive) ctx.globalAlpha = 0.35;
-      const heroImg = images.heroBattle || images.heroUp || images.heroDown;
-      if (heroImg) {
-        const isSheet = heroImg === images.heroBattle;
-        if (isSheet) {
-          const seq = [0, 1, 2, 1];
-          const col = seq[Math.floor(t * 3 + i) % seq.length];
-          ctx.drawImage(heroImg, col * 64, 0, 64, 64, p.x - drawSize / 2, p.y - drawSize * 0.93, drawSize, drawSize);
-        } else {
-          ctx.drawImage(heroImg, 0, 0, 32, 32, p.x - 32, p.y - 60, 64, 64);
+      const p = partySlots[i] || PARTY_CENTER;
+      slotPos[c.id] = { x: p.x, y: p.y, size: SIZE.party };
+      const alive = c.alive && c.hp > 0;
+      const hitAt = fx.hurt[c.id];
+      const atkAt = fx.attack[c.id];
+      const hurtAge = hitAt != null ? nowT - hitAt : 99;
+      const isHurt = hurtAge >= 0 && hurtAge < 0.36;
+      const atkAge = atkAt != null ? nowT - atkAt : -1;
+      const lungeP = atkAge >= 0 && atkAge < 0.42 ? atkAge / 0.42 : -1;
+      const lunge = lungeP >= 0 ? Math.sin(Math.PI * lungeP) : 0;
+      const x = p.x - lunge * 28;
+      const feetY = p.y - lunge * 15;
+      drawShadow(x, feetY, 1.6);
+      if (heroSheet) {
+        const rows = Math.max(1, Math.floor((heroSheet.height || 320) / 64));
+        let row = 0;
+        let col = 0;
+        const seq = [0, 1, 2, 1];
+        col = seq[Math.floor(t * 3 + i * 0.6) % seq.length];
+        if (!alive) {
+          row = rows >= 5 ? 4 : 0;
+          col = rows >= 5 ? 3 : 0;
+        } else if (isHurt && rows >= 4) {
+          row = 3;
+          col = Math.floor(hurtAge / 0.06) % 2;
+        } else if (lungeP >= 0 && rows >= 2) {
+          row = 1;
+          col = Math.min(3, Math.floor(lungeP * 4));
         }
+        drawSheetUnit(heroSheet, col, row, x, feetY, SIZE.party, alive ? 1 : 0.3);
       } else {
-        ctx.fillStyle = ELEMENT_COLOR[c.element] || '#f0cf7a';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y - 26, 26, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-      if (c.alive) {
-        ctx.font = 'bold 10px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(8,6,12,0.85)';
-        ctx.strokeText(c.name, p.x, p.y + 17);
-        ctx.fillStyle = c.ownerId === this.myId ? '#ffe08a' : '#d9ecff';
-        ctx.fillText(c.name, p.x, p.y + 17);
+        const fallback = images.heroUp || images.heroDown;
+        if (fallback) {
+          ctx.save();
+          ctx.globalAlpha = alive ? 1 : 0.3;
+          ctx.drawImage(fallback, 0, 0, 32, 32, x - 36, feetY - 84, 72, 72);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = ELEMENT_COLOR[c.element] || '#f0cf7a';
+          ctx.beginPath();
+          ctx.arc(x, feetY - 34, 30, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     });
 
-    // 5. Floating damage/heal numbers over the combatants (fade ~0.9s).
+    // Floating damage/heal numbers over the correct unit's feet anchor.
     for (const f of this.battleFloaters || []) {
       const age = t - f.born;
       if (age < 0 || age > 0.9) continue;
       const pos = slotPos[f.id];
       if (!pos) continue;
       const a = Math.max(0, 1 - age / 0.9);
-      const fy = pos.y - 50 - age * 42;
+      const fy = pos.y - pos.size * 0.95 - 14 - age * 34;
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.font = 'bold 17px sans-serif';
+      ctx.font = 'bold 19px sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(12,8,16,0.9)';
@@ -1502,6 +1485,7 @@ export class DepthsClient {
       ctx.fillText(f.text, pos.x + f.dx, fy);
       ctx.restore();
     }
+    ctx.restore();
   }
 
   // DRAFT: side-by-side formation diagram (read-only; server has no formation-swap action yet).

@@ -730,9 +730,9 @@ export class BattleScene {
     ctx.fillStyle = '#0b0f12';
     ctx.fillRect(-20, -20, w + 40, h + 40);
 
-    // Clean forest-edge backdrop from Navi (2048x1152). Cover-fit crop keeps a
-    // center clearing on portrait screens so both staging zones stay readable.
-    const bg = images.battleBackdrop || images.encampment;
+    // DRAFT LOP Standard: detailed ruin arena backdrop (cover-fit crop keeps the
+    // staging zones readable on portrait screens). Falls back to the forest edge.
+    const bg = images.battleArena || images.battleBackdrop || images.encampment;
     if (bg) {
       const aspect = w / h;
       const bgAspect = bg.width / bg.height;

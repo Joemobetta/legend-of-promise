@@ -36,6 +36,7 @@ export const ART = {
   caveBat: '/assets/play/lop-cave-bat-battle-anim-64.png',
   huskEgg: '/assets/play/lop-baby-husk-tame-egg-64.png',
   battleBackdrop: '/assets/play/battle-backdrop.webp',
+  battleArena: '/assets/play/battle-arena.webp',
   bridgeTown: '/assets/play/lop-home-base-bridge-town.webp',
   floorLush1: '/assets/play/lop-depths-floor-01.webp',
   floorLush2: '/assets/play/lop-depths-floor-02.webp',

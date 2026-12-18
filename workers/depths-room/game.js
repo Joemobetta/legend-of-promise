@@ -1073,7 +1073,24 @@ export function makeHeroCombatant(c, side) {
     def: c.def + defBonus + equipDef,
     spd: c.spd + equipSpd,
     skills,
-    djinn: (c.djinn || []).map((d) => ({ id: d.id, name: d.name, element: d.element, state: d.state || 'set', recover: d.recover || 0 })),
+    djinn: (c.djinn || []).map((d) => {
+      // DRAFT LOP Standard: each Tame out gets its own HP/PP for the battle HUD cards.
+      const tameMaxHp = 44 + (c.level || 1) * 4;
+      const tameMaxPp = 16 + (c.level || 1) * 2;
+      const tameHp = Number.isFinite(d.hp) ? d.hp : tameMaxHp;
+      const tamePp = Number.isFinite(d.pp) ? d.pp : tameMaxPp;
+      return {
+        id: d.id,
+        name: d.name,
+        element: d.element,
+        state: d.state || 'set',
+        recover: d.recover || 0,
+        hp: Math.max(0, Math.min(tameMaxHp, Math.round(tameHp))),
+        maxHp: tameMaxHp,
+        pp: Math.max(0, Math.min(tameMaxPp, Math.round(tamePp))),
+        maxPp: tameMaxPp,
+      };
+    }),
     defending: false,
     alive: c.hp > 0,
   };
@@ -1232,7 +1249,10 @@ export function validateBattleAction(battle, actor, raw) {
     if (!target) return { error: 'invalid_target' };
     return { type: 'attack', targetId: target.id };
   }
-  if (type === 'defend' || type === 'end_turn') return { type: 'defend' };
+  if (type === 'defend') return { type: 'defend' };
+  // DRAFT LOP Standard: END TURN passes without acting. No hidden auto-guard;
+  // only an explicit DEFEND guards.
+  if (type === 'end_turn') return { type: 'end_turn' };
   if (type === 'skill') {
     const skill = (actor.skills || []).find((s) => s.id === action.skillId);
     if (!skill) return { error: 'unknown_skill' };
@@ -1508,6 +1528,9 @@ function applyBattleAction(battle, actor, action, events, rand) {
   } else if (action.type === 'defend') {
     actor.defending = true;
     pushLog(battle, events, `${actor.name} guards.`, { actorId: actor.id });
+  } else if (action.type === 'end_turn') {
+    // Pass without acting: no guard bonus and no damage reduction.
+    pushLog(battle, events, `${actor.name} ends the turn and waits.`, { actorId: actor.id });
   }
 }
 

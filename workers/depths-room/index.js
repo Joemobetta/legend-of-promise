@@ -1768,15 +1768,15 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         for (const side of ['A', 'B']) {
           for (const c of battle.sides[side] || []) {
             if (!c.alive || battle.pending[c.id]) continue;
-            // Timeout safeguard: only monsters and AI-driven heroes pick an auto action.
-            // A human or agent player who ran out of time always guards, never auto-attacks.
+            // DRAFT LOP Standard: timeout is an explicit pass, like END TURN.
+            // No hidden auto-guard: only DEFEND guards. Monsters/AI still act.
             const isAi = c.isMonster || (c.isAgent && (!c.agentAccount || !this.isOnline(c.ownerId))) || (c.ownerId && !this.isOnline(c.ownerId));
-            const action = isAi && !(c.isAgent && this.agentPaused()) ? chooseAutoAction(battle, c, Math.random) || { type: 'defend' } : { type: 'defend' };
+            const action = isAi ? chooseAutoAction(battle, c, Math.random) || { type: 'end_turn' } : { type: 'end_turn' };
             const res = submitBattleAction(battle, c.id, action);
-            if (res.error) submitBattleAction(battle, c.id, { type: 'defend' });
+            if (res.error) submitBattleAction(battle, c.id, { type: 'end_turn' });
           }
         }
-        await this.advanceBattle(battle);
+        await this.advanceBattle(battle, { timeoutNotice: true });
       }
     }
 
@@ -2140,7 +2140,12 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     // DRAFT FIX GATE: only wait when the round is still collecting the same round.
     // If advanceBattle resolved the round, battle_update already opened the next round.
     if (battle.phase === 'collect' && battle.round === roundBefore) {
-      this.sendToChar(char.id, { type: 'battle_waiting', battleId: battle.id, round: battle.round });
+      this.sendToChar(char.id, {
+        type: 'battle_waiting',
+        battleId: battle.id,
+        round: battle.round,
+        reason: res.action.type === 'end_turn' ? 'end_turn' : 'action',
+      });
     }
   }
 
@@ -2175,7 +2180,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     }
   }
 
-  async advanceBattle(battle) {
+  async advanceBattle(battle, opts = {}) {
     if (!battle || !this.battles.has(battle.id)) return;
     let guard = 0;
     while (battle.phase === 'collect' && guard < 300) {
@@ -2186,6 +2191,13 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         return;
       }
       const result = resolveBattleRound(battle, Math.random, Date.now());
+      if (opts.timeoutNotice) {
+        opts.timeoutNotice = false;
+        const notice = 'Time up — unanswered units wait.';
+        battle.log.push(notice);
+        if (battle.log.length > 80) battle.log = battle.log.slice(-80);
+        result.events.unshift({ kind: 'log', text: notice, timedOut: true });
+      }
       for (const side of ['A', 'B']) {
         for (const c of battle.sides[side] || []) {
           if (!c.ownerId) continue;

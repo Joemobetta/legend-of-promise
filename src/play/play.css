@@ -4355,6 +4355,13 @@
   justify-content: center;
   width: 40px;
   height: 40px;
+  image-rendering: pixelated;
+}
+.dp-hud-card.is-tame {
+  border-color: rgba(159, 182, 216, 0.6);
+}
+.dp-battle__hud canvas.dp-hud__face {
+  image-rendering: pixelated;
 }
 .dp-hud__info strong small {
   margin-left: 3px;
@@ -4370,7 +4377,7 @@
 }
 .dp-battle__hud .dp-hud-card {
   min-width: 108px;
-  flex: 0 1 auto;
+  flex: 1 1 0;
 }
 .dp-cmd--end {
   border-color: rgba(240, 207, 122, 0.9);
@@ -4468,8 +4475,13 @@
 }
 .dp-battle__log {
   bottom: 148px;
+  right: 120px;
   max-height: 58px;
 }
 .dp-battle__msg {
   bottom: 212px;
+  right: 120px;
 }
+/* DRAFT LOP Standard: keep the battle log clean without a visible scrollbar. */
+.dp-battle__log { scrollbar-width: none; }
+.dp-battle__log::-webkit-scrollbar { display: none; }
