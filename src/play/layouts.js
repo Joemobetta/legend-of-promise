@@ -51,9 +51,9 @@ const tileCenter = (tx, ty, size) => ({ x: tx * size + size / 2, y: ty * size + 
 export const TOWN_POINTS = {
   northExit: tileCenter(13, 0, 64),
   houseDoor: tileCenter(7, 7, 64),
-  // DRAFT pass 12 (Hour 4): marketFront (14,10) sat in a blocked tile (only a 2-cell spot in range) and
-  // forgeFront (20,8) sat inside the forge roof tiles (no reachable cell within 68px at all). Both moved
-  // to the walkable ground in front of the stalls.
+  // DRAFT pass 12 (Hour 4): old marketFront (14,10) and forgeFront (20,8) only had small reachable
+  // strips in prompt range (a 2px flood fill: forgeFront nearest reachable point 18px away through a
+  // narrow seam, marketFront 50px away). Both moved to the open ground in front of the stalls.
   marketFront: tileCenter(15, 10, 64),
   potionFront: tileCenter(19, 12, 64),
   forgeFront: tileCenter(22, 10, 64),
@@ -68,3 +68,36 @@ export const TOWN_NPC = {
   potion: { x: 19 * 64 + 32, y: 8 * 64 + 32, interact: TOWN_POINTS.potionFront, label: 'Potion Seller' },
   smith: { x: 22 * 64 + 32, y: 7 * 64 + 32, interact: TOWN_POINTS.forgeFront, label: 'Blacksmith' },
 };
+
+// DRAFT pass 12: one owner for the town's painted blocks, vendor draw positions and walk collision
+// (shared by the game and the reach guard test). The well roof sits in open grid row 10 and the
+// stall/forge roofs sit on open tiles, so they are blocked explicitly.
+export const TOWN_WELL_BLOCK = { x: 704, y: 640, w: 256, h: 256 };
+export const TOWN_STALL_BLOCKS = [
+  { x: 864, y: 352, w: 128, h: 128 }, // produce stall roof (tile 14,6)
+  { x: 1184, y: 480, w: 128, h: 128 }, // potion stall roof (tile 19,8)
+  { x: 1376, y: 416, w: 128, h: 128 }, // blacksmith forge roof (tile 22,7)
+];
+// Vendors stand on the ground in front of the stalls, not on the painted awnings.
+export const TOWN_VENDOR_POS = {
+  produce: { x: 1000, y: 720 },
+  potion: { x: 1260, y: 780 },
+  smith: { x: 1440, y: 608 }, // DRAFT pass 12: was (1312, 560), on a blocked tile
+};
+
+// Town walk collision for the hero's 36x24 feet box (same rule home-base.js used before pass 12).
+export function townSolidAt(x, y) {
+  const rx = 18;
+  const ry = 12;
+  for (const [dx, dy] of [[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry], [0, 0], [0, -ry], [0, ry], [-rx, 0], [rx, 0]]) {
+    const gx = x + dx;
+    const gy = y + dy;
+    const col = Math.floor(gx / TOWN_TILE);
+    const row = Math.floor(gy / TOWN_TILE);
+    if (row < 0 || row >= TOWN_GRID.length || col < 0 || col >= TOWN_GRID[0].length || TOWN_GRID[row][col] === '1') return true;
+  }
+  for (const b of [TOWN_WELL_BLOCK, ...TOWN_STALL_BLOCKS]) {
+    if (x + rx > b.x && x - rx < b.x + b.w && y + ry > b.y && y - ry < b.y + b.h) return true;
+  }
+  return false;
+}

@@ -1475,6 +1475,22 @@ export function respawnAtEntry(character, fullHeal = true) {
   return character;
 }
 
+// DRAFT pass 12 (F5): the Tame cap and the egg hatch rule live here once, so the DO handler and tests share them.
+export const TAME_SLOTS = 4;
+// Hatch one Hollow Husk Egg into a Tame. Checks the roster BEFORE spending the egg.
+export function hatchEgg(character) {
+  character.loot = Array.isArray(character.loot) ? character.loot : [];
+  character.tames = Array.isArray(character.tames) ? character.tames : [];
+  const egg = character.loot.find((i) => i.id === 'tame-egg-husk');
+  if (!egg) return { ok: false, error: 'item_not_owned' };
+  if (character.tames.length >= TAME_SLOTS) return { ok: false, error: 'tame_roster_full' };
+  if ((egg.qty || 1) <= 1) character.loot.splice(character.loot.indexOf(egg), 1);
+  else egg.qty -= 1;
+  const tame = { id: `tame-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`, name: 'Baby Hollow Husk', kind: 'husk', element: 'venus', level: Math.max(1, character.level || 1), joinedAt: Date.now() };
+  character.tames.push(tame);
+  return { ok: true, tame, event: { kind: 'tame_join', text: 'The Hollow Husk Egg hatches into a Baby Hollow Husk Tame!' } };
+}
+
 export function applyPveVictory(character, battle) {
   const hero = findCombatant(battle, character.id);
   if (hero) {
@@ -1512,7 +1528,7 @@ export function applyPveVictory(character, battle) {
   }
   if (Math.random() < 0.06) {
     character.tames = Array.isArray(character.tames) ? character.tames : [];
-    if (character.tames.length < 4) {
+    if (character.tames.length < TAME_SLOTS) {
       const tame = { id: `tame-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`, name: 'Baby Hollow Husk', kind: 'husk', element: 'venus', level: Math.max(1, character.level || 1), joinedAt: Date.now() };
       character.tames.push(tame);
       events.push({ kind: 'tame_join', text: `A rare Baby Hollow Husk joins ${character.name} as a Tame!` });

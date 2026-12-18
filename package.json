@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/play/combat-engine.test.js src/play/encampment-reach.test.js"
+    "test": "node --test src/play/combat-engine.test.js src/play/encampment-reach.test.js src/play/home-base-reach.test.js workers/depths-room/tames.test.js"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",

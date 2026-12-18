@@ -4,7 +4,7 @@ Date: 2026-12-18. Scope: Hour 4 of the plan in `docs/audits/2026-12-18-hour1-pla
 
 ## 1. Result in one paragraph
 
-The economy has a **P0 problem for any new hero on the live server**: Depths floors are one shared, permanently cleared instance. `BuffyHour4` (new hero, registered live this hour) walked Depths 1 → 8 in about 4 minutes with **0 fights, 0 kills, 0 EXP, 0 gold, 0 loot** because floors 1–8 were already cleared by earlier heroes (enemies dead, chests opened, ladders unlocked); the first fightable floor is Depth 13, where a level-1 hero with no gear meets level 8+ enemies. On a fresh floor (local worker, same code) the economy works and is generous: a new hero reaches Depth 8 at **level 5, 65 kills, 60 fights, 240 rounds, 3,045 EXP, 2,031 gold** (1,087 from enemies + 944 from chests), 10 eggs, 12 gear drops, 4 Tames. But gold has almost nothing to buy: the whole shop set costs 86 gold and forge tier 3 costs 120, and the **forge has no tier cap** — 2,031 gold buys weapon tier 15 (+30 ATK) and 5,401 gold (BuffyHour1) buys tier 25 (+50 ATK). I also found and fixed two live Home Base bugs: the **Blacksmith was unreachable on foot** (no reachable cell within interact range; forge/shop/quest UI could only be opened from the code path, not by walking), and the **hatch-egg bug F5** was confirmed live (roster 4/4: hatch button shown, click gave "That did not work." and made the server eat an egg in memory). Both are fixed in pass 12 and verified live in the browser.
+The economy has a **P0 problem for any new hero on the live server**: Depths floors are one shared, permanently cleared instance. `BuffyHour4` (new hero, registered live this hour) walked Depths 1 → 8 in about 4 minutes with **0 fights, 0 kills, 0 EXP, 0 gold, 0 loot** because floors 1–8 were already cleared by earlier heroes (enemies dead, chests opened, ladders unlocked); the first fightable floor is Depth 13, where a level-1 hero with no gear meets level 8+ enemies. On a fresh floor (local worker, same code) the economy works and is generous: a new hero reaches Depth 8 at **level 5, 65 kills, 60 fights, 240 rounds, 3,045 EXP, 2,031 gold** (1,087 from enemies + 944 from chests), 10 eggs, 12 gear drops, 4 Tames. But gold has almost nothing to buy: the whole shop set costs 86 gold and forge tier 3 costs 120, and the **forge has no tier cap** — 2,031 gold buys weapon tier 15 (+30 ATK) and 5,401 gold (BuffyHour1) buys tier 25 (+50 ATK). I also confirmed and fixed a live Home Base bug and two awkward spots: **F5 hatch-egg** (roster 4/4: hatch button shown, click gave "That did not work." and the server spent an egg in memory — fixed and verified live), and the **Blacksmith / Produce Seller prompt spots** (the smith prompt could only be reached through a narrow hidden seam beside the forge and the smith sprite stood on a blocked tile; a 2 px flood fill finds 339 reachable cells in prompt range with the nearest 18 px away, versus 2,316 cells right at the new spot; the Produce Seller had 113 cells / nearest 50 px, now 1,313 cells / nearest 0. An earlier 16 px grid probe wrongly read zero for the smith and is corrected in §7). Both prompt points moved to open ground and the fixes are verified live in the browser.
 
 ## 2. What I ran
 
@@ -41,33 +41,35 @@ Complete run from a new hero on fresh floors (`out/hour4-econ-run2.json`, full r
 
 | Depth | Fights | Rounds | EXP | Enemy gold | Chest gold | Items used | PP start → end | Level | Drops from kills |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 5 | 7 | 124 | 40 | 35 | – | 60 → 57 | 1 → 2 | herb 2, iron 3, crystal 1, sun coin 1 |
-| 2 | 5 | 6 | 185 | 59 | 81 | – | 52 → 23 | 2 → 3 | herb 5, sun coin 2, iron 1, crystal 2 |
-| 3 | 8 | 11 | 251 | 81 | 100 | – | 74 → 24 | – | herb 6, ether 1, iron 7, crystal 2 |
-| 4 | 6 | 22 | 275 | 99 | 144 | ether ×4 | 19 → 28 | – | herb 2, iron 1, sun coin 2, crystal 2, ether 2 |
-| 5 | 11 | 40 | 573 | 204 | 181 | ether ×5 | 23 → 29 | 3 → 4 | herb 5, ether 6, iron 4, crystal 2, sun coin 3 |
-| 6 | 11 | 42 | 612 | 221 | 169 | ether ×6 | 24 → 62 | 4 → 5 | sun coin 1, ether 5, seed 2, iron 6, herb 5, crystal 2 |
-| 7 | 14 | 112 | 1,025 | 383 | 234 | ether ×10, **herb ×34** | 57 → 17 | – | herb 6, iron 5, ether 8 |
+| 1 | 5 | 7 | 124 | 40 | 35 | – | 60 → 52 | 1 → 2 | herb 2, iron 3, crystal 1, sun coin 1 |
+| 2 | 5 | 6 | 185 | 59 | 81 | – | 52 → 74 | 2 → 3 | herb 5, sun coin 2, iron 1, crystal 2 |
+| 3 | 8 | 11 | 251 | 81 | 100 | – | 74 → 19 | – | herb 6, ether 1, iron 7, crystal 2 |
+| 4 | 6 | 22 | 275 | 99 | 144 | ether ×4 | 19 → 23 | – | herb 2, iron 1, sun coin 2, crystal 2, ether 2 |
+| 5 | 11 | 40 | 573 | 204 | 181 | ether ×5 | 23 → 24 | 3 → 4 | herb 5, ether 6, iron 4, crystal 2, sun coin 3 |
+| 6 | 11 | 42 | 612 | 221 | 169 | ether ×6 | 24 → 57 | 4 → 5 | sun coin 1, ether 5, seed 2, iron 6, herb 5, crystal 2 |
+| 7 | 14 | 112 | 1,025 | 383 | 234 | ether ×10, **herb ×34** | 57 → 12 | – | herb 6, iron 5, ether 8 |
 | 8 | — | — | — | — | — | — | — | — | (bot stops on entry) |
 | **Total** | **60** | **240** | **3,045** | **1,087** | **944** | **ether 25, herb 34** | — | **Lv 5** | see below |
 
 Final: **level 5** (exp 1,245 / next 1,500; 1,800 EXP needed for Lv 5), 65 kills (5 kills come from a pack fight), **gold 2,031**, HP 131/201, PP 12/88. Gold = 1,087 enemy gold (53%) + 944 chest gold (47%); no other source was used (the three one-time quest hand-ins pay 12 + 15 + 25 = 52 gold total). Run 1 ended with the same gold 2,031 and level 5.
 
+PP start → end: the start is the first-round PP; the end is the settled character PP after the battle (equal to the next floor's start; final PP 12). The bot's earlier raw `trace` samples were taken before each action, so they read high by the last action's cost; `advance.mjs` now writes the settled `economy.after.pp` as `ppAfter`.
+
 Drops across the run (`LOOT_TABLE` weights: herb 30, iron shard 28, ether drop 20, sun coin 12, depth crystal 8, golden seed 2):
-- from kills: healing-herb ×31, iron-shard ×27, depth-crystal ×11, sun-coin ×9, ether-drop ×22, golden-seed ×2 (102 loot stacks in 60 victories, 1.7 per fight). Chests also give loot (not itemised in the report); the bot ended with herb ×3 and ether ×2 after using 34 herbs and 25 ether drops.
+- from kills: healing-herb ×31, iron-shard ×27, depth-crystal ×11, sun-coin ×9, ether-drop ×22, golden-seed ×2 (102 loot stacks in 60 victories, 1.7 per fight). A new hero starts with `loot: []` (verified on a fresh register), and chests also roll loot (not itemised in the report): 34 herbs used = 31 from kills + 6 from chests − 3 left; 25 Ether Drops used = 22 from kills + 5 from chests − 2 left.
 - 10 Hollow Husk Eggs (18% roll), 12 gear drops (16% roll: Bark Armor ×5, Spark Trinket ×4, Wind Boots ×3), 4 Tame joins (6% roll — roster now 4/4), 7 floor-clear events, 4 level-ups (each restores HP and PP to full).
 
 ### 4.1 PP and item use
 
-- PP never refills between fights except by **level-up** (full HP/PP restore: 4 times in the run) and **Ether Drops** (25 PP each; 22 dropped, 25 used — the hero also started with a few). PP went 60 → 57 → 23 → 24 → 28 → 29 → 62 → 17 across the run; without level-ups and Ether Drops the hero runs dry on Depth 4.
-- **Healing Herbs** (heal 40 in the battle engine, sold for 5 gold, dropped 31 times) are the real sustain. Depth 7 alone used **34 herbs** and 10 Ether Drops: the Depth 7 Rift Chimeras took 32 and 17 rounds in run 2 (48 and 5 rounds in run 1; run 1 also had one defeat in 3 rounds at 0 PP). That is a 32–48 round fight against a regular floor enemy at level 5, carried by herbs (34 × 40 = 1,360 HP healed) — worth a balance look (Rift Chimera HP/def scaling on Depth 7).
-- Zero gold was spent on items or gear by the bot (tier 0, no equipment); everything came from drops.
+- PP never refills between fights except by **level-up** (full HP/PP restore: 4 times in the run) and **Ether Drops** (25 PP each; 22 from kills + 5 from chests, 25 used). Floor start/end PP: 60 → 52 → 74 → 19 → 23 → 24 → 57 → 12; without level-ups and Ether Drops the hero runs dry on Depth 4.
+- **Healing Herbs** (heal 40 in the battle engine, sold for 5 gold, 31 from kills + 6 from chests) are the real sustain. Depth 7 alone used **34 herbs** and 10 Ether Drops. The Depth 7 Rift Chimeras took 32 and 17 rounds in run 2 (48 and 5 rounds in run 1). Run 1's 48-round fight consumed **33 herbs + 2 Ether Drops**; run 1 also had one defeat in 3 rounds at 0 PP. That is a 32–48 round fight against a regular floor enemy at level 5, carried by herbs (34 × 40 = 1,360 HP healed across the Depth 7 floor) — worth a balance look (Rift Chimera HP/def scaling on Depth 7).
+- Zero gold was spent on items or gear by the bot (tier 0, no equipment); everything came from drops and chests.
 
 ## 5. Gold sources, sinks and the uncapped forge (F32, P1)
 
 **Sources at Depth 8:** 2,031 gold earned. **Things to buy:** full shop gear set (Oak Ward 20 + Sun Charm 18 + Sun Beads 26 + Moss Boots 22 = **86 gold**), forge tiers 1–3 (**120 gold** = 25 + 40 + 55), Healing Herbs 5 gold each. So 206 gold covers every permanent purchase; the rest has almost nowhere to go.
 
-**Sink list is short:** forge (repeatable), 4 shop gear pieces, Healing Herbs, vault (storage only), 3 one-time quest hand-ins (Iron Shard → 12, Ether Drop → 15, Depth Crystal → 25 gold). **There is no way to sell items.** Loot "value" (iron shard 10, sun coin 35, depth crystal 50, golden seed 120) is never paid out: `BuffyHour1` carries iron-shard ×75, sun-coin ×39, depth-crystal ×20, golden-seed ×5 (≈3,000 gold of dead value) and `BuffyFresh1` carries 27 iron shards, 29 sun coins, 12 crystals, 5 seeds.
+**Sink list is short:** forge (repeatable), 4 shop gear pieces, Healing Herbs, vault (storage only), 3 one-time quest hand-ins (Iron Shard → 12, Ether Drop → 15, Depth Crystal → 25 gold). **There is no way to sell items.** Loot "value" (iron shard 10, sun coin 35, depth crystal 50, golden seed 120) is never paid out: `BuffyHour1` carries iron-shard ×75, sun-coin ×39, depth-crystal ×20, golden-seed ×5 — **3,715 gold** of dead value (plus 20 eggs and duplicate gear). `BuffyFresh1` (Lv 7) carries iron-shard ×70, sun-coin ×29, depth-crystal ×12, golden-seed ×5 (2,915 gold of dead value; the produce and smith quests are done on this hero), 7 Spark Trinkets, 5 Bark Armors, 2 Wind Boots, 12 eggs and 2 herbs.
 
 **F32: forge has no tier cap.** `handleForge()` cost = `25 + 15 × weaponTier`, tier increments forever; only tiers 1–3 unlock skills, every tier after that is +2 ATK. Cumulative cost `C(T) = 25·T + 7.5·T·(T−1)`:
 
@@ -92,10 +94,20 @@ At Depth 8 a hero can nearly double ATK with gold alone — more than 5 levels o
 
 ## 7. Home Base UI audit (live browser, `BuffyFresh1`)
 
-Opened `/play` → HOME BASE with the saved token. HUD: `BuffyFresh1 · Lv 7 · HP 229/229 · PP 102/102 · ATK 52 · Gold 3992 · Depth 11 (best 11)`; screenshots: `out/hour4-01-home-base.png`, `out/hour4-02-magic-chest.png`, `out/hour4-03-hatch-full-roster.png`, `out/hour4-04-blacksmith.png`, `out/hour4-05-roster-full.png`.
+Opened `/play` → HOME BASE with the saved token. HUD: `BuffyFresh1 · Lv 7 · HP 229/229 · PP 102/102 · ATK 52 · Gold 3992 · Depth 11 (best 11)`; screenshots: `out/hour4-01-home-base.png`, `out/hour4-02-magic-chest.png`, `out/hour4-03-hatch-full-roster.png`, `out/hour4-04-blacksmith.png`, `out/hour4-05-roster-full.png` (the last shot shows the first-pass note text; the current note "Tame roster is full. …" was read from the live bundle in the browser after the follow-up deploy).
 
-**F34 (P1, fixed): the Blacksmith could not be reached on foot.** The prompt radius is `nearPoint(TOWN_NPC.smith.interact, 68)` with `forgeFront = tileCenter(20, 8) = (1312, 544)`. Probing the walk collision (`solidTown`) on a 16 px grid from the town spawn: **0 reachable cells within 68 px of (1312, 544); nearest reachable cell is 122 px away**, and the whole area around the forge/potion stalls is a solid block with a 4-cell free island at (1336..1352, 536..552) that cannot be reached. So the forge panel (weapon tiers, equipment shop, smith quest) could not be opened by walking at all. The Produce Seller was nearly as bad: `marketFront (14,10) = (928,672)` had only **2 reachable cells in its 60 px range** (nearest reachable cell 57 px away, at x=984). Potion seller (34 cells), Depths gate (12) and house door (22) were fine; the smith vendor sprite was also drawn on a blocked tile (1312, 560).
-- Fix (pass 12): `marketFront → tileCenter(15, 10) = (992, 672)`, `forgeFront → tileCenter(22, 10) = (1440, 672)`, smith vendor sprite → (1440, 608) (`src/play/layouts.js`, `src/play/home-base.js`).
+**F34 (P2 UX, fixed): the Blacksmith and Produce Seller prompt spots were awkward to reach.** Correction of an earlier draft claim: my first probe sampled the walk collision on a 16 px grid and read "0 reachable cells" for the smith; that grid was too coarse to see an 8 px seam. A 2 px flood fill over the real collision (`townSolidAt`, shared with the game) from the town spawn gives (live, new bundle):
+
+| Point | Reachable cells in prompt range (old) | Nearest reachable cell (old) | Reachable cells (new) | Nearest (new) |
+| --- | --- | --- | --- | --- |
+| Blacksmith prompt zone, 68 px (`forgeFront`, old (1312, 544)) | 339 | 18 px (at 1330, 544) | **2,316** | **0 px** (new point 1440, 672) |
+| Produce Seller prompt zone, 60 px (`marketFront`, old (928, 672)) | 113 | 50 px | **1,313** | **0 px** (new point 992, 672) |
+| Potion Seller (unchanged) | — | — | 2,261 | 0 px |
+| Depths gate (unchanged) | — | — | 1,012 | 0 px |
+| House door (unchanged) | — | — | 1,591 | 0 px |
+
+So the smith was reachable, but only through a narrow hidden seam beside the forge roof (an 8 px-tall free band; the old smith **sprite** at (1312, 560) stood on a blocked tile), and the produce prompt zone was a thin strip. A player would likely never find the smith prompt, and the whole forge panel (weapon tiers, equipment shop, smith quest) depends on it.
+- Fix (pass 12): `marketFront → tileCenter(15, 10) = (992, 672)`, `forgeFront → tileCenter(22, 10) = (1440, 672)`, smith vendor sprite → (1440, 608). Town blocks, vendor draw positions and the town collision rule now live in `src/play/layouts.js` (`TOWN_WELL_BLOCK`, `TOWN_STALL_BLOCKS`, `TOWN_VENDOR_POS`, `townSolidAt`) and are guarded by `src/play/home-base-reach.test.js`.
 - Verified live after deploy: walked with real key events to (1430, 700) → prompt "Interact: Blacksmith — weapon 25 gold, armor, charm, quest"; interacted → forge panel opened; then:
   - **Forge** Blade tier 1: gold 3,992 → 3,967 (−25), ATK 52 → 54 on the HUD, log "Forged blade tier 1. Your battle skills now include the tier 1 skill.", next cost 40 gold; panel shows "Forge Blade tier 2 for 40 gold".
   - **Smith quest** (1 Depth Crystal): crystal 13 → 12, gold +25 (3,992 after the forge), quests.smith true, log "Quest done (Crystal temper): the blacksmith pays 25 gold for the Depth Crystal."; button becomes "Blacksmith quest: done".
@@ -109,14 +121,14 @@ Opened `/play` → HOME BASE with the saved token. HUD: `BuffyFresh1 · Lv 7 · 
 **Equip from loot (works, with the F33 caveat):** "Equip" on Wind Boots changed the boots slot from Moss Boots to Wind Boots, loot 3 → 2, log "Equipped Wind Boots in the boots slot."; HUD ATK unchanged. Equip of drops only works for the 3 drop ids; shop gear cannot be re-equipped from the bag (it is equipped on purchase).
 
 **F5 hatch-egg bug — confirmed live and fixed.** With Tames **4/4** and Hollow Husk Egg ×12, the chest showed the "Hatch Hollow Husk Egg into a Tame" button. Clicking it: UI error "That did not work.", Tame count stayed 4, and `/login` right after showed the server egg count **12 → 11** (the old `hatch-egg` code removed the egg before the roster check and returned 400 without saving, so the lost egg stayed in memory and would persist on the next save; the panel also kept showing 12 because the client did not refresh after an error).
-- Fix (pass 12): `hatch-egg` checks `char.tames.length >= 4` **before** spending the egg; the chest hides the Hatch button when the roster is full and shows "Tame roster full (4/4). The egg stays safe in your bag until a slot is free."; the error message for `tame_roster_full` is explicit; a failed vault action re-reads the server state (no stale counts).
-- Verified live: `BuffyHour1` (4 Tames, 20 eggs) `POST /vault hatch-egg` → HTTP 400 `tame_roster_full`, eggs 20 → 20 after; `BuffyFresh1` chest shows the roster-full note, no Hatch button, egg ×12 (worker restart had reloaded the unsaved 12; the earlier 11 was memory-only). On the local worker: `EconHero` (3 Tames, 5 eggs) hatch succeeded → HTTP 200, eggs 5 → 4, Tames 3 → 4, event "The Hollow Husk Egg hatches into a Baby Hollow Husk Tame!" (new Tame at hero level 5), persisted.
+- Fix (pass 12): the hatch rule is now the pure function `hatchEgg(character)` in `workers/depths-room/game.js` with one `TAME_SLOTS = 4` constant (also used by `applyPveVictory`); it checks the roster **before** spending the egg and returns `item_not_owned` / `tame_roster_full`. The chest hides the Hatch button when the roster is full and shows "Tame roster is full. The egg stays safe in your bag until a slot is free."; the error message for `tame_roster_full` is explicit; a failed vault action re-reads the server state (no stale counts).
+- Verified live: `BuffyHour1` (4 Tames, 20 eggs) `POST /vault hatch-egg` → HTTP 400 `tame_roster_full`, eggs 20 → 20 after (checked again after the follow-up deploy); `BuffyFresh1` chest on the new bundle shows the note, no Hatch button, `Tames (4/4)`, `Husk Egg x12` (the earlier 11 was memory-only; a worker restart had reloaded the saved 12). On the local worker: `EconHero` (3 Tames, 5 eggs) hatch succeeded → HTTP 200, eggs 5 → 4, Tames 3 → 4, event "The Hollow Husk Egg hatches into a Baby Hollow Husk Tame!" (new Tame at hero level 5), persisted. Guard tests: `workers/depths-room/tames.test.js`.
 
 ## 8. Other findings this hour
 
 - **F35 (P2) — no penalty for defeat, full restore on respawn.** Run 1: defeat on Depth 7 Rift Chimera at PP 0 → respawn at the floor entrance with full HP/PP (hero kept XP, loot and gold), then won. With Hour 3's Depth 10 boss (8 attempts) this makes every fight a zerg: retry until variance wins. Decide if that is intended ("friendly" DRAFT rule); otherwise add a small cost (gold or herb) or require leaving the floor.
 - **F36 (P2) — level-up fully restores HP/PP.** Four level-ups in the run each restored PP to full; this is a large, invisible PP refill (PP economy otherwise only Ether Drops). Worth showing in the level-up text and deciding if PP should only refill partially (Hour 3 recommended PP refill on room clear/descend).
-- **F37 (P2) — Rift Chimera (Depth 7 regular enemy) is a long grind.** 32/17/48/5 rounds at Lv 5 in two runs; the 48-round fight consumed 34 herbs. Its HP/def scaling at Depth 7 is out of line with the rest of the floor (most fights 1–6 rounds).
+- **F37 (P2) — Rift Chimera (Depth 7 regular enemy) is a long grind.** 32/17 rounds in run 2 and 48/5 rounds in run 1 at Lv 5; run 1's 48-round fight consumed 33 herbs and 2 Ether Drops (the Depth 7 floor total in run 2 was 34 herbs over 14 fights). Its HP/def scaling at Depth 7 is out of line with the rest of the floor (most fights 1–6 rounds).
 - **F38 (P2) — one-time quest prompts don't change after completion.** Produce prompt still reads "bring 1 Iron Shard (12 gold)" after the quest is done; interacting gives the "already done" hint. Show "done" in the prompt/tag.
 - **F39 (P2) — shop gear duplicates / equip message.** Buying a gear item already equipped still charges gold and says "Equipped …". Disable the button with "(equipped)" when the same item is in the slot.
 - **F6/F7 (from Hour 1) still open.** Healing Herb description in story data still says "Restores 20 HP." while the Depths engine heals 40 (`battleItemPower`); gear HP (+12 Sun Charm) applies in battle max HP but not on the character sheet/Home Base HUD (sheet shows 229/229, battle max is 241). Not changed this hour.
@@ -144,18 +156,19 @@ Opened `/play` → HOME BASE with the saved token. HUD: `BuffyFresh1 · Lv 7 · 
 
 ## 11. Fixes in pass 12 (DRAFT)
 
-- `workers/depths-room/index.js`: `hatch-egg` checks the 4-Tame roster before removing the egg (F5).
-- `src/play/home-base.js`: Blacksmith vendor moved to walkable ground (1440, 608); chest hides the Hatch button and explains "Tame roster full (4/4)…" when the roster is full; explicit `tame_roster_full` message; failed vault actions re-read server state (no stale counts).
-- `src/play/layouts.js`: `marketFront` → tile (15, 10), `forgeFront` → tile (22, 10) (F34).
-- `workers/depths-room/advance.mjs`: per-fight economy record (gold/EXP/drops/items/level/PP) and chest gold in the report dump.
+- `workers/depths-room/index.js` + `game.js`: hatch rule extracted to pure `hatchEgg(char)` with `TAME_SLOTS = 4`, checks the roster before removing the egg (F5); new `workers/depths-room/tames.test.js`.
+- `src/play/home-base.js`: chest hides the Hatch button and shows the roster-full note when the roster is full (single `TAME_SLOTS` constant on the client too); explicit `tame_roster_full` message; failed vault actions re-read server state (no stale counts); `solidTown` delegates to `layouts.js townSolidAt`; imports vendor positions from `layouts.js`.
+- `src/play/layouts.js`: `marketFront` → tile (15, 10), `forgeFront` → tile (22, 10) (F34); `TOWN_WELL_BLOCK`, `TOWN_STALL_BLOCKS`, `TOWN_VENDOR_POS` (smith sprite (1440, 608)) and `townSolidAt` are the single owner; new guard `src/play/home-base-reach.test.js` (2 px flood fill + vendor tiles free).
+- `workers/depths-room/advance.mjs`: per-fight economy record (gold/EXP/drops/items/level/PP) and chest gold in the report dump; `ppAfter`/`hpAfter` now read the settled character (`economy.after`).
+- `package.json`: test script runs the two new guard files.
 
 ## 12. Checks run this hour and what was verified
 
-- Live worker deployed twice: `9c105304-10e9-4c34-8319-c437bca5272b` (F5 fix + earlier state). Pages deployed from the built bundle (deployment `e48f0e86`, bundle `index-Dq7L_7I2.js`).
-- Live: `BuffyHour4` new hero run (report `out/hour4-run.json`); Home Base browser walk + chest/vault/equip/hatch/forge/shop/quests (screenshots listed in §7); `BuffyHour1` hatch-egg with full roster kept its 20 eggs; local `EconHero2` hatch success.
+- Worker deployed once: `9c105304-10e9-4c34-8319-c437bca5272b` (first pass), then `1942fe10-b85f-4a27-97b7-080566f81334` after the follow-up (pure `hatchEgg`, tests). Pages deployed once, then again after the follow-up: bundle `index-CmGDgzJs.js` (deployment `c267a447`; the earlier bundle `index-Dq7L_7I2.js` was deployment `e48f0e86`).
+- Live: `BuffyHour4` new hero run (report `out/hour4-run.json`); Home Base browser walk + chest/vault/equip/hatch/forge/shop/quests (screenshots listed in §7); `BuffyHour1` hatch-egg with full roster kept its 20 eggs (before and after the follow-up deploy); local `EconHero2` hatch success. After the follow-up deploy, on the live bundle: Home Base opens, town walking collision works, walking up into the house enters it, the chest prompt works, the panel shows the new note, no Hatch button and `Husk Egg x12`.
 - Local fresh-state runs to Depth 8 (`out/hour4-econ-run.json`, `out/hour4-econ-run2.json`).
-- `npm test` 32/32 (exit 0), `npm run typecheck` (exit 0), `npm run build` (exit 0), `node workers/depths-room/check-reach.mjs` local fresh 1–50: 0 issues.
-- Local fresh-state smoke: **SMOKE_PASS 112 checks** on the second attempt. The first attempt failed in the smoke helper's own `goToRoom` (`smoke.mjs:324`, called from `main` line 527) before any check failed to report — the known flaky smoke ladder walk (F30 / Hour 1 item 18), not a check failure; a clean rerun on a fresh state passed 112/112.
+- `npm test`: **37/37 pass** (previous 32 + 2 Home Base reach checks + 3 hatch rule tests), exit 0; `npm run typecheck` exit 0; `npm run build` exit 0; `node workers/depths-room/check-reach.mjs` local fresh 1–50: 0 issues; live stored 1–20: 0 issues.
+- Local fresh-state smoke: **SMOKE_PASS 112 checks** on the second attempt and again on a fresh state after the follow-up changes. The first attempt failed in the smoke helper's own `goToRoom` (`smoke.mjs:324`, called from `main` line 527) before any check reported a failure — the known flaky smoke ladder walk (F30 / Hour 1 item 18), not a check failure.
 
 ## 13. What I could not verify this hour
 
@@ -163,6 +176,8 @@ Opened `/play` → HOME BASE with the saved token. HUD: `BuffyFresh1 · Lv 7 · 
 - F31 fix behaviour — not implemented (design choice needed first).
 - Race/edge cases of the hatch button when two tabs are open; PvP; mobile viewport; the story-mode item table (F6/F7) unchanged.
 - The local bot runs' drop counts are one random sample each; drop rates quoted are the configured rolls (18% egg, 16% gear, 6% Tame join), not measured rates.
+- Post-refactor live browser check did not re-run the forge/shop/quest clicks or the smith walk; those were verified live before the follow-up refactor and the same coordinates/reach are now asserted by `src/play/home-base-reach.test.js`.
+- A dedicated smoke check for hatch-egg is not in `smoke.mjs` (its bots have no 4-Tame roster); the rule is covered by `workers/depths-room/tames.test.js` and the two live API checks on `BuffyHour1`.
 
 ## 14. Hour 5 plan (PvP hour; unchanged from Hour 1 §6 plus carry-overs)
 

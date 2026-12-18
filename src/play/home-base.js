@@ -3,7 +3,7 @@
 import { FACE_ROW } from './data.js';
 import { images } from './art.js';
 import { playMusic, unlockAudio } from './audio.js';
-import { HOUSE_GRID, HOUSE_TILE, TOWN_GRID, TOWN_TILE, TOWN_POINTS, TOWN_NPC } from './layouts.js';
+import { HOUSE_GRID, HOUSE_TILE, TOWN_GRID, TOWN_TILE, TOWN_POINTS, TOWN_NPC, TOWN_VENDOR_POS, townSolidAt } from './layouts.js';
 
 const API = '/api/lop/depths';
 const TOKEN_KEY = 'lop_depths_token';
@@ -17,22 +17,9 @@ const HEROES = [
 ];
 const TOWN_W = 1792;
 const TOWN_H = 1344;
-// DRAFT: painted bridge-town well (x 704..960, y 640..896); the roof top was walkable in the tile grid.
-const TOWN_WELL_BLOCK = { x: 704, y: 640, w: 256, h: 256 };
-// DRAFT Navi report #9/#10: painted market stall and forge roofs sat on open grid tiles; block them.
-const TOWN_STALL_BLOCKS = [
-  { x: 864, y: 352, w: 128, h: 128 }, // produce stall roof (tile 14,6)
-  { x: 1184, y: 480, w: 128, h: 128 }, // potion stall roof (tile 19,8)
-  { x: 1376, y: 416, w: 128, h: 128 }, // blacksmith forge roof (tile 22,7)
-];
-// DRAFT: vendors stand on the ground in front of the stalls, not on the painted awnings (Navi report #7/#8).
-const TOWN_VENDOR_POS = {
-  produce: { x: 1000, y: 720 },
-  potion: { x: 1260, y: 780 },
-  // DRAFT pass 12 (Hour 4): the smith stood on a blocked tile (1312, 560); draw him on the walkable
-  // ground in front of the forge, next to his new interact point.
-  smith: { x: 1440, y: 608 },
-};
+// DRAFT pass 12: town blocks, vendor draw positions and town walk collision now live in layouts.js
+// (TOWN_WELL_BLOCK, TOWN_STALL_BLOCKS, TOWN_VENDOR_POS, townSolidAt) so the reach guard test shares them.
+const TAME_SLOTS = 4;
 const HOUSE_W = 384;
 const HOUSE_H = 320;
 const TILE = 32;
@@ -354,7 +341,7 @@ export class HomeBaseClient {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        errEl.textContent = data && data.error === 'not_enough_gold' ? 'Not enough gold.' : data && data.error === 'tame_roster_full' ? 'Tame roster is full (4/4). The egg is kept.' : 'That did not work.';
+        errEl.textContent = data && data.error === 'not_enough_gold' ? 'Not enough gold.' : data && data.error === 'tame_roster_full' ? `Tame roster is full (${TAME_SLOTS}/${TAME_SLOTS}). The egg is kept.` : 'That did not work.';
         errEl.hidden = false;
         // DRAFT pass 12: re-read server state so a failed action never leaves the panel stale.
         await this.loadVault();
@@ -794,19 +781,9 @@ export class HomeBaseClient {
   }
 
   solidTown(x, y) {
-    // Bigger feet box + centre sample so the hero cannot stand on tree canopies or stalls (Navi report #2).
-    const rx = 18;
-    const ry = 12;
-    for (const [dx, dy] of [[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry], [0, 0], [0, -ry], [0, ry], [-rx, 0], [rx, 0]]) {
-      if (this.inGrid(TOWN_GRID, TOWN_TILE, x + dx, y + dy) === '1') return true;
-    }
-    // DRAFT (Navi report #7/#8): the well roof sits in open row 10 of the tile grid, so block the whole well body explicitly.
-    const well = TOWN_WELL_BLOCK;
-    if (x + rx > well.x && x - rx < well.x + well.w && y + ry > well.y && y - ry < well.y + well.h) return true;
-    for (const b of TOWN_STALL_BLOCKS) {
-      if (x + rx > b.x && x - rx < b.x + b.w && y + ry > b.y && y - ry < b.y + b.h) return true;
-    }
-    return false;
+    // DRAFT pass 12: same feet-box rule as before, now owned by layouts.js (townSolidAt) and covered by
+    // src/play/home-base-reach.test.js.
+    return townSolidAt(x, y);
   }
 
   solidHouse(x, y) {
@@ -878,7 +855,7 @@ export class HomeBaseClient {
             .join('')
         : `<p class="hb-empty">${empty}</p>`;
     const hasEgg = car.some((i) => i.id === 'tame-egg-husk');
-    const rosterFull = (c.tames || []).length >= 4;
+    const rosterFull = (c.tames || []).length >= TAME_SLOTS;
     this.el.querySelector('#hb-chest-cols').innerHTML = `
       <div class="hb-col">
         <h4>Carried</h4>
@@ -890,8 +867,8 @@ export class HomeBaseClient {
         </div>
         ${rows(car, 'deposit-item', 'No loot carried.')}
         ${hasEgg && !rosterFull ? '<button type="button" class="dp-cmd dp-cmd--primary hb-hatch" data-hb-vault="hatch-egg">Hatch Hollow Husk Egg into a Tame</button>' : ''}
-        ${hasEgg && rosterFull ? '<p class="hb-empty">Tame roster full (4/4). The egg stays safe in your bag until a slot is free.</p>' : ''}
-        <h4 class="hb-sub">Tames (${(c.tames || []).length}/4)</h4>
+        ${hasEgg && rosterFull ? '<p class="hb-empty">Tame roster is full. The egg stays safe in your bag until a slot is free.</p>' : ''}
+        <h4 class="hb-sub">Tames (${(c.tames || []).length}/${TAME_SLOTS})</h4>
         ${(c.tames || []).length ? (c.tames || []).map((t) => `<div class="hb-row"><span>${esc(t.name)} <small>Lv ${t.level || 1}</small></span></div>`).join('') : '<p class="hb-empty">No Tames yet. Find an egg in the Depths.</p>'}
       </div>
       <div class="hb-col">

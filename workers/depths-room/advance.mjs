@@ -551,8 +551,9 @@ async function main() {
       fights: bot.reports.map((r) => ({
         depth: r.depth, name: r.name, isBoss: r.isBoss, result: r.result, rounds: r.rounds,
         lvBefore: r.economy?.before?.level ?? null, lvAfter: r.economy?.after?.level ?? null,
-        maxHp: r.heroStart?.maxHp ?? null, hpAfter: r.trace && r.trace.length ? r.trace[r.trace.length - 1].hp : null,
-        ppStart: r.trace && r.trace.length ? r.trace[0].pp : (r.heroStart?.pp ?? null), ppAfter: r.trace && r.trace.length ? r.trace[r.trace.length - 1].pp : null, maxPp: r.heroStart?.maxPp ?? null,
+        // DRAFT pass 12: hpAfter/ppAfter come from the settled character; trace samples are taken before each action.
+        maxHp: r.heroStart?.maxHp ?? null, hpAfter: r.economy?.after?.hp ?? (r.trace && r.trace.length ? r.trace[r.trace.length - 1].hp : null),
+        ppStart: r.trace && r.trace.length ? r.trace[0].pp : (r.heroStart?.pp ?? null), ppAfter: r.economy?.after?.pp ?? (r.trace && r.trace.length ? r.trace[r.trace.length - 1].pp : null), maxPp: r.economy?.after?.maxPp ?? r.heroStart?.maxPp ?? null,
         itemsUsed: r.economy?.itemsUsed || [], xpGain: r.rewards?.exp ?? 0, goldGain: r.rewards?.gold ?? 0,
         drops: r.rewards?.loot || r.rewards?.drops || [], events: r.events || [],
         goldBefore: r.economy?.before?.gold ?? null, goldAfter: r.economy?.after?.gold ?? null,

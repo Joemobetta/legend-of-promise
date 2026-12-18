@@ -52,6 +52,7 @@ import {
   resumeBattleTimer,
   respawnAtEntry,
   applyPveVictory,
+  hatchEgg,
   applyPveDefeat,
   applyPvpVictory,
   openChest,
@@ -648,16 +649,10 @@ export class DepthsRoom {
         else dst.push(copy);
         events.push({ kind: 'vault', text: `${action === 'deposit-item' ? 'Stored' : 'Took'} ${moved} × ${hit.name || known?.name || itemId}.` });
       } else if (action === 'hatch-egg') {
-        const egg = (char.loot || []).find((i) => i.id === 'tame-egg-husk');
-        if (!egg) return json({ ok: false, error: 'item_not_owned' }, 400);
-        char.tames = Array.isArray(char.tames) ? char.tames : [];
-        // DRAFT pass 12 (F5): check the roster BEFORE spending the egg, so a full roster never eats it.
-        if (char.tames.length >= 4) return json({ ok: false, error: 'tame_roster_full' }, 400);
-        if ((egg.qty || 1) <= 1) char.loot.splice(char.loot.indexOf(egg), 1);
-        else egg.qty -= 1;
-        const tame = { id: `tame-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4)}`, name: 'Baby Hollow Husk', kind: 'husk', element: 'venus', level: Math.max(1, char.level || 1), joinedAt: Date.now() };
-        char.tames.push(tame);
-        events.push({ kind: 'tame_join', text: 'The Hollow Husk Egg hatches into a Baby Hollow Husk Tame!' });
+        // DRAFT pass 12 (F5): the pure rule (game.js hatchEgg) checks the roster BEFORE spending the egg.
+        const hatched = hatchEgg(char);
+        if (!hatched.ok) return json({ ok: false, error: hatched.error }, 400);
+        events.push(hatched.event);
       } else {
         return json({ ok: false, error: 'unknown_action' }, 400);
       }
