@@ -1,7 +1,7 @@
 // Live smoke test for the LEGENDS DEPTHS local server.
 // Run against: npx wrangler dev -c workers/depths-room/wrangler.toml --local --port 8787 --persist-to .wrangler/depths-state-smoke
 // Usage: node workers/depths-room/smoke.mjs [baseUrl]
-import { generateFloor, tryMove, blockedAt, HERO_RADIUS, CHEST_HALF, LADDER_HALF } from './game.js';
+import { generateFloor, tryMove, blockedAt, HERO_RADIUS, CHEST_HALF, LADDER_HALF, ENTRY_X, ENTRY_Y } from './game.js';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const API = `${BASE}/api/lop/depths`;
@@ -176,15 +176,21 @@ class Client {
     await this.stop();
   }
   // ---- DRAFT: grid BFS path walking over the current room solids (5-room layouts are not simple lanes) ----
+  _roomBounds() {
+    const idx = this.state?.roomIndex ?? 0;
+    const r = (this.floor?.rooms || [])[idx];
+    return r?.bounds || { minX: 118, maxX: 680, minY: 76, maxY: 444 };
+  }
   _gridCells() {
     const xs = [];
     const ys = [];
-    for (let x = 72; x <= 696; x += 8) xs.push(x);
-    for (let y = 72; y <= 440; y += 8) ys.push(y);
+    for (let x = 132; x <= 700; x += 8) xs.push(x);
+    for (let y = 80; y <= 432; y += 8) ys.push(y);
     return { xs, ys };
   }
-  _cellFree(x, y, solids, R = 16) {
-    if (x - R < 56 || x + R > 712 || y - R < 56 || y + R > 456) return false;
+  _cellFree(x, y, solids, R = 12) {
+    const b = this._roomBounds();
+    if (x - R < b.minX || x + R > b.maxX || y - R < b.minY || y + R > b.maxY) return false;
     for (const s of solids || []) {
       if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return false;
     }
@@ -290,7 +296,8 @@ class Client {
       guard += 1;
       const rb = this.state.roomIndex;
       const dir = targetRoom > rb ? 'right' : 'left';
-      const goalCell = dir === 'right' ? (x) => x >= 696 : (x) => x <= 72;
+      const bNow = this._roomBounds();
+      const goalCell = dir === 'right' ? (x) => x >= bNow.maxX - 24 : (x) => x <= bNow.minX + 18;
       try {
         await this._walkGoal(goalCell, () => this.state.roomIndex !== rb, 15000);
       } catch (e) {
@@ -376,7 +383,8 @@ async function main() {
       blockedAt(vault, pureFloor.ladder.x, pureFloor.ladder.y, HERO_RADIUS, pureFloor),
     'collision: chest and locked ladder block their centers'
   );
-  const agentFromWest = { x: 300, y: pureFloor.ladder.y };
+  const ladderTestY = Math.max(pureFloor.ladder.y, vault.bounds.minY + HERO_RADIUS + 1);
+  const agentFromWest = { x: 300, y: ladderTestY };
   for (let i = 0; i < 40; i += 1) tryMove(agentFromWest, 8, 0, vault, pureFloor);
   check(
     agentFromWest.x <= pureFloor.ladder.x - LADDER_HALF - HERO_RADIUS + 0.01 &&
@@ -384,14 +392,15 @@ async function main() {
     `collision: agent stops at locked ladder (x=${agentFromWest.x})`
   );
   pureFloor.ladder.unlocked = true;
-  const agentOpen = { x: pureFloor.ladder.x - 100, y: pureFloor.ladder.y };
+  const agentOpen = { x: pureFloor.ladder.x - 100, y: ladderTestY };
   for (let i = 0; i < 40; i += 1) tryMove(agentOpen, 8, 0, vault, pureFloor);
   check(
     blockedAt(vault, pureFloor.ladder.x, pureFloor.ladder.y, HERO_RADIUS, pureFloor) &&
       agentOpen.x <= pureFloor.ladder.x - LADDER_HALF - HERO_RADIUS + 0.01,
     `collision: agent stops at open ladder (x=${agentOpen.x})`
   );
-  const agentNorth = { x: pureFloor.chest.x, y: pureFloor.chest.y - 100 };
+  const chestTestX = Math.min(pureFloor.chest.x, chestVault.bounds.maxX - HERO_RADIUS);
+  const agentNorth = { x: chestTestX, y: pureFloor.chest.y - 100 };
   for (let i = 0; i < 40; i += 1) tryMove(agentNorth, 0, 8, chestVault, pureFloor);
   check(
     agentNorth.y <= pureFloor.chest.y - CHEST_HALF - HERO_RADIUS + 0.01 &&
@@ -499,7 +508,7 @@ async function main() {
   const baseHp = { aldric: 145, lyra: 110, fenris: 120, sellis: 102 }[L.character.hero];
   check(postL.level === 1 && postL.maxHp === baseHp, `PvP loser keeps level and stats (${postL.level}/${postL.maxHp})`);
   const postLMe = L.me();
-  check(postLMe.x === 96 && postLMe.y === 256 && L.state.roomIndex === 0 && postLMe.hp === postLMe.maxHp, 'PvP loser respawns at floor entry full HP');
+  check(postLMe.x === ENTRY_X && postLMe.y === ENTRY_Y && L.state.roomIndex === 0 && postLMe.hp === postLMe.maxHp, 'PvP loser respawns at floor entry full HP');
   check(postW.gold === preW.gold && !('gold' in (pvpEndA.transfers || {})), `PvP winner takes loot + XP only, no loser gold (${postW.gold})`);
   check(postW.pvpWins === 1 && postL.pvpLosses === 1, 'PvP win/loss counters');
   check(postW.lifetimeExp - preW.lifetime >= preL.exp + (preL.level - 1) * 0 || postW.lifetimeExp >= preW.lifetime + preL.exp, 'PvP winner gets loser accumulated XP');
@@ -524,7 +533,8 @@ async function main() {
       check(true, 'ladder pit room state exposes solid locked ladder box');
       // Locked ladder solid: approach along its row from the west and push into it.
       const ladderLockedAt = W.state.ladder;
-      const dLad = await W.walkPath({ x: ladderLockedAt.x - 85, y: ladderLockedAt.y }, 12, 15000);
+      const r4b = (W.floor.rooms || []).find((r) => r.roomIndex === 4)?.bounds || { minY: 76 };
+      const dLad = await W.walkPath({ x: ladderLockedAt.x - 85, y: Math.max(ladderLockedAt.y, r4b.minY + HERO_RADIUS + 2) }, 12, 15000);
       check(dLad <= 45, `reached locked ladder approach (${Math.round(dLad)}px)`);
       await W.pushInto('right', 900);
       const meLad = W.me();
@@ -580,7 +590,8 @@ async function main() {
   await W.waitFor(() => W.state.roomIndex === 4 && W.state.solids.some((s) => s.kind === 'ladder' && s.state === 'open'), 5000, 'open ladder solid in ladder pit');
   check(true, 'ladder pit room state exposes locked -> open ladder box after unlock');
   const ladderOpenAt = W.state.ladder;
-  const dOpen = await W.walkPath({ x: ladderOpenAt.x - 85, y: ladderOpenAt.y }, 12, 15000);
+  const r4c = (W.floor.rooms || [])[4]?.bounds || { minY: 76 };
+  const dOpen = await W.walkPath({ x: ladderOpenAt.x - 85, y: Math.max(ladderOpenAt.y, r4c.minY + HERO_RADIUS + 2) }, 12, 15000);
   check(dOpen <= 45, `reached open ladder approach (${Math.round(dOpen)}px)`);
   await W.pushInto('right', 900);
   const meOpen = W.me();
@@ -652,7 +663,7 @@ async function main() {
   check(L.state.agents.some((a) => a.id === regAgent.data.agent.id && a.isAgent && a.agentRole === 'companion'), 'agent account visible in shared room with AGENT tag');
   const agStartX = AG.me().x;
   await AG.pushInto('right', 400);
-  check(AG.me().x > agStartX + 10, 'agent account moves with same server movement rules');
+  check(AG.me().x > agStartX + 10, `agent account moves with same server movement rules (x=${Math.round(agStartX)}->${Math.round(AG.me().x)}, y=${Math.round(AG.me().y)}, room=${AG.state.roomIndex})`);
   // Same PvP rules as players: player challenges agent account, both submit actions.
   await sleep(1800); // PvP 2 s cooldown after the previous duel
   L.lastEnd = null;

@@ -1652,16 +1652,20 @@ export class WorldScene {
     const col = this.moving ? Math.floor(this.walkDist / HERO_STRIDE) % 6 : 0;
     const scaleUp = this.map.kind === 'interior' ? 1.25 : this.map.id === 'encampment' ? 1.2 : this.map.id.startsWith('world-') ? 1.15 : 1;
     const size = HERO_SIZE * scaleUp * s;
-    const bob = this.moving ? 0 : Math.sin(now / 520) * 0.6 * s;
+    // DRAFT FIX GATE (player hovering): no idle vertical bob. Feet stay planted on the
+    // floor baseline, the dark contact shadow sits directly under the feet, and the walk
+    // cycle advances by distance so the legs alternate clearly with every step.
+    const strideCol = this.moving ? Math.floor((this.walkDist / HERO_STRIDE) % 6) : 0;
+    const drawCol = this.moving ? strideCol : 0;
 
-    // ground shadow
-    ctx.fillStyle = 'rgba(10, 10, 16, 0.3)';
+    // contact shadow directly under the feet
+    ctx.fillStyle = 'rgba(8, 7, 12, 0.48)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 1 * s, 16 * s * scaleUp, 5.5 * s * scaleUp, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 2 * s, 15 * s * scaleUp, 5 * s * scaleUp, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.imageSmoothingEnabled = false;
-    drawCell(ctx, sheet, col, row, 32, 32, x - size / 2, y - size * 0.94 + bob, size, size);
+    drawCell(ctx, sheet, drawCol, row, 32, 32, x - size / 2, y - size * 0.92, size, size);
   }
 
   drawPortal(ctx, view, now, p) {

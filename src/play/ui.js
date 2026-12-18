@@ -109,6 +109,10 @@ export class GameUI {
       </div>
 
       <div class="lop-battle" id="lop-battle" hidden>
+        <div class="battle-head" aria-hidden="false">
+          <span class="battle-head__round" id="battle-round">ROUND 1</span>
+          <span class="battle-timer" id="battle-timer" aria-live="off">0:30</span>
+        </div>
         <div class="battle-top">
           <section class="battle-party" id="battle-party" aria-label="Party status"></section>
           <section class="battle-enemy" id="battle-enemy" aria-label="Enemy status"></section>
@@ -183,6 +187,8 @@ export class GameUI {
       cmds: this.el.querySelector('#battle-cmds'),
       result: this.el.querySelector('#battle-result'),
       bottom: this.el.querySelector('#battle-bottom'),
+      round: this.el.querySelector('#battle-round'),
+      timer: this.el.querySelector('#battle-timer'),
     };
     this.dialogueEl = this.el.querySelector('#lop-dialogue');
     this.dialogueBox = this.el.querySelector('#dialogue-box');

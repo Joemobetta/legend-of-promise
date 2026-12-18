@@ -44,6 +44,8 @@ import {
   allActionsSubmitted,
   chooseAutoAction,
   resolveBattleRound,
+  pauseBattleTimer,
+  resumeBattleTimer,
   respawnAtEntry,
   applyPveVictory,
   applyPveDefeat,
@@ -1405,6 +1407,15 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     } catch {
       /* ignore */
     }
+    // DRAFT: a hero who reconnects mid-battle gets the same battle back (no lost battle).
+    const liveBattle = this.battleForCharacter(char.id);
+    if (liveBattle) {
+      try {
+        server.send(JSON.stringify({ type: 'battle_start', kind: liveBattle.kind, battle: publicBattle(liveBattle) }));
+      } catch {
+        /* ignore */
+      }
+    }
     this.broadcastEvent(floor.depth, char.roomIndex, { kind: 'join', text: `${char.name} enters the depths.`, charId: char.id }, char.id);
     await this.ensureTick();
     return new Response(null, { status: 101, webSocket: client });
@@ -1491,6 +1502,15 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         await this.handleBattleAction(char, msg);
         return;
       }
+      if (type === 'battle_timer') {
+        const battle = this.battleForCharacter(char.id);
+        if (battle) {
+          if (msg.paused) pauseBattleTimer(battle, now);
+          else resumeBattleTimer(battle, now);
+          this.sendToChar(char.id, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: !!battle.timerPausedAt });
+        }
+        return;
+      }
       if (type === 'dev_action') {
         await this.handleDevAction(char, msg, rt);
         return;
@@ -1527,14 +1547,6 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     if (!char) return;
     char.moving = false;
     await this.saveCharacterLike(char).catch(() => {});
-    const battle = this.battleForCharacter(charId);
-    if (battle) {
-      try {
-        await this.advanceBattle(battle);
-      } catch {
-        /* ignore */
-      }
-    }
     const floor = await this.getFloor(char.depth).catch(() => null);
     if (floor) this.broadcastEvent(char.depth, char.roomIndex, { kind: 'leave', text: `${char.name} leaves the depths.`, charId }, charId);
     await this.broadcastState(true).catch(() => {});
@@ -1751,6 +1763,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         await this.advanceBattle(battle);
         continue;
       }
+      if (battle.timerPausedAt) continue;
       if (now >= battle.expiresAt) {
         for (const side of ['A', 'B']) {
           for (const c of battle.sides[side] || []) {
@@ -2122,8 +2135,11 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
       }
     }
+    const roundBefore = battle.round;
     await this.advanceBattle(battle);
-    if (battle.phase === 'collect') {
+    // DRAFT FIX GATE: only wait when the round is still collecting the same round.
+    // If advanceBattle resolved the round, battle_update already opened the next round.
+    if (battle.phase === 'collect' && battle.round === roundBefore) {
       this.sendToChar(char.id, { type: 'battle_waiting', battleId: battle.id, round: battle.round });
     }
   }

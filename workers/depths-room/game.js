@@ -11,15 +11,16 @@ export const AGENT_SPEED = 55;
 export const TICK_MS = 100;
 export const INTERACT_RANGE = 110;
 export const CHALLENGE_RANGE = 260;
-export const BATTLE_TIMEOUT_MS = 20000;
+export const BATTLE_TIMEOUT_MS = 45000;
 import { layoutForDepth } from './floor-layouts.js';
 export { layoutForDepth };
 
 export const ROOM_COUNT = 3;
 export const MAX_ROOM_COUNT = 5;
 export const LAYOUT_REV = 13;
-export const ENTRY_X = 96;
-export const ENTRY_Y = 256;
+// DRAFT FIX GATE: spawn on the open seal floor (was 96,256 = against the west wall/banner).
+export const ENTRY_X = 384;
+export const ENTRY_Y = 340;
 export const DEPTHS_WORLD_SEED = 'legend-of-promise-depths-v1';
 export const PROTOCOL_VERSION = 1;
 
@@ -746,12 +747,22 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
       name: `Depth ${d} · ${lr ? lr.label : ROOM_NAMES[i]}`,
       doorWest: i > 0,
       doorEast: i < roomCount - 1,
-      bounds: {
-        minX: WALK_MARGIN,
-        maxX: ROOM_W - WALK_MARGIN,
-        minY: WALK_MARGIN,
-        maxY: ROOM_H - WALK_MARGIN,
-      },
+      // DRAFT FIX GATE: lush 5-room art paints its walls inside the old edge margin, so
+      // keep the walk box on the painted floor (no walking onto walls/banners/water).
+      bounds: layout
+        ? {
+            minX: 118,
+            // Chest room keeps the chest/exit column walkable (chest sits at x=687).
+            maxX: layout.chestRoom === i ? 712 : 680,
+            minY: 76,
+            maxY: 444,
+          }
+        : {
+            minX: WALK_MARGIN,
+            maxX: ROOM_W - WALK_MARGIN,
+            minY: WALK_MARGIN,
+            maxY: ROOM_H - WALK_MARGIN,
+          },
       pillars: layout ? [] : PILLARS.map((p) => ({ ...p })),
       props,
       crop: lr ? lr.crop : null,
@@ -759,11 +770,9 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     });
     roomSolids.push(lr ? lr.solids || [] : []);
   }
-  // Keep the entry point (96,256) clear in every room: drop JSON solids that cover it.
+  // Keep the spawn entry point clear in the first room: drop JSON solids that cover it.
   if (layout) {
-    for (let i = 0; i < roomSolids.length; i += 1) {
-      roomSolids[i] = roomSolids[i].filter((s) => !(s.x < ENTRY_X + 44 && s.x + s.w > ENTRY_X - 44 && s.y < ENTRY_Y + 44 && s.y + s.h > ENTRY_Y - 44));
-    }
+    roomSolids[0] = (roomSolids[0] || []).filter((s) => !(s.x < ENTRY_X + 44 && s.x + s.w > ENTRY_X - 44 && s.y < ENTRY_Y + 44 && s.y + s.h > ENTRY_Y - 44));
   }
   // Chest and ladder must stay reachable: drop JSON solids that cover their points.
   if (layout) {
@@ -1125,6 +1134,7 @@ export function createPveBattle({ id, character, enemy, now = Date.now() }) {
     phase: 'collect',
     createdAt: now,
     expiresAt: now + BATTLE_TIMEOUT_MS,
+    timerPausedAt: null,
     sides: { A: [hero], B: [monster] },
     pending: {},
     log: [],
@@ -1147,6 +1157,7 @@ export function createPvpBattle({ id, a, b, depth, roomId, now = Date.now() }) {
     phase: 'collect',
     createdAt: now,
     expiresAt: now + BATTLE_TIMEOUT_MS,
+    timerPausedAt: null,
     sides: { A: [makeHeroCombatant(a, 'A')], B: [makeHeroCombatant(b, 'B')] },
     pending: {},
     log: [],
@@ -1170,6 +1181,7 @@ export function publicBattle(battle) {
     winnerSide: battle.winnerSide,
     escaped: !!battle.escaped,
     expiresAt: battle.expiresAt,
+    timerPaused: !!battle.timerPausedAt,
     sides: {
       A: battle.sides.A.map((c) => ({ ...c, skills: c.skills.map((s) => ({ ...s })), djinn: c.djinn.map((d) => ({ ...d })) })),
       B: battle.sides.B.map((c) => ({ ...c, skills: c.skills.map((s) => ({ ...s })), djinn: c.djinn.map((d) => ({ ...d })) })),
@@ -1220,7 +1232,7 @@ export function validateBattleAction(battle, actor, raw) {
     if (!target) return { error: 'invalid_target' };
     return { type: 'attack', targetId: target.id };
   }
-  if (type === 'defend') return { type: 'defend' };
+  if (type === 'defend' || type === 'end_turn') return { type: 'defend' };
   if (type === 'skill') {
     const skill = (actor.skills || []).find((s) => s.id === action.skillId);
     if (!skill) return { error: 'unknown_skill' };
@@ -1292,6 +1304,20 @@ export function battleItemPower(itemId, itemName = '') {
   if (itemId === 'healing-herb') return 40;
   if (kind === 'heal') return 30;
   return 0;
+}
+
+// DRAFT: visible turn timer pause for menus. The timer stops while a hero reads
+// a submenu, and resumes where it left off when the menu closes.
+export function pauseBattleTimer(battle, now = Date.now()) {
+  if (!battle || battle.phase !== 'collect' || battle.timerPausedAt) return;
+  battle.timerPausedAt = now;
+}
+
+export function resumeBattleTimer(battle, now = Date.now()) {
+  if (!battle || !battle.timerPausedAt) return;
+  const held = Math.max(0, now - battle.timerPausedAt);
+  battle.expiresAt = (battle.expiresAt || now) + held;
+  battle.timerPausedAt = null;
 }
 
 export function allActionsSubmitted(battle) {
@@ -1538,6 +1564,7 @@ export function resolveBattleRound(battle, rand = Math.random, now = Date.now())
   battle.pending = {};
   battle.round = (battle.round || 1) + 1;
   battle.expiresAt = now + BATTLE_TIMEOUT_MS;
+  battle.timerPausedAt = null;
   return { events, ended: false, winnerSide: null };
 }
 

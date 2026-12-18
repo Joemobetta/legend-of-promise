@@ -64,6 +64,9 @@ export class BattleScene {
     this.compAnim = { mode: 'idle', t0: performance.now(), duration: 0 };
     this.heroFlash = 0;
     this.compFlash = 0;
+    this.turnT0 = 0;
+    this.turnMs = 30000;
+    this.timerLast = '';
     this.huskFlash = 0;
     this.shake = null;
     this.popups = [];
@@ -86,6 +89,8 @@ export class BattleScene {
   start() {
     this.active = true;
     this.phase = 'intro';
+    this.enemyDead = false;
+    this.enemy = { ...ENEMY };
     this.ui.showBattle();
     this.ui.battle.cmds.addEventListener('click', this.onCmdClick);
     this.ui.battle.cmds.innerHTML = '';
@@ -122,16 +127,20 @@ export class BattleScene {
     const enemyMax = e.maxHp || ENEMY.hp;
     const enemyPct = clamp(e.hp / enemyMax, 0, 1) * 100;
     const toNext = h.level * EXP_BASE - h.exp;
+    const compPp = c.maxPp ? `<div class="bp-row"><span class="bp-tag">PP</span><span class="bar bar--pp"><span class="bar__fill" style="width:${clamp((c.pp || 0) / c.maxPp, 0, 1) * 100}%"></span></span><span class="bp-num">${Math.ceil(c.pp || 0)}/${c.maxPp}</span></div>` : '';
     this.ui.battle.party.innerHTML = `
       <div class="bp-card">
+        <span class="bp-face bp-face--hero" aria-hidden="true"></span>
         <div class="bp-card__top"><strong>Hero</strong><span>Lv ${h.level}</span></div>
         <div class="bp-row"><span class="bp-tag">HP</span><span class="bar bar--hp"><span class="bar__fill" style="width:${heroPct}%"></span></span><span class="bp-num">${Math.ceil(h.hp)}/${h.maxHp}</span></div>
         <div class="bp-row"><span class="bp-tag">PP</span><span class="bar bar--pp"><span class="bar__fill" style="width:${clamp(h.pp / h.maxPp, 0, 1) * 100}%"></span></span><span class="bp-num">${Math.ceil(h.pp)}/${h.maxPp}</span></div>
         <div class="bp-sub">Next Lv in ${Math.max(0, toNext)} EXP</div>
       </div>
       <div class="bp-card bp-card--ally">
+        <span class="bp-face bp-face--comp" aria-hidden="true"></span>
         <div class="bp-card__top"><strong>${c.name}</strong><span>Lv ${c.level}</span></div>
         <div class="bp-row"><span class="bp-tag">HP</span><span class="bar bar--hp"><span class="bar__fill" style="width:${compPct}%"></span></span><span class="bp-num">${Math.ceil(c.hp)}/${c.maxHp}</span></div>
+        ${compPp}
       </div>
     `;
     this.ui.battle.enemy.innerHTML = `
@@ -148,6 +157,7 @@ export class BattleScene {
       { id: 'seed', label: 'SKILL', sub: 'Seed-spirit abilities' },
       { id: 'item', label: 'ITEM', sub: `Herbs ×${itemQty(this.state, 'healing-herb')}` },
       { id: 'defend', label: 'DEFEND', sub: 'Halve damage this turn' },
+      { id: 'endturn', label: 'END TURN', sub: 'Pass without acting' },
       { id: 'run', label: 'RUN', sub: 'Leave the battle' },
     ];
   }
@@ -189,7 +199,31 @@ export class BattleScene {
   openCommands() {
     this.phase = 'command';
     this.sel = 0;
+    this.turnT0 = performance.now();
+    this.timerLast = '';
     this.renderCmds();
+  }
+
+  updateTimer(now) {
+    const el = this.ui.battle.timer;
+    if (!el) return;
+    if (this.phase !== 'command' || this.busy) {
+      if (this.phase === 'intro') el.textContent = 'GET READY';
+      else if (this.phase === 'seed' || this.phase === 'item') el.textContent = 'PAUSED';
+      else if (this.phase === 'continue') el.textContent = 'DONE';
+      return;
+    }
+    const left = Math.max(0, Math.ceil((this.turnMs - (now - this.turnT0)) / 1000));
+    const text = `0:${String(left).padStart(2, '0')}`;
+    if (text !== this.timerLast) {
+      this.timerLast = text;
+      el.textContent = text;
+      el.classList.toggle('is-low', left <= 10);
+    }
+    if (left <= 0) {
+      this.setMsg('Time up — the turn passes.');
+      this.runAction('endturn');
+    }
   }
 
   beginCommandTurn() {
@@ -272,6 +306,14 @@ export class BattleScene {
       this.setMsg(BATTLE_TEXT.run);
       await wait(750);
       this.finishBattle('run');
+      return;
+    }
+
+    if (id === 'endturn') {
+      sfx('confirm');
+      this.setMsg('Hero ends the turn.');
+      await wait(260);
+      await this.resolveRoundEnd();
       return;
     }
 
@@ -625,6 +667,7 @@ export class BattleScene {
     this.popups = this.popups.filter((p) => now - p.t0 < p.ms);
     this.effects = this.effects.filter((e) => now - e.t0 < e.ms);
     if (this.shake && now - this.shake.t0 >= this.shake.ms) this.shake = null;
+    this.updateTimer(now);
 
     if (this.busy) return;
     const input = this.input;
@@ -660,17 +703,19 @@ export class BattleScene {
 
   layout(w, h) {
     const mobile = w < 640;
+    // DRAFT FIX GATE: diagonal battle layout. Monster upper-left, Miri (front row)
+    // centre, hero (back row, back view) lower-right, all on one diagonal line.
     if (mobile) {
       return {
-        enemy: { x: w * 0.3, y: Math.min(h * 0.43, h - 380), size: Math.min(160, w * 0.42) },
-        hero: { x: w * 0.36, y: Math.min(h * 0.66, h - 230), size: Math.min(155, w * 0.42) },
-        comp: { x: w * 0.68, y: Math.min(h * 0.6, h - 270), size: Math.min(128, w * 0.33) },
+        enemy: { x: w * 0.26, y: Math.min(h * 0.40, h - 360), size: Math.min(150, w * 0.40) },
+        comp: { x: w * 0.52, y: Math.min(h * 0.53, h - 270), size: Math.min(118, w * 0.31) },
+        hero: { x: w * 0.68, y: Math.min(h * 0.65, h - 196), size: Math.min(150, w * 0.40) },
       };
     }
     return {
-      enemy: { x: w * 0.25, y: h * 0.44, size: Math.min(240, w * 0.2) },
-      hero: { x: w * 0.6, y: h * 0.74, size: Math.min(220, w * 0.17) },
-      comp: { x: w * 0.8, y: h * 0.66, size: Math.min(184, w * 0.145) },
+      enemy: { x: w * 0.27, y: h * 0.42, size: Math.min(230, w * 0.19) },
+      comp: { x: w * 0.58, y: h * 0.62, size: Math.min(170, w * 0.135) },
+      hero: { x: w * 0.72, y: h * 0.76, size: Math.min(210, w * 0.165) },
     };
   }
 
@@ -732,14 +777,16 @@ export class BattleScene {
 
   drawShadows(ctx, L) {
     const shadow = (x, y, rx) => {
-      ctx.fillStyle = 'rgba(4, 6, 8, 0.4)';
+      ctx.fillStyle = 'rgba(5, 5, 9, 0.5)';
       ctx.beginPath();
-      ctx.ellipse(x, y, rx, rx * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, rx, rx * 0.3, 0, 0, Math.PI * 2);
       ctx.fill();
     };
-    shadow(L.enemy.x, L.enemy.y + 2, L.enemy.size * 0.34);
-    shadow(L.comp.x, L.comp.y + 2, L.comp.size * 0.34);
-    shadow(L.hero.x, L.hero.y + 2, L.hero.size * 0.3);
+    // DRAFT FIX GATE: no shadow is left behind after the monster dies, and every
+    // contact shadow sits directly under the sprite's feet.
+    if (!this.enemyDead) shadow(L.enemy.x, L.enemy.y + L.enemy.size * 0.05, L.enemy.size * 0.3);
+    if (this.companion.hp > 0) shadow(L.comp.x, L.comp.y + L.comp.size * 0.05, L.comp.size * 0.3);
+    if (this.hero.hp > 0) shadow(L.hero.x, L.hero.y + L.hero.size * 0.05, L.hero.size * 0.28);
   }
 
   drawHusk(ctx, L, now) {
@@ -832,7 +879,6 @@ export class BattleScene {
       const p2 = Math.floor((now - a.t0) / 220) % 2;
       row = 4;
       col = p2;
-      dy = -Math.abs(Math.sin((now - a.t0) / 220)) * size * 0.04;
     } else if (a.mode === 'death') {
       const p = clamp((now - a.t0) / (a.duration || 900), 0, 1);
       row = 4;
@@ -906,7 +952,6 @@ export class BattleScene {
       const p2 = Math.floor((now - a.t0) / 260) % 2;
       row = 2;
       col = 2 + p2;
-      dy = p2 === 0 ? -Math.abs(Math.sin((now - a.t0) / 130)) * size * 0.05 : 0;
     }
     ctx.save();
     const draw = (extraAlpha = 1) => {

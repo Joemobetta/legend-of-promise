@@ -4318,3 +4318,158 @@
     overflow-y: auto;
   }
 }
+
+/* ---------- DRAFT FIX GATE: battle HUD isolation, timer, Tame cards ---------- */
+.lop-depths.is-battle .dp-play__top,
+.lop-depths.is-battle .dp-log,
+.lop-depths.is-battle .dp-controls,
+.lop-depths.is-battle .dp-dev,
+.lop-depths.is-battle .dp-dev-toggle {
+  display: none !important;
+}
+.dp-battle {
+  z-index: 40;
+}
+.dp-battle__timer {
+  min-width: 48px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 178, 95, 0.6);
+  background: rgba(28, 22, 40, 0.92);
+  font-family: 'Source Sans 3', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  color: #ffe9ad;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dp-battle__timer.is-low {
+  color: #ffb5a8;
+  border-color: #d6493a;
+}
+.dp-hud__face--tame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+}
+.dp-hud__info strong small {
+  margin-left: 3px;
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  color: #9fb6d8;
+}
+.dp-hud__state {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #cfc2ab;
+}
+.dp-battle__hud .dp-hud-card {
+  min-width: 108px;
+  flex: 0 1 auto;
+}
+.dp-cmd--end {
+  border-color: rgba(240, 207, 122, 0.9);
+  color: #ffe9ad;
+}
+
+/* ---------- DRAFT FIX GATE: story battle diagonal layout + bottom HUD cards + timer ---------- */
+.lop-battle {
+  justify-content: flex-end;
+}
+.battle-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: auto;
+  pointer-events: none;
+}
+.battle-head__round,
+.battle-timer {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 178, 95, 0.6);
+  background: rgba(14, 11, 20, 0.84);
+  font-family: 'Source Sans 3', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffe9ad;
+  font-variant-numeric: tabular-nums;
+}
+.battle-timer.is-low {
+  color: #ffb5a8;
+  border-color: #d6493a;
+}
+.battle-top {
+  align-items: flex-end;
+}
+.bp-card {
+  position: relative;
+  padding-left: 52px;
+}
+.bp-card--ally {
+  padding-left: 48px;
+}
+.bp-face {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid rgba(240, 207, 122, 0.9);
+  background-color: #1a1424;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.bp-face--hero {
+  background-image: url('/assets/play/hero-walk-legs.png');
+  background-size: 600% 400%;
+}
+.bp-face--comp {
+  background-image: url('/assets/play/companion-battle.png');
+  background-size: 400% 300%;
+}
+@media (max-width: 640px) {
+  .bp-card,
+  .bp-card--ally {
+    padding-left: 42px;
+  }
+  .bp-face {
+    left: 6px;
+    width: 30px;
+    height: 30px;
+  }
+  .battle-head__round,
+  .battle-timer {
+    font-size: 11px;
+    padding: 3px 10px;
+  }
+}
+.dp-battle__cmds {
+  bottom: 96px;
+  width: 106px;
+  gap: 4px;
+  max-height: 54%;
+}
+.dp-battle__cmds .dp-cmd {
+  min-height: 31px;
+  padding: 3px 8px;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+}
+.dp-battle__log {
+  bottom: 148px;
+  max-height: 58px;
+}
+.dp-battle__msg {
+  bottom: 212px;
+}
