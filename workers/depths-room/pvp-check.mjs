@@ -1,20 +1,27 @@
 // DRAFT Hour 5 helper: PvP audit matrix for two heroes in the same Depths room.
 // Usage:
-//   node pvp-check.mjs <base> --new <prefix> <outTokenA.json> <outTokenB.json> [--farm]
-//   node pvp-check.mjs <base> <tokenFileA> <tokenFileB> [--farm]
-// --farm (local fresh floors only): each hero beats one room-1/2 monster first, so duels move real
-// loot and XP. Tests: challenge rule errors, a full duel + rewards transfer, the 1.5s rematch cooldown,
-// shared pause / resume, pause + disconnect auto-resume, reconnect into a live duel, offline AI
-// takeover, reconnect after an offline finish, a second rematch, API persistence, and (when the heroes
-// differ in level) the missing level bracket (F20).
+//   node pvp-check.mjs <base> --new <prefix> <outTokenA.json> <outTokenB.json> [--farm[=N]]
+//   node pvp-check.mjs <base> <tokenFileA> <tokenFileB> [--farm[=N]]
+// --farm N (local fresh floors only): each hero beats N monsters first (default 1), so duels move real
+// loot and XP; with N=2 both heroes hold 44 XP and the duel 1 winner crosses level 2. Tests: two-tab
+// replacement, challenge rule errors, a full duel + rewards transfer (stack merge, level-up restore),
+// the 1.5s rematch cooldown, shared pause / resume, pause + disconnect auto-resume, reconnect into a
+// live duel, offline AI takeover, reconnect after an offline finish, a second rematch, API persistence,
+// and (when the heroes differ in level) the missing level bracket (F20).
 import fs from 'node:fs';
 import { Bot } from './advance.mjs';
 
 const BASE = (process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const API = `${BASE}/api/lop/depths`;
 const args = process.argv.slice(3);
-let FARM = false;
-for (let i = args.length - 1; i >= 0; i -= 1) if (args[i] === '--farm') { FARM = true; args.splice(i, 1); }
+let FARM = 0;
+for (let i = args.length - 1; i >= 0; i -= 1) {
+  const m = /^--farm(?:=(\d+))?$/.exec(args[i]);
+  if (!m) continue;
+  FARM = m[1] ? Math.max(1, parseInt(m[1], 10)) : 1;
+  args.splice(i, 1);
+  if (!m[1] && /^\d+$/.test(args[i] || '')) FARM = Math.max(1, parseInt(args.splice(i, 1)[0], 10));
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = { base: BASE, startedAt: new Date().toISOString(), checks: [], notes: [], errors: [] };
 const check = (ok, label, detail) => {
@@ -101,12 +108,30 @@ class PvpClient {
     const c = this.character;
     const m = this.me();
     return {
-      level: c.level, exp: c.exp, lifetimeExp: c.lifetimeExp, gold: c.gold, hp: c.hp, maxHp: c.maxHp, maxPp: c.maxPp,
+      level: c.level, exp: c.exp, lifetimeExp: c.lifetimeExp, gold: c.gold, hp: c.hp, maxHp: c.maxHp, pp: c.pp, maxPp: c.maxPp,
       lootStacks: (c.loot || []).length, lootQty: (c.loot || []).reduce((n, i) => n + (i.qty || 1), 0), loot: (c.loot || []).map((i) => `${i.id}x${i.qty || 1}`).join(' '),
+      lootMap: (c.loot || []).reduce((m, i) => { m[i.id] = (m[i.id] || 0) + (i.qty || 1); return m; }, {}),
       pvpWins: c.pvpWins || 0, pvpLosses: c.pvpLosses || 0, depth: c.depth, roomIndex: m.roomIndex ?? this.state?.roomIndex, x: Math.round(m.x), y: Math.round(m.y),
       atk: c.atk, def: c.def, spd: c.spd,
     };
   }
+}
+
+// Raw socket used only by the two-tab test (no reconnect, records every message).
+function openRaw(token) {
+  const proto = BASE.startsWith('https') ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${new URL(BASE).host}/api/lop/depths/ws?token=${encodeURIComponent(token)}`);
+  const msgs = [];
+  ws.addEventListener('message', (ev) => { try { msgs.push(JSON.parse(ev.data)); } catch { /* ignore */ } });
+  const ready = new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    const iv = setInterval(() => {
+      const w = msgs.find((m) => m.type === 'welcome');
+      if (w) { clearInterval(iv); resolve(w); }
+      else if (Date.now() - t0 > 6000) { clearInterval(iv); reject(new Error('raw welcome timeout')); }
+    }, 20);
+  });
+  return { ws, msgs, ready };
 }
 
 function pvpBattleId(c) { return [...c.battles.keys()].find((id) => c.battles.get(id).kind === 'pvp'); }
@@ -158,13 +183,13 @@ async function getClose(a, b, label) {
 }
 
 // Beat one monster on the fresh local floor so duels carry real loot and XP.
-async function farmOne(token, name) {
-  const res = { name, fights: [], error: null };
+async function farmOne(token, name, wins = 1) {
+  const res = { name, targetWins: wins, wins: 0, fights: [], error: null };
   const bot = new Bot(token);
   let done = false;
   try {
     await bot.connect();
-    for (const room of [1, 2, 3]) {
+    for (const room of [1, 2, 3, 4]) {
       if (bot.character.depth !== 1) break;
       if (bot.state.roomIndex !== room) {
         try { await bot.goToRoom(room); } catch (e) { res.error = `goToRoom ${room}: ${e.message}`; break; }
@@ -176,7 +201,7 @@ async function farmOne(token, name) {
           if (d > 110) { res.fights.push({ room, enemy: enemy.name, skipped: `walkNear ${Math.round(d)}px` }); continue; }
           const end = await bot.fight(enemy.id);
           res.fights.push({ room, enemy: enemy.name, result: end.result, rewards: end.rewards ? { exp: end.rewards.exp, gold: end.rewards.gold, loot: (end.rewards.loot || []).length } : null });
-          if (end.result === 'victory') { done = true; break; }
+          if (end.result === 'victory') { res.wins += 1; if (res.wins >= wins) { done = true; break; } }
         } catch (e) {
           res.fights.push({ room, enemy: enemy.name, error: String(e && e.message ? e.message : e).slice(0, 80) });
           await sleep(400);
@@ -219,8 +244,38 @@ async function main() {
     out.heroes = { a: ja.name, b: jb.name };
   }
   if (FARM) {
-    out.farm = { A: await farmOne(tokenA, out.heroes.a), B: await farmOne(tokenB, out.heroes.b) };
+    out.farm = { A: await farmOne(tokenA, out.heroes.a, FARM), B: await farmOne(tokenB, out.heroes.b, FARM) };
     console.log('[farm]', JSON.stringify(out.farm));
+  }
+  // --- Two tabs for the same hero: the replaced tab must not stay online or revive the hero ---
+  {
+    const base0 = (await http('/status')).data.online;
+    const r1 = openRaw(tokenB);
+    await r1.ready;
+    await sleep(250);
+    const afterR1 = (await http('/status')).data.online;
+    const r2 = openRaw(tokenB);
+    await r2.ready;
+    await sleep(350);
+    // A stale-tab message. On some runtimes the replaced socket never gets its close event, so the
+    // old tab can still send; the server must ignore it and must not count the hero online.
+    try { r1.ws.send(JSON.stringify({ type: 'ping' })); } catch { /* ignore */ }
+    await sleep(200);
+    let staleReadyState = null;
+    try { staleReadyState = r1.ws.readyState; } catch { /* ignore */ }
+    try { r2.ws.close(); } catch { /* ignore */ }
+    let after = afterR1;
+    for (let i = 0; i < 12; i += 1) {
+      await sleep(150);
+      after = (await http('/status')).data.online;
+      if (after <= base0) break;
+    }
+    try { r1.ws.close(); } catch { /* ignore */ }
+    await sleep(400);
+    out.twoTab = { base: base0, afterFirstTab: afterR1, afterNewTabClosed: after, staleReadyState };
+    console.log('[two-tab]', JSON.stringify(out.twoTab));
+    check(afterR1 === base0 + 1, 'first tab of a hero counts as online', out.twoTab);
+    check(after === base0, 'two tabs for one hero: after the newer tab closes, the stale tab neither keeps the hero online nor revives it', out.twoTab);
   }
   const A = await new PvpClient(out.heroes.a || 'A', tokenA).connect();
   const B = await new PvpClient(out.heroes.b || 'B', tokenB).connect();
@@ -280,6 +335,19 @@ async function main() {
   check(postW1.lootQty === preW1.lootQty + preL1.lootQty, 'winner gains loser loot', `${preW1.lootQty} + ${preL1.lootQty} -> ${postW1.lootQty}`);
   check(postW1.lifetimeExp - preW1.lifetimeExp === preL1.exp, 'winner lifetime EXP rises by loser XP pool', { delta: postW1.lifetimeExp - preW1.lifetimeExp, stolen: preL1.exp });
   check(postW1.pvpWins === preW1.pvpWins + 1 && postL1.pvpLosses === preL1.pvpLosses + 1, 'PvP win/loss counters move', { wins: postW1.pvpWins, losses: postL1.pvpLosses });
+  const sharedIds = Object.keys(preW1.lootMap).filter((id) => (preL1.lootMap[id] || 0) > 0);
+  out.duel1.sharedIds = sharedIds;
+  if (sharedIds.length) {
+    for (const id of sharedIds) check(postW1.lootMap[id] === preW1.lootMap[id] + preL1.lootMap[id], `shared item ${id}: winner stack is the merged sum of both bags`, { before: preW1.lootMap[id], stolen: preL1.lootMap[id], after: postW1.lootMap[id] });
+  } else out.notes.push('no shared item id between the two bags in duel 1 (stack merge not exercised this run)');
+  const needExp = 60 * preW1.level * preW1.level; const expIfGain = preW1.exp + preL1.exp;
+  out.duel1.levelUp = { preLevel: preW1.level, preExp: preW1.exp, stolenExp: preL1.exp, need: needExp, postLevel: postW1.level, postExp: postW1.exp, preMaxHp: preW1.maxHp, postMaxHp: postW1.maxHp, postHp: postW1.hp, preMaxPp: preW1.maxPp, postMaxPp: postW1.maxPp, postPp: postW1.pp };
+  let lvAfter = preW1.level; let expLeft = expIfGain; let lvGained = 0;
+  while (expLeft >= 60 * lvAfter * lvAfter && lvGained < 20) { expLeft -= 60 * lvAfter * lvAfter; lvAfter += 1; lvGained += 1; }
+  out.duel1.levelUp.levelsGained = lvGained; out.duel1.levelUp.expectedExp = expLeft;
+  if (lvGained > 0) {
+    check(postW1.level === lvAfter && postW1.exp === expLeft && postW1.maxHp === preW1.maxHp + 14 * lvGained && postW1.maxPp === preW1.maxPp + 7 * lvGained && postW1.hp === postW1.maxHp && postW1.pp === postW1.maxPp, `stolen XP crosses the level threshold: winner gains ${lvGained} level(s), stats rise, HP/PP restored`, out.duel1.levelUp);
+  } else out.notes.push('winner XP pool did not reach the level threshold in duel 1 (PvP level-up not exercised this run)');
 
   // immediate rematch inside the 1.5s cooldown
   A.errors = [];
@@ -326,6 +394,7 @@ async function main() {
   check(!!gotStart && gotStart.kind === 'pvp', 'a player who reconnects mid-duel gets battle_start again', out.reconnectAlive);
   await playDuel([A, B], id2);
   await sleep(400);
+  out.reconnectAlive.errorsAfterReconnect = A.errors.slice();
   const w2 = A.lastEnd.result === 'victory' ? A : B; const l2 = w2 === A ? B : A;
   const endW2 = w2.lastEnd; const preL2 = l2 === A ? pre2.A : pre2.B;
   const s2 = { A: A.snapshot(), B: B.snapshot() };
@@ -335,6 +404,8 @@ async function main() {
   check(endW2.result === 'victory' && l2.lastEnd.result === 'defeat', 'duel 2 completes after pause, disconnect and reconnect', { w: w2.character.name, l: l2.character.name });
   check((endW2.transfers?.loot || []).reduce((n, i) => n + (i.qty || 1), 0) === preL2.lootQty && (endW2.transfers?.exp || 0) === preL2.exp, 'duel 2 transfer equals pre-duel loser assets', { lootQty: preL2.lootQty, exp: preL2.exp, gotExp: endW2.transfers?.exp });
   check(postL2.gold === preL2.gold && postW2.gold === (w2 === A ? pre2.A.gold : pre2.B.gold), 'duel 2 moves no gold', { wGold: postW2.gold, lGold: postL2.gold });
+  if ((out.reconnectAlive.errorsAfterReconnect || []).some((e) => e.error === 'already_submitted')) check(true, 'a click in the reconnected round returns already_submitted (the AI action was already locked in)', out.reconnectAlive.errorsAfterReconnect.map((e) => e.error));
+  else out.notes.push('already_submitted was not hit after the mid-round reconnect this run');
 
   // --- Duel 3: AI takeover while A stays offline; A reconnects after the offline finish ---
   await sleep(1800);

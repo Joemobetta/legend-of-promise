@@ -2,6 +2,7 @@
 // node advance.mjs <base> --new <name> <targetDepth> <outFile>
 // node advance.mjs <base> <inOutTokenFile> <targetDepth>
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 const BASE = (process.argv[2] || 'https://legend-of-promise.pages.dev').replace(/\/$/, '');
 const API = `${BASE}/api/lop/depths`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -580,4 +581,4 @@ async function main() {
   console.log('ADVANCED', name, 'depth', bot.character.depth, 'gold', bot.character.gold);
 }
 // Export Bot for other helpers (pvp-check.mjs); run the CLI only when this file is the entry point.
-if (process.argv[1] && process.argv[1].endsWith('advance.mjs')) main().catch((e) => { console.error('ADVANCE_ERR', e.message); process.exit(1); });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((e) => { console.error('ADVANCE_ERR', e.message); process.exit(1); });

@@ -338,10 +338,13 @@ export class DepthsRoom {
       }
       if (att.charId && !att.closing && this.getCharacter(att.charId)) live.set(att.charId, ws);
     }
+    // DRAFT pass 13 follow-up (F41): the socket list is the single owner of online presence. An entry
+    // with no live, non-closing socket is dropped, so a closing or replaced socket can never keep a
+    // hero online (or put one back into this.online).
     for (const [charId, rt] of [...this.online]) {
       const ws = live.get(charId);
       if (ws) rt.ws = ws;
-      else if (!rt.ws) this.online.delete(charId);
+      else this.online.delete(charId);
     }
     for (const [charId, ws] of live) {
       if (!this.online.has(charId)) {
@@ -1360,6 +1363,9 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       }
       if (att.charId === char.id) {
         try {
+          // DRAFT pass 13 follow-up: a replaced tab is marked closing at once, so a runtime that does
+          // not deliver its close event still never counts it as online and ignores its messages.
+          other.serializeAttachment?.({ ...att, closing: true });
           other.close(4001, 'replaced');
         } catch {
           /* ignore */
@@ -1534,11 +1540,8 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
   }
 
   async webSocketClose(ws, code) {
-    // DRAFT pass 13 (Hour 5 PvP disconnect test): mark the socket as closing BEFORE anything else.
-    // Without this flag syncOnlineFromSockets (called by broadcastState below, the status endpoint and
-    // every tick) saw the closing socket still in ctx.getWebSockets() and put the hero straight back
-    // into this.online. A closed tab then stayed "online" forever: status counted it, challenges to it
-    // were accepted, and a duel with a gone player never switched to the AI takeover.
+    // DRAFT pass 13 (F41): mark the socket closing first, so syncOnlineFromSockets (called by
+    // broadcastState below, status and every tick) cannot put the closing socket back into this.online.
     let att = {};
     try {
       att = ws.deserializeAttachment?.() || {};
@@ -1554,7 +1557,12 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     }
     const charId = att.charId;
     if (!charId) return;
-    const still = this.ctx.getWebSockets().some((o) => o !== ws && (o.deserializeAttachment?.()?.charId === charId));
+    const still = this.ctx.getWebSockets().some((o) => {
+      if (o === ws) return false;
+      let oa = {};
+      try { oa = o.deserializeAttachment?.() || {}; } catch { oa = {}; }
+      return oa.charId === charId && !oa.closing;
+    });
     if (still) return;
     const char = this.getCharacter(charId);
     this.online.delete(charId);

@@ -775,8 +775,14 @@ async function main() {
   await sleep(500);
   const discReg = await http('/register', { method: 'POST', body: { name: `Disc${suffix}`, hero: 'aldric' } });
   const DISC = await new Client('DISC', discReg.data.token).connect();
-  await sleep(300);
-  const onlineBefore = (await http('/status')).data.online;
+  // Stable baseline: read twice 300ms apart so a late close from an earlier section cannot skew it.
+  let onlineBefore = -1;
+  for (let i = 0; i < 6; i += 1) {
+    await sleep(300);
+    const n = (await http('/status')).data.online;
+    if (n === onlineBefore) break;
+    onlineBefore = n;
+  }
   DISC.ws?.close();
   let onlineAfter = onlineBefore;
   for (let i = 0; i < 30; i += 1) {
