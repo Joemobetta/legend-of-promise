@@ -64,7 +64,7 @@ export class GameUI {
     this.onKey = this.onKey.bind(this);
   }
 
-  mount(hasSave, summary) {
+  mount() {
     this.el.innerHTML = `
       <canvas id="lop-canvas" class="lop-canvas" aria-label="Legend of Promise game view"></canvas>
       <div class="lop-vignette" aria-hidden="true"></div>
@@ -152,12 +152,12 @@ export class GameUI {
             <p class="title-kicker">A StorySeed title</p>
             <h1 class="title-logo"><span>Legend</span> <span class="title-of">of</span> <span>Promise</span></h1>
             <p class="title-sub">${esc(TEXT.subtitle)}</p>
-            <p class="title-save" id="title-save"${hasSave ? '' : ' hidden'}>${hasSave ? esc(saveSummaryLine(summary)) : ''}</p>
+            <p class="title-save" id="title-save" hidden></p>
           </header>
           <nav class="title-menu" aria-label="Title menu">
-            <button type="button" class="title-btn title-btn--primary" data-title="continue"${hasSave ? '' : ' hidden'}>CONTINUE</button>
-            <button type="button" class="title-btn${hasSave ? '' : ' is-empty'}" data-title="load">LOAD</button>
-            <button type="button" class="title-btn${hasSave ? '' : ' title-btn--primary'}" data-title="new">NEW</button>
+            <button type="button" class="title-btn" data-title="continue" hidden>CONTINUE</button>
+            <button type="button" class="title-btn is-empty" data-title="load">LOAD</button>
+            <button type="button" class="title-btn" data-title="new">NEW</button>
             <button type="button" class="title-btn title-btn--depths" data-title="depths">LEGENDS DEPTHS</button>
             <button type="button" class="title-btn title-btn--home" data-title="home">HOME BASE</button>
             <button type="button" class="title-btn title-btn--admin" data-title="admin-console">ADMIN CONSOLE</button>
@@ -236,9 +236,11 @@ export class GameUI {
     if (newBtn) newBtn.classList.toggle('title-btn--primary', !hasSave);
     const saveEl = this.el.querySelector('#title-save');
     if (saveEl) {
-      saveEl.hidden = !hasSave;
-      saveEl.textContent = hasSave ? saveSummaryLine(summary) : '';
+      const line = hasSave ? saveSummaryLine(summary) : '';
+      saveEl.hidden = !line;
+      saveEl.textContent = line;
     }
+    this.titleEl.classList.toggle('has-save', !!hasSave);
   }
 
   showField() {

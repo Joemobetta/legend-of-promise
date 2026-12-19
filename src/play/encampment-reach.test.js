@@ -256,7 +256,14 @@ test('saveSummary follows progress (objective, level, and dark map name)', () =>
   s.map = 'D4-8';
   const dark = saveSummary(JSON.parse(JSON.stringify(s)), now, now);
   assert.equal(dark.level, 4);
-  assert.equal(dark.place, MAPS['D4-8'].name);
+  // Long story map names keep only the part before " — " in the title line.
+  assert.match(MAPS['D4-8'].name, / — /);
+  assert.equal(dark.place, MAPS['D4-8'].name.split(' — ')[0]);
+  s.map = 'D4-12';
+  const longest = saveSummary(JSON.parse(JSON.stringify(s)), now, now);
+  assert.equal(longest.place, 'Shadow Gravewool Commons');
+  assert.ok(saveSummaryLine(longest).length < 120, saveSummaryLine(longest));
+  s.map = 'D4-8';
   assert.equal(dark.objective, objectiveFor(normalizeState(JSON.parse(JSON.stringify(s)))).title);
   s.flags.promise_001_kept = true;
   s.flags.dark_chest_claimed = true;
@@ -264,4 +271,8 @@ test('saveSummary follows progress (objective, level, and dark map name)', () =>
   const done = saveSummary(JSON.parse(JSON.stringify(s)), now, now);
   assert.match(done.objective, /./);
   assert.equal(done.objective, objectiveFor(normalizeState(JSON.parse(JSON.stringify(s)))).title);
+  // Unknown map ids fall back to the real camp name.
+  const odd = createState();
+  odd.map = 'nowhere';
+  assert.equal(saveSummary(JSON.parse(JSON.stringify(odd)), now, now).place, 'Forest Encampment');
 });

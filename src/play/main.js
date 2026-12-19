@@ -92,7 +92,7 @@ export class LegendOfPromiseGame {
       userGesture: () => unlockAudio(),
     };
     this.ui = new GameUI(this.root, api);
-    this.ui.mount(hasSavedGame(), this.saveInfo());
+    this.ui.mount();
     this.input.bindTouch(this.ui.touchEl);
     this.canvas = this.ui.canvas;
     this.ctx = this.canvas.getContext('2d');
@@ -109,7 +109,7 @@ export class LegendOfPromiseGame {
 
     this.world = new WorldScene(this);
     this.mode = 'title';
-    this.ui.showTitle(hasSavedGame(), this.saveInfo());
+    this.refreshTitle();
     this.admin = new AdminSystem(this);
     this.room = new RoomClient(this);
     try {
@@ -244,14 +244,20 @@ export class LegendOfPromiseGame {
     await this.world.startOpening();
   }
 
-  saveInfo() {
+  // One read of the save record feeds both the has-save flag and the Continue summary.
+  titleInfo() {
     const record = loadSaveRecord();
-    if (!record) return null;
+    if (!record) return { hasSave: false, summary: null };
     try {
-      return saveSummary(record.state, record.savedAt);
+      return { hasSave: true, summary: saveSummary(record.state, record.savedAt) };
     } catch {
-      return null;
+      return { hasSave: true, summary: null };
     }
+  }
+
+  refreshTitle() {
+    const info = this.titleInfo();
+    this.ui.showTitle(info.hasSave, info.summary);
   }
 
   async loadGame() {
@@ -300,7 +306,7 @@ export class LegendOfPromiseGame {
       this.depths.close();
       this.depths = null;
     }
-    if (this.mode === 'title') this.ui.showTitle(hasSavedGame(), this.saveInfo());
+    if (this.mode === 'title') this.refreshTitle();
   }
 
   openHomeBase() {
@@ -324,7 +330,7 @@ export class LegendOfPromiseGame {
       this.homeBase.close();
       this.homeBase = null;
     }
-    if (this.mode === 'title' && !this.depths) this.ui.showTitle(hasSavedGame(), this.saveInfo());
+    if (this.mode === 'title' && !this.depths) this.refreshTitle();
   }
 
   openProgram(mode = 'admin') {
@@ -351,7 +357,7 @@ export class LegendOfPromiseGame {
       this.program.close();
       this.program = null;
     }
-    if (this.mode === 'title') this.ui.showTitle(hasSavedGame(), this.saveInfo());
+    if (this.mode === 'title') this.refreshTitle();
   }
 
   async returnToTitle() {
@@ -362,7 +368,7 @@ export class LegendOfPromiseGame {
     this.world.promptKey = '';
     this.world.pendingInteract = null;
     this.world.moveTarget = null;
-    this.ui.showTitle(hasSavedGame(), this.saveInfo());
+    this.refreshTitle();
     this.mode = 'title';
     this.ui.closePanel();
     sfx('cancel');

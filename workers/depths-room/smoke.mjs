@@ -288,7 +288,7 @@ class Client {
     await this.moveInput(null, false);
     return false;
   }
-  async goToRoom(targetRoom) {
+  async goToRoom(targetRoom, attempt = 1) {
     if (this.state.roomIndex === targetRoom) return;
     this._dir = null;
     const t0 = Date.now();
@@ -321,7 +321,16 @@ class Client {
         await this.pushInto(yj, 160);
       }
     }
-    if (this.state.roomIndex !== targetRoom) throw new Error(`goToRoom timeout (at room ${this.state.roomIndex}, want ${targetRoom})`);
+    if (this.state.roomIndex !== targetRoom) {
+      // DRAFT pass 18b: one clean retry after a single door timeout, then fail as before.
+      if (attempt < 2) {
+        this._dir = null;
+        await this.moveInput(null, false);
+        await sleep(250);
+        return this.goToRoom(targetRoom, attempt + 1);
+      }
+      throw new Error(`goToRoom timeout (at room ${this.state.roomIndex}, want ${targetRoom})`);
+    }
   }
   async walkPath(point, tol = 12, timeoutMs = 20000) {
     await this._walkGoal(

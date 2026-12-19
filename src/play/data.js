@@ -1124,7 +1124,11 @@ export function saveSummary(state, savedAt, now = Date.now()) {
   const mins = Math.floor(ago / 60000);
   const when =
     mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 1440 ? `${Math.floor(mins / 60)} h ago` : `${Math.floor(mins / 1440)} d ago`;
-  return { place: map.name || 'Forest Camp', level: s.level || 1, objective: objective.title || '', when };
+  // Long story map names carry a list after " — " (e.g. "Dark South Forest — Blood River & Ruined Meadery");
+  // the title line keeps the short name only.
+  const fullPlace = String(map.name || 'Forest Encampment');
+  const place = fullPlace.split(' — ')[0].trim() || fullPlace;
+  return { place, level: s.level || 1, objective: objective.title || '', when };
 }
 
 export function saveSummaryLine(summary) {
