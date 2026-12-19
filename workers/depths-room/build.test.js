@@ -20,6 +20,9 @@ import {
   goodDoorSpot,
   spotReachesGoal,
   HERO_RADIUS,
+  INTERACT_RANGE,
+  publicFloor,
+  solidRectsForRoom,
 } from './game.js';
 
 const hero = (over = {}) => ({
@@ -145,4 +148,45 @@ test('door landings never drop the hero into a sealed pocket (F66)', () => {
   const spot = goodDoorSpot(r3, d8, r3.bounds.minX + HERO_RADIUS + 10, 144);
   assert.ok(spotReachesGoal(d8, 2, spot), 'depth 8 room 3 landing reaches the east door');
   assert.ok(spot.y >= 390, `depth 8 room 3 landing y ${spot.y} is outside the pocket`);
+});
+
+test('every living enemy on fresh floors 1-50 is within interact range of a reachable cell (F66)', () => {
+  for (let d = 1; d <= 50; d += 1) {
+    const floor = generateFloor(d);
+    const reachByRoom = new Map();
+    for (const e of floor.enemies) {
+      if (e.alive === false || e.hp === 0) continue;
+      if (!reachByRoom.has(e.roomIndex)) reachByRoom.set(e.roomIndex, reachableCellsForRoom(floor, e.roomIndex));
+      const reach = reachByRoom.get(e.roomIndex);
+      const ok = reach.cells.some((c) => Math.hypot(c.x - e.x, c.y - e.y) <= INTERACT_RANGE);
+      assert.ok(ok, `depth ${d} enemy ${e.id} at ${Math.round(e.x)},${Math.round(e.y)} is unreachable`);
+    }
+  }
+});
+
+test('pocket enemies in Depth 8/12/16/17 room 3 are moved out and reachable (F66 review)', () => {
+  for (const d of [8, 12, 16, 17]) {
+    const floor = generateFloor(d);
+    const room = floor.rooms[2];
+    const reach = reachableCellsForRoom(floor, 2);
+    assert.ok(reach.east, `depth ${d} room 3 reaches its east door`);
+    for (const e of floor.enemies.filter((x) => x.alive !== false && x.hp !== 0 && x.roomIndex === 2)) {
+      const ok = reach.cells.some((c) => Math.hypot(c.x - e.x, c.y - e.y) <= INTERACT_RANGE);
+      assert.ok(ok, `depth ${d} room 3 enemy ${e.id} at ${Math.round(e.x)},${Math.round(e.y)} is outside the reachable area`);
+      assert.ok(e.x > 236 || e.y > 156, `depth ${d} room 3 enemy ${e.id} is out of the top-left pocket (${Math.round(e.x)},${Math.round(e.y)})`);
+    }
+  }
+});
+
+test('public /floor payloads (roomSolids stripped, rooms[].solids kept) match the internal floor (F66 review)', () => {
+  const internal = generateFloor(8);
+  const pub = publicFloor(internal);
+  assert.equal(pub.roomSolids, undefined);
+  assert.deepStrictEqual(solidRectsForRoom(pub, 2).map((s) => [s.kind, s.x, s.y, s.w, s.h]), solidRectsForRoom(internal, 2).map((s) => [s.kind, s.x, s.y, s.w, s.h]));
+  const a = goodDoorSpot(internal.rooms[2], internal, 140, 144);
+  const b = goodDoorSpot(pub.rooms[2], pub, 140, 144);
+  assert.deepStrictEqual(b, a);
+  assert.ok(spotReachesGoal(pub, 2, b), 'public payload landing is good');
+  assert.ok(b.y >= 390, `public payload landing y ${b.y} is outside the pocket`);
+  assert.equal(reachableCellsForRoom(pub, 2).cells.length, reachableCellsForRoom(internal, 2).cells.length);
 });

@@ -341,55 +341,18 @@ class Client {
     d = await this.walkReachable(point);
     return d;
   }
-  // Grid BFS (step 8, real hero radius) from the hero to the free cell closest to point.
+  // DRAFT pass 17 (Hour 9, F30): the greedy walk can stop behind a prop more than interact range
+  // away (too_far on room 2). Reuse the existing grid BFS: walk to a reachable cell within 90px of
+  // the target (then 105px), so the server's interact range (110) accepts the fight.
   async walkReachable(point) {
-    const me = this.me();
-    const roomIdx = this.state.roomIndex;
-    const rdef = (this.floor && this.floor.rooms && this.floor.rooms[roomIdx]) || {};
-    const b = rdef.bounds || this._roomBounds();
-    const solids = (this.state.solids || []).map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h }));
-    const pillars = rdef.pillars || [];
-    const R = 12, G = 8;
-    const minX = b.minX + R, maxX = b.maxX - R, minY = b.minY + R, maxY = b.maxY - R;
-    const cols = Math.floor((maxX - minX) / G) + 1, rows = Math.floor((maxY - minY) / G) + 1;
-    const blocked = (x, y) => {
-      for (const s of solids) if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return true;
-      for (const s of pillars) if (x + R > s.x && x - R < s.x + s.w && y + R > s.y && y - R < s.y + s.h) return true;
-      return false;
-    };
-    const dist = new Int32Array(cols * rows).fill(-1);
-    const q = [];
-    const ci0 = Math.max(0, Math.min(cols - 1, Math.round((me.x - minX) / G)));
-    const rj0 = Math.max(0, Math.min(rows - 1, Math.round((me.y - minY) / G)));
-    let seed = -1;
-    for (let rad = 0; rad <= 2 && seed < 0; rad += 1) {
-      for (let dj = -rad; dj <= rad && seed < 0; dj += 1) for (let di = -rad; di <= rad && seed < 0; di += 1) {
-        if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue;
-        const c = ci0 + di, r = rj0 + dj;
-        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
-        if (!blocked(minX + c * G, minY + r * G)) seed = r * cols + c;
-      }
+    for (const near of [90, 105]) {
+      const goalCell = (x, y) => Math.hypot(x - point.x, y - point.y) <= near;
+      if (!this._bfsPath(this.me(), goalCell, this.state.solids)) continue;
+      await this._walkGoal(goalCell, () => Math.hypot(this.me().x - point.x, this.me().y - point.y) <= near, 15000).catch(() => {});
+      const m = this.me();
+      const d = Math.hypot(m.x - point.x, m.y - point.y);
+      if (d <= 110) return d;
     }
-    if (seed < 0) return Math.hypot(me.x - point.x, me.y - point.y);
-    dist[seed] = 0; q.push(seed);
-    let best = seed;
-    let bestD = Math.hypot(minX + (seed % cols) * G - point.x, minY + Math.floor(seed / cols) * G - point.y);
-    for (let h = 0; h < q.length; h += 1) {
-      const k = q[h]; const c = k % cols, r = (k - c) / cols;
-      const x = minX + c * G, y = minY + r * G;
-      const d = Math.hypot(x - point.x, y - point.y);
-      if (d < bestD) { bestD = d; best = k; }
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nc = c + di, nr = r + dj;
-        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
-        const nk = nr * cols + nc;
-        if (dist[nk] >= 0) continue;
-        if (blocked(minX + nc * G, minY + nr * G)) continue;
-        dist[nk] = dist[k] + 1; q.push(nk);
-      }
-    }
-    const tx = minX + (best % cols) * G, ty = minY + Math.floor(best / cols) * G;
-    await this.walkPath({ x: tx, y: ty }, 14, 15000);
     const m = this.me();
     return Math.hypot(m.x - point.x, m.y - point.y);
   }

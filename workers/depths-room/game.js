@@ -84,11 +84,19 @@ export function solidRectsForRoom(floor, roomIndex) {
   // DRAFT 5-room layouts: per-room solids from Navi's JSON (already in room pixels).
   if (Array.isArray(floor.roomSolids) && Array.isArray(floor.roomSolids[roomIndex])) {
     for (const s of floor.roomSolids[roomIndex]) solids.push({ kind: 'prop', x: s.x, y: s.y, w: s.w, h: s.h });
+  } else if (floor.rooms && floor.rooms[roomIndex] && Array.isArray(floor.rooms[roomIndex].solids)) {
+    // DRAFT pass 17b (Hour 9 review): public /floor payloads carry the room's solids on the room
+    // itself (roomSolids is stripped). Read them so audits and tests on live payloads see the same
+    // props as the server's internal floor.
+    for (const s of floor.rooms[roomIndex].solids) {
+      solids.push({ kind: s.kind || 'prop', x: s.x, y: s.y, w: s.w, h: s.h, state: s.state });
+    }
   }
-  if (floor.chest && floor.chest.roomIndex === roomIndex) {
+  const hasKind = (kind) => solids.some((s) => s.kind === kind);
+  if (floor.chest && floor.chest.roomIndex === roomIndex && !hasKind('chest')) {
     solids.push({ kind: 'chest', x: floor.chest.x - CHEST_HALF, y: floor.chest.y - CHEST_HALF, w: CHEST_HALF * 2, h: CHEST_HALF * 2 });
   }
-  if (floor.ladder && floor.ladder.roomIndex === roomIndex) {
+  if (floor.ladder && floor.ladder.roomIndex === roomIndex && !hasKind('ladder')) {
     solids.push({
       kind: 'ladder',
       state: floor.ladder.unlocked ? 'open' : 'locked',
@@ -824,10 +832,12 @@ export function reachableCellsForRoom(floor, i) {
     // never cross from room 1 at that y.
     const prev = floor.rooms[i - 1] ? reachableCellsForRoom(floor, i - 1) : null;
     const crossYs = (prev && prev.eastYs) || [];
+    // DRAFT pass 17b (Hour 9 review): seed from the server's real landing spot (goodDoorSpot) so a
+    // sealed pocket just inside a door is never counted as reachable; enemies inside it get moved
+    // out by repairFloorReachability and the landing check sees the same floor the server uses.
+    const goalInfo = roomGoalInfo(floor, i);
     for (const cy of crossYs) {
-      // doorSpot() is what the server uses to place the hero after a room change; seed only cells
-      // near those real landing spots (not the whole west edge).
-      const spot = doorSpot(room, floor, b.minX + HERO_RADIUS + 10, cy);
+      const spot = goodDoorSpotWithInfo(room, floor, b.minX + HERO_RADIUS + 10, cy, goalInfo);
       for (let r = 0; r < rows; r += 1) {
         if (Math.abs(yAt(r) - spot.y) > 30) continue;
         for (let c = 0; c < cols; c += 1) {
@@ -1296,12 +1306,37 @@ export function doorSpot(room, floor, x, yPref) {
 }
 
 // DRAFT pass 17 (Hour 9, F66): door landing safety. Navi layouts can leave a sealed pocket just
-// inside a door (depth 8 room 2 top-left, depth 12 room 3). doorSpot() only checked that the landing
+// inside a door (depth 8 room 3 / room index 2 top-left, depth 12 room 3). doorSpot() only checked that the landing
 // cell itself was free, so crossing at that height dropped the hero into the pocket with no way
 // east, and the hero could only walk back. These helpers label the room's real-radius walkable
 // cells into connected components, mark the components that reach the room goal (the east exit, or
 // the chest / ladder in a room with no east door), and return a landing spot in a good component.
+// DRAFT pass 17b: cache the component map per floor object. The signature covers the room geometry
+// and the chest / ladder boxes, so repairFloorReachability dropping a solid (or a ladder / chest
+// move) recomputes it, while audits and repeated reach checks reuse the first result.
+const _goalInfoCache = new WeakMap();
+function roomGoalSig(floor, roomIndex) {
+  const room = floor.rooms[roomIndex];
+  const parts = [roomIndex, room.doorEast ? 1 : 0, room.bounds.minX, room.bounds.minY, room.bounds.maxX, room.bounds.maxY];
+  for (const p of room.pillars || []) parts.push(p.x, p.y, p.w, p.h);
+  for (const s of solidRectsForRoom(floor, roomIndex)) parts.push(s.x, s.y, s.w, s.h);
+  return parts.join(',');
+}
+
 export function roomGoalInfo(floor, roomIndex) {
+  const room = floor.rooms[roomIndex];
+  if (!room) return null;
+  const sig = roomGoalSig(floor, roomIndex);
+  const hit = _goalInfoCache.get(floor);
+  if (hit && hit.get(roomIndex) && hit.get(roomIndex).sig === sig) return hit.get(roomIndex).info;
+  const info = buildRoomGoalInfo(floor, roomIndex);
+  let map = hit;
+  if (!map) { map = new Map(); _goalInfoCache.set(floor, map); }
+  map.set(roomIndex, { sig, info });
+  return info;
+}
+
+function buildRoomGoalInfo(floor, roomIndex) {
   const room = floor.rooms[roomIndex];
   const b = room.bounds;
   const R = HERO_RADIUS;
@@ -1368,9 +1403,7 @@ export function spotReachesGoal(floor, roomIndex, spot) {
   return spotGoodWith(roomGoalInfo(floor, index), spot);
 }
 
-export function goodDoorSpot(room, floor, x, yPref) {
-  const roomIndex = Number.isFinite(room.index) ? room.index : 0;
-  const info = roomGoalInfo(floor, roomIndex);
+function goodDoorSpotWithInfo(room, floor, x, yPref, info) {
   const first = doorSpot(room, floor, x, yPref);
   if (spotGoodWith(info, first)) return first;
   const b = room.bounds;
@@ -1385,6 +1418,11 @@ export function goodDoorSpot(room, floor, x, yPref) {
     }
   }
   return first;
+}
+
+export function goodDoorSpot(room, floor, x, yPref) {
+  const roomIndex = Number.isFinite(room.index) ? room.index : 0;
+  return goodDoorSpotWithInfo(room, floor, x, yPref, roomGoalInfo(floor, roomIndex));
 }
 
 // DRAFT pass 11: one tick moves 13px, but layout props leave 10px slots (for example the slot left of the

@@ -191,12 +191,17 @@ export class Bot {
   }
   async navigate(point, arrive = 60, timeout = 30000) {
     const t0 = Date.now(); const roomAtStart = this.state.roomIndex; this._dir = null;
-    let field = this.buildField(point, arrive);
-    if (!field) return false;
-    if (field.distAt(this.me().x, this.me().y) < 0) {
-      const tight = this.buildField(point, arrive, true);
-      if (tight && tight.distAt(this.me().x, this.me().y) >= 0) field = tight;
-    }
+    const base = this.buildField(point, arrive);
+    if (!base) return false;
+    // DRAFT pass 17b (Hour 9 review): the tight grid is used only while the hero is outside the
+    // normal grid (a narrow wall slot); once the hero is back on the normal grid, routing returns to
+    // it, and tight-mode moves never step across a door threshold.
+    const tight = base.distAt(this.me().x, this.me().y) < 0 ? this.buildField(point, arrive, true) : null;
+    const fieldFor = (pos) => {
+      if (base.distAt(pos.x, pos.y) >= 0 || !tight) return base;
+      return tight.distAt(pos.x, pos.y) >= 0 ? tight : base;
+    };
+    const curBounds = this.roomBounds();
     if (process.env.ADV_DEBUG) console.log('DBG nav', Math.round(point.x), Math.round(point.y), 'arr', arrive, 'from', Math.round(this.me().x), Math.round(this.me().y));
     let badDir = null, badUntil = 0, sideMoves = 0, lastSide = null;
     while (Date.now() - t0 < timeout) {
@@ -204,6 +209,8 @@ export class Bot {
       const me = this.me();
       const dGoal = Math.hypot(me.x - point.x, me.y - point.y);
       if (dGoal <= arrive + 6) break;
+      const field = fieldFor(me);
+      const usingTight = field === tight && field !== base;
       const curD = field.distAt(me.x, me.y);
       if (curD === 0) break;
       let best = null;
@@ -211,6 +218,7 @@ export class Bot {
         if (dir === badDir && Date.now() < badUntil) continue;
         const land = this.predictLanding(me, dir);
         if (!land) continue;
+        if (usingTight && ((dir === 'left' && land.x <= curBounds.minX + 13) || (dir === 'right' && land.x >= curBounds.maxX - 13))) continue;
         const d = field.distAt(land.x, land.y);
         if (d < 0) continue;
         const gd = Math.hypot(land.x - point.x, land.y - point.y);
@@ -238,7 +246,8 @@ export class Bot {
     await this.stop();
     const m = this.me();
     if (this.state.roomIndex !== roomAtStart) return false;
-    return Math.hypot(m.x - point.x, m.y - point.y) <= arrive + 8 || field.distAt(m.x, m.y) === 0;
+    const mf = fieldFor(m);
+    return Math.hypot(m.x - point.x, m.y - point.y) <= arrive + 8 || mf.distAt(m.x, m.y) === 0;
   }
   async moveTo(point, arrive = 60, timeout = 30000) {
     return this.navigate(point, arrive, timeout);
