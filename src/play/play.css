@@ -1477,6 +1477,15 @@
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
 }
 
+.title-save {
+  max-width: 34ch;
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #f6ecd8;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
 .title-menu {
   display: flex;
   flex-direction: column;

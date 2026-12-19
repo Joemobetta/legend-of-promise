@@ -16,6 +16,8 @@ import {
   worldCells,
   ITEMS,
   CHEST_CLAIMS,
+  saveSummary,
+  saveSummaryLine,
 } from './data.js';
 
 const map = MAPS.encampment;
@@ -226,4 +228,40 @@ test('meadery chest reward and flag survive save normalization; old saves get th
   inDark.map = 'D4-8';
   inDark.flags.dark_chest_claimed = true;
   assert.equal(normalizeState(JSON.parse(JSON.stringify(inDark))).flags.dark_quest_done, false);
+});
+
+// DRAFT Hour 10 (F67): title Continue summary.
+test('saveSummary gives place, level, objective and saved time for the title Continue line', () => {
+  const now = 1_800_000_000_000;
+  const s = createState();
+  const fresh = saveSummary(JSON.parse(JSON.stringify(s)), now - 20_000, now);
+  assert.equal(fresh.place, 'Forest Encampment');
+  assert.equal(fresh.level, 1);
+  assert.equal(fresh.objective, 'A quiet morning in the camp.');
+  assert.equal(fresh.when, 'just now');
+  assert.equal(saveSummaryLine(fresh), 'Lv 1 · Forest Encampment — A quiet morning in the camp. · saved just now');
+  assert.equal(saveSummaryLine(null), '');
+
+  assert.equal(saveSummary(JSON.parse(JSON.stringify(s)), now - 5 * 60_000, now).when, '5 min ago');
+  assert.equal(saveSummary(JSON.parse(JSON.stringify(s)), now - 3 * 3600_000, now).when, '3 h ago');
+  assert.equal(saveSummary(JSON.parse(JSON.stringify(s)), now - 2 * 86400_000, now).when, '2 d ago');
+  assert.equal(saveSummary(JSON.parse(JSON.stringify(s)), 0, now).when, 'just now');
+});
+
+test('saveSummary follows progress (objective, level, and dark map name)', () => {
+  const now = 1_800_000_000_000;
+  const s = createState();
+  s.flags.opening_done = true;
+  s.level = 4;
+  s.map = 'D4-8';
+  const dark = saveSummary(JSON.parse(JSON.stringify(s)), now, now);
+  assert.equal(dark.level, 4);
+  assert.equal(dark.place, MAPS['D4-8'].name);
+  assert.equal(dark.objective, objectiveFor(normalizeState(JSON.parse(JSON.stringify(s)))).title);
+  s.flags.promise_001_kept = true;
+  s.flags.dark_chest_claimed = true;
+  s.flags.dark_quest_done = true;
+  const done = saveSummary(JSON.parse(JSON.stringify(s)), now, now);
+  assert.match(done.objective, /./);
+  assert.equal(done.objective, objectiveFor(normalizeState(JSON.parse(JSON.stringify(s)))).title);
 });

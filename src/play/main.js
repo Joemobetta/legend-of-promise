@@ -1,6 +1,6 @@
 // Legend of Promise — playable slice controller (Solara engine + LOP data/art).
 import { Input } from './engine/input.js';
-import { saveGame, loadGame as loadSaved, hasSave as hasSavedGame, clearSave } from './engine/save.js';
+import { saveGame, loadGame as loadSaved, loadSaveRecord, hasSave as hasSavedGame, clearSave } from './engine/save.js';
 import { clamp } from './engine/gfx.js';
 import {
   WORLD_W,
@@ -9,6 +9,7 @@ import {
   TEXT,
   createState,
   normalizeState,
+  saveSummary,
   loadSettings,
   saveSettings,
 } from './data.js';
@@ -91,7 +92,7 @@ export class LegendOfPromiseGame {
       userGesture: () => unlockAudio(),
     };
     this.ui = new GameUI(this.root, api);
-    this.ui.mount(hasSavedGame());
+    this.ui.mount(hasSavedGame(), this.saveInfo());
     this.input.bindTouch(this.ui.touchEl);
     this.canvas = this.ui.canvas;
     this.ctx = this.canvas.getContext('2d');
@@ -108,7 +109,7 @@ export class LegendOfPromiseGame {
 
     this.world = new WorldScene(this);
     this.mode = 'title';
-    this.ui.showTitle(hasSavedGame());
+    this.ui.showTitle(hasSavedGame(), this.saveInfo());
     this.admin = new AdminSystem(this);
     this.room = new RoomClient(this);
     try {
@@ -243,6 +244,16 @@ export class LegendOfPromiseGame {
     await this.world.startOpening();
   }
 
+  saveInfo() {
+    const record = loadSaveRecord();
+    if (!record) return null;
+    try {
+      return saveSummary(record.state, record.savedAt);
+    } catch {
+      return null;
+    }
+  }
+
   async loadGame() {
     const raw = loadSaved();
     if (!raw) {
@@ -289,7 +300,7 @@ export class LegendOfPromiseGame {
       this.depths.close();
       this.depths = null;
     }
-    if (this.mode === 'title') this.ui.showTitle(hasSavedGame());
+    if (this.mode === 'title') this.ui.showTitle(hasSavedGame(), this.saveInfo());
   }
 
   openHomeBase() {
@@ -313,7 +324,7 @@ export class LegendOfPromiseGame {
       this.homeBase.close();
       this.homeBase = null;
     }
-    if (this.mode === 'title' && !this.depths) this.ui.showTitle(hasSavedGame());
+    if (this.mode === 'title' && !this.depths) this.ui.showTitle(hasSavedGame(), this.saveInfo());
   }
 
   openProgram(mode = 'admin') {
@@ -340,7 +351,7 @@ export class LegendOfPromiseGame {
       this.program.close();
       this.program = null;
     }
-    if (this.mode === 'title') this.ui.showTitle(hasSavedGame());
+    if (this.mode === 'title') this.ui.showTitle(hasSavedGame(), this.saveInfo());
   }
 
   async returnToTitle() {
@@ -351,7 +362,7 @@ export class LegendOfPromiseGame {
     this.world.promptKey = '';
     this.world.pendingInteract = null;
     this.world.moveTarget = null;
-    this.ui.showTitle(hasSavedGame());
+    this.ui.showTitle(hasSavedGame(), this.saveInfo());
     this.mode = 'title';
     this.ui.closePanel();
     sfx('cancel');

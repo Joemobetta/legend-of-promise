@@ -7,6 +7,7 @@ import {
   TEXT,
   journalFor,
   objectiveFor,
+  saveSummaryLine,
   worldCells,
 } from './data.js';
 import { sfx } from './audio.js';
@@ -63,7 +64,7 @@ export class GameUI {
     this.onKey = this.onKey.bind(this);
   }
 
-  mount(hasSave) {
+  mount(hasSave, summary) {
     this.el.innerHTML = `
       <canvas id="lop-canvas" class="lop-canvas" aria-label="Legend of Promise game view"></canvas>
       <div class="lop-vignette" aria-hidden="true"></div>
@@ -151,10 +152,12 @@ export class GameUI {
             <p class="title-kicker">A StorySeed title</p>
             <h1 class="title-logo"><span>Legend</span> <span class="title-of">of</span> <span>Promise</span></h1>
             <p class="title-sub">${esc(TEXT.subtitle)}</p>
+            <p class="title-save" id="title-save"${hasSave ? '' : ' hidden'}>${hasSave ? esc(saveSummaryLine(summary)) : ''}</p>
           </header>
           <nav class="title-menu" aria-label="Title menu">
+            <button type="button" class="title-btn title-btn--primary" data-title="continue"${hasSave ? '' : ' hidden'}>CONTINUE</button>
             <button type="button" class="title-btn${hasSave ? '' : ' is-empty'}" data-title="load">LOAD</button>
-            <button type="button" class="title-btn title-btn--primary" data-title="new">NEW</button>
+            <button type="button" class="title-btn${hasSave ? '' : ' title-btn--primary'}" data-title="new">NEW</button>
             <button type="button" class="title-btn title-btn--depths" data-title="depths">LEGENDS DEPTHS</button>
             <button type="button" class="title-btn title-btn--home" data-title="home">HOME BASE</button>
             <button type="button" class="title-btn title-btn--admin" data-title="admin-console">ADMIN CONSOLE</button>
@@ -218,7 +221,7 @@ export class GameUI {
 
   // ---------- Modes ----------
 
-  showTitle(hasSave) {
+  showTitle(hasSave, summary) {
     this.closeDialogue(null, true);
     this.panelWrap.hidden = true;
     this.el.dataset.mode = 'title';
@@ -227,6 +230,15 @@ export class GameUI {
     this.battleEl.hidden = true;
     const loadBtn = this.el.querySelector('[data-title="load"]');
     if (loadBtn) loadBtn.classList.toggle('is-empty', !hasSave);
+    const continueBtn = this.el.querySelector('[data-title="continue"]');
+    if (continueBtn) continueBtn.hidden = !hasSave;
+    const newBtn = this.el.querySelector('[data-title="new"]');
+    if (newBtn) newBtn.classList.toggle('title-btn--primary', !hasSave);
+    const saveEl = this.el.querySelector('#title-save');
+    if (saveEl) {
+      saveEl.hidden = !hasSave;
+      saveEl.textContent = hasSave ? saveSummaryLine(summary) : '';
+    }
   }
 
   showField() {
@@ -690,7 +702,7 @@ export class GameUI {
       else if (action === 'home') this.api.openHomeBase?.();
       else if (action === 'admin-console') this.api.openProgram?.('admin');
       else if (action === 'agent-login') this.api.openProgram?.('agent');
-      else if (action === 'load') {
+      else if (action === 'continue' || action === 'load') {
         if (this.api.hasSave()) this.api.loadGame();
         else this.openPanel('info', { title: 'LOAD', text: TEXT.loadEmpty });
       } else if (action === 'options') this.openPanel('options', { fromTitle: true });

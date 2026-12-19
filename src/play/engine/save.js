@@ -12,16 +12,22 @@ export function saveGame(state) {
   }
 }
 
-export function loadGame() {
+// DRAFT Hour 10 (F67): full record with savedAt for the title Continue summary.
+export function loadSaveRecord() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (!data || data.version !== 1 || !data.state) return null;
-    return data.state;
+    return { state: data.state, savedAt: Number(data.savedAt) || 0 };
   } catch {
     return null;
   }
+}
+
+export function loadGame() {
+  const record = loadSaveRecord();
+  return record ? record.state : null;
 }
 
 export function hasSave() {

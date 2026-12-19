@@ -1114,3 +1114,23 @@ export const HOTSPOT_HINTS = {
 };
 
 export const FACE_ROW = { down: 0, up: 1, left: 2, right: 3 };
+
+// DRAFT Hour 10 (F67): short save summary for the title screen's Continue shortcut.
+export function saveSummary(state, savedAt, now = Date.now()) {
+  const s = normalizeState(state || {});
+  const map = MAPS[s.map] || MAPS.encampment || {};
+  const objective = objectiveFor(s);
+  const ago = Math.max(0, now - (Number(savedAt) || now));
+  const mins = Math.floor(ago / 60000);
+  const when =
+    mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 1440 ? `${Math.floor(mins / 60)} h ago` : `${Math.floor(mins / 1440)} d ago`;
+  return { place: map.name || 'Forest Camp', level: s.level || 1, objective: objective.title || '', when };
+}
+
+export function saveSummaryLine(summary) {
+  if (!summary) return '';
+  let line = `Lv ${summary.level} · ${summary.place}`;
+  if (summary.objective) line += ` — ${summary.objective}`;
+  if (summary.when) line += ` · saved ${summary.when}`;
+  return line;
+}
