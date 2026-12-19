@@ -371,7 +371,7 @@ export class HomeBaseClient {
   renderForge(logText) {
     const c = this.character || {};
     const tier = c.weaponTier || 0;
-    const MAX_TIER = 5;
+    const MAX_TIER = c.maxWeaponTier || 5;
     const atMax = tier >= MAX_TIER;
     const cost = atMax ? 0 : 25 + 15 * tier;
     const cur = c.weaponPath || 'blade';
@@ -418,7 +418,7 @@ export class HomeBaseClient {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        const msg = data && data.error === 'not_enough_gold' ? `The smith needs ${data.cost || 25} gold for the next weapon upgrade.` : data && data.error === 'forge_max' ? `Your weapon is already at the maximum tier (${data.maxTier || 5}).` : 'The smith cannot help now.';
+        const msg = data && data.error === 'not_enough_gold' ? `The smith needs ${data.cost || 25} gold for the next weapon upgrade.` : data && data.error === 'forge_max' ? `Your weapon is already at the maximum tier (${data.maxTier || this.character?.maxWeaponTier || 5}).` : 'The smith cannot help now.';
         this.addLog(msg);
         this.renderForge(msg);
         return;
@@ -588,7 +588,7 @@ export class HomeBaseClient {
     if (this.nearPotion()) return quests.potion ? 'Interact: Potion Seller — buy Healing Herb (5 gold)' : 'Interact: Potion Seller — buy Healing Herb (5 gold) or hand in Ether Drop (15 gold)';
     if (this.nearSmith()) {
       const tier = this.character.weaponTier || 0;
-      const weapon = tier >= 5 ? 'weapon at max tier' : `weapon ${25 + 15 * tier} gold`;
+      const weapon = tier >= (this.character.maxWeaponTier || 5) ? 'weapon at max tier' : `weapon ${25 + 15 * tier} gold`;
       return `Interact: Blacksmith — ${weapon}, armor, charm${quests.smith ? ' (quest done)' : ', quest'}`;
     }
     if (this.nearGate()) return 'Interact: enter LEGENDS DEPTHS';

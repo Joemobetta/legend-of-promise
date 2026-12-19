@@ -536,14 +536,30 @@ async function main() {
       // Locked ladder solid: approach along its row from the west and push into it.
       const ladderLockedAt = W.state.ladder;
       const r4b = (W.floor.rooms || []).find((r) => r.roomIndex === 4)?.bounds || { minY: 76 };
-      const dLad = await W.walkPath({ x: ladderLockedAt.x - 85, y: Math.max(ladderLockedAt.y, r4b.minY + HERO_RADIUS + 2) }, 12, 15000);
+      // DRAFT pass 16b (Hour 8 review, F30): the old west-row walk sat in a narrow strip the bot grid
+      // could not path into. Try the open gap below the ladder first, then fall back to the west row.
+      let dLad = await W.walkPath({ x: ladderLockedAt.x, y: ladderLockedAt.y + 70 }, 12, 15000);
+      let fromBelow = true;
+      if (dLad > 45) {
+        fromBelow = false;
+        dLad = await W.walkPath({ x: ladderLockedAt.x - 85, y: Math.max(ladderLockedAt.y, r4b.minY + HERO_RADIUS + 2) }, 12, 15000);
+      }
       check(dLad <= 45, `reached locked ladder approach (${Math.round(dLad)}px)`);
-      await W.pushInto('right', 900);
-      const meLad = W.me();
-      check(
-        meLad.x <= ladderLockedAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && meLad.x > ladderLockedAt.x - 80,
-        `locked ladder blocks player (x=${Math.round(meLad.x)})`
-      );
+      if (fromBelow) {
+        await W.pushInto('up', 900);
+        const meLad = W.me();
+        check(
+          meLad.y >= ladderLockedAt.y + LADDER_HALF + HERO_RADIUS - 0.5 && meLad.y < ladderLockedAt.y + 80,
+          `locked ladder blocks player from below (y=${Math.round(meLad.y)})`
+        );
+      } else {
+        await W.pushInto('right', 900);
+        const meLad = W.me();
+        check(
+          meLad.x <= ladderLockedAt.x - LADDER_HALF - HERO_RADIUS + 0.5 && meLad.x > ladderLockedAt.x - 80,
+          `locked ladder blocks player (x=${Math.round(meLad.x)})`
+        );
+      }
       lockedLadderChecked = true;
     }
     let endThis = null;

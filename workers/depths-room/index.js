@@ -61,6 +61,8 @@ import {
   clampNum,
   clampToEffective,
   restorePp,
+  effectiveMaxHp,
+  effectiveMaxPp,
   MAX_WEAPON_TIER,
 } from './game.js';
 
@@ -139,10 +141,11 @@ function publicActor(c) {
     y: Math.round(c.y * 10) / 10,
     facing: c.facing || 'down',
     moving: !!c.moving,
-    hp: c.hp,
-    maxHp: c.maxHp,
-    pp: c.pp,
-    maxPp: c.maxPp,
+    // DRAFT pass 16b (Hour 8 review, F7): other players see the real max HP/PP (base + gear).
+    hp: Math.min(effectiveMaxHp(c), Math.max(0, Math.round(c.hp))),
+    maxHp: effectiveMaxHp(c),
+    pp: Math.min(effectiveMaxPp(c), Math.max(0, Math.round(c.pp))),
+    maxPp: effectiveMaxPp(c),
     depth: c.depth,
     roomIndex: c.roomIndex,
     exp: c.exp,
@@ -1962,8 +1965,8 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         owned.qty = (owned.qty || 1) - 1;
         if (owned.qty <= 0) char.loot = char.loot.filter((i) => i !== owned);
       }
-      char.hp = Math.min(char.maxHp, char.hp + 40);
-      char.pp = Math.min(char.maxPp, char.pp + 20);
+      char.hp = Math.min(effectiveMaxHp(char), char.hp + 40);
+      char.pp = Math.min(effectiveMaxPp(char), char.pp + 20);
       await this.saveAgent(char);
       this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
       this.sendToChar(char.id, { type: 'event', kind: 'dev', text: `DEV used ${known.name}. +40 HP, +20 PP.` });

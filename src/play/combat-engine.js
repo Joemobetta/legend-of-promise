@@ -150,10 +150,6 @@ export function battleItemPower(itemId) {
   return def ? def.power : 0;
 }
 
-export function isBattleItem(itemId) {
-  return !!BATTLE_ITEMS[String(itemId || '').trim().toLowerCase()];
-}
-
 export function findCombatant(battle, id) {
   if (!battle || !id) return null;
   for (const side of ['A', 'B']) {

@@ -24,8 +24,6 @@ export {
   standbyCount,
   consumeStandby,
   validateBattleAction,
-  battleItemKind,
-  battleItemPower,
   pauseBattleTimer,
   resumeBattleTimer,
   allActionsSubmitted,
@@ -44,7 +42,7 @@ export const MAX_ROOM_COUNT = 5;
 // DRAFT pass 16 (Hour 8, F32): the forge stops at tier 5 (tiers 1-3 unlock skills, 4-5 add stats).
 export const MAX_WEAPON_TIER = 5;
 // DRAFT pass 16 (Hour 8, F15): stored boss floors are retuned in place when this revision changes.
-export const BOSS_REV = 2;
+export const BOSS_REV = 3;
 export const LAYOUT_REV = 14;
 // DRAFT FIX GATE: spawn on the open seal floor (was 96,256 = against the west wall/banner).
 export const ENTRY_X = 384;
@@ -380,7 +378,8 @@ export function normalizeCharacter(raw) {
   out.tames = Array.isArray(raw.tames) ? raw.tames : [];
   out.team = Array.isArray(raw.team) ? raw.team : [];
   out.loot = normalizeLoot(raw.loot);
-  out.weaponTier = Math.max(0, Math.floor(Number(raw.weaponTier) || 0));
+  // DRAFT pass 16b (Hour 8 review, F32): cap old uncapped forge tiers at the new maximum.
+  out.weaponTier = Math.min(MAX_WEAPON_TIER, Math.max(0, Math.floor(Number(raw.weaponTier) || 0)));
   out.weaponPath = ['blade', 'aegis', 'staff'].includes(raw.weaponPath) ? raw.weaponPath : 'blade';
   out.quests = { produce: !!(raw.quests && raw.quests.produce), potion: !!(raw.quests && raw.quests.potion), smith: !!(raw.quests && raw.quests.smith) };
   out.vault = {
@@ -388,8 +387,11 @@ export function normalizeCharacter(raw) {
     loot: normalizeLoot(raw.vault && raw.vault.loot),
   };
   // DRAFT PASS 3 / pass 16 (F7): keep saved HP/PP inside their real maxima (base + gear).
-  out.hp = Math.max(0, Math.min(effectiveMaxHp(out), Math.round(Number(out.hp) || out.maxHp)));
-  out.pp = Math.max(0, Math.min(effectiveMaxPp(out), Math.round(Number(out.pp) || out.maxPp)));
+  // DRAFT pass 16b (Hour 8 review): a 0-HP save stays at 0 instead of jumping to full HP.
+  const savedHp = Number(raw.hp);
+  const savedPp = Number(raw.pp);
+  out.hp = Math.max(0, Math.min(effectiveMaxHp(out), Math.round(Number.isFinite(savedHp) ? savedHp : effectiveMaxHp(out))));
+  out.pp = Math.max(0, Math.min(effectiveMaxPp(out), Math.round(Number.isFinite(savedPp) ? savedPp : effectiveMaxPp(out))));
   out.depth = Math.max(1, Math.floor(Number(out.depth) || 1));
   out.deepestDepth = Math.max(out.depth, Math.floor(Number(out.deepestDepth) || 1));
   out.roomIndex = clampNum(out.roomIndex, 0, MAX_ROOM_COUNT - 1, 0);
@@ -433,6 +435,7 @@ export function publicCharacter(c) {
     team: (c.team || []).map((i) => ({ ...i })),
     weaponTier: c.weaponTier || 0,
     weaponPath: c.weaponPath || 'blade',
+    maxWeaponTier: MAX_WEAPON_TIER,
     attackPower: (c.atk || 0) + gearBonuses(c).atk,
     defensePower: (c.def || 0) + gearBonuses(c).def,
     quests: { ...(c.quests || {}) },
@@ -489,6 +492,8 @@ export const LOOT_TABLE = [
   { id: 'healing-herb', name: 'Healing Herb', rarity: 'common', value: 8, weight: 30 },
   { id: 'iron-shard', name: 'Iron Shard', rarity: 'common', value: 10, weight: 28 },
   { id: 'ether-drop', name: 'Ether Drop', rarity: 'uncommon', value: 18, weight: 20 },
+  // DRAFT pass 16b (Hour 8 review, F6): Smoke Bomb now drops in the Depths so the escape item has a real source.
+  { id: 'smoke-bomb', name: 'Smoke Bomb', rarity: 'uncommon', value: 14, weight: 8 },
   { id: 'sun-coin', name: 'Sun Coin', rarity: 'rare', value: 35, weight: 12 },
   { id: 'depth-crystal', name: 'Depth Crystal', rarity: 'rare', value: 50, weight: 8 },
   { id: 'golden-seed', name: 'Golden Seed', rarity: 'epic', value: 120, weight: 2 },
@@ -1176,7 +1181,8 @@ export function retuneFloorBoss(floor, worldSeed = DEPTHS_WORLD_SEED) {
   boss.maxHp = freshBoss.maxHp;
   boss.atk = freshBoss.atk;
   boss.def = freshBoss.def;
-  boss.hp = wasFull ? boss.maxHp : Math.min(boss.maxHp, Math.max(1, boss.hp));
+  // DRAFT pass 16b (Hour 8 review): a dead boss stays at 0 HP, not 1.
+  boss.hp = !boss.alive ? 0 : wasFull ? boss.maxHp : Math.min(boss.maxHp, Math.max(1, boss.hp));
   floor.bossRev = BOSS_REV;
   return true;
 }

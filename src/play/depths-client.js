@@ -1103,7 +1103,7 @@ export class DepthsClient {
     if (this.battleOrderEl) {
       const order = Array.isArray(b.turnOrder) ? b.turnOrder : [];
       this.battleOrderEl.hidden = !order.length || b.phase === 'ended';
-      this.battleOrderEl.textContent = order.length ? `Turn order: ${order.map((t) => t.name).join(' → ')}` : '';
+      this.battleOrderEl.textContent = order.length ? `Turn order (last round): ${order.map((t) => t.name).join(' → ')}` : '';
     }
     if (this.battleLeaveEl) this.battleLeaveEl.hidden = !this.battleEndInfo;
     const foesAll = b.sides?.[foeSide] || [];

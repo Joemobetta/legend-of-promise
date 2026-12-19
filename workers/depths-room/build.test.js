@@ -62,6 +62,13 @@ test('gear HP/PP bonuses apply to real max HP/PP everywhere (F7)', () => {
   const norm = normalizeCharacter(hero({ hp: 999, pp: 999 }));
   assert.equal(norm.hp, effectiveMaxHp(norm));
   assert.equal(norm.pp, effectiveMaxPp(norm));
+  // A 0-HP save stays at 0 (does not jump to full HP).
+  const zero = normalizeCharacter(hero({ hp: 0, pp: 0 }));
+  assert.equal(zero.hp, 0);
+  assert.equal(zero.pp, 0);
+  // Old uncapped forge tiers are capped at the new maximum.
+  const capped = normalizeCharacter(hero({ weaponTier: 9 }));
+  assert.equal(capped.weaponTier, MAX_WEAPON_TIER);
 });
 
 test('PP restore on floor clear or descend is 10% of real max (F36)', () => {
@@ -104,4 +111,11 @@ test('stored boss floors retune in place and keep progress (F15)', () => {
   assert.equal(boss.hp, boss.maxHp);
   assert.equal(other.alive, false, 'other floor progress is kept');
   assert.equal(retuneFloorBoss(floor, 12345), false, 'second call is a no-op');
+  // A dead boss stays at 0 HP after retune.
+  const deadFloor = generateFloor(10, 12345);
+  const deadBoss = deadFloor.enemies.find((e) => e.isBoss);
+  deadBoss.alive = false; deadBoss.hp = 0; delete deadFloor.bossRev;
+  assert.equal(retuneFloorBoss(deadFloor, 12345), true);
+  assert.equal(deadBoss.hp, 0);
+  assert.equal(deadBoss.alive, false);
 });
