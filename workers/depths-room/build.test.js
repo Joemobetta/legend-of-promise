@@ -16,6 +16,10 @@ import {
   respawnAtEntry,
   retuneFloorBoss,
   BOSS_REV,
+  reachableCellsForRoom,
+  goodDoorSpot,
+  spotReachesGoal,
+  HERO_RADIUS,
 } from './game.js';
 
 const hero = (over = {}) => ({
@@ -118,4 +122,27 @@ test('stored boss floors retune in place and keep progress (F15)', () => {
   assert.equal(retuneFloorBoss(deadFloor, 12345), true);
   assert.equal(deadBoss.hp, 0);
   assert.equal(deadBoss.alive, false);
+});
+
+test('door landings never drop the hero into a sealed pocket (F66)', () => {
+  // Fresh floors 1-50: every crossing height from the previous room lands in a component that
+  // reaches the room's east exit (or the chest / ladder in the last room).
+  for (let d = 1; d <= 50; d += 1) {
+    const floor = generateFloor(d);
+    for (let i = 1; i < floor.rooms.length; i += 1) {
+      const room = floor.rooms[i];
+      const prev = reachableCellsForRoom(floor, i - 1);
+      for (const cy of prev.eastYs) {
+        const spot = goodDoorSpot(room, floor, room.bounds.minX + HERO_RADIUS + 10, cy);
+        assert.ok(spotReachesGoal(floor, i, spot), `depth ${d} room ${i + 1} landing at y ${cy} is trapped`);
+      }
+    }
+  }
+  // Depth 8 room 3 (index 2) has a sealed top-left pocket: crossing at y=144 must land in the open
+  // area below the props instead of inside the pocket.
+  const d8 = generateFloor(8);
+  const r3 = d8.rooms[2];
+  const spot = goodDoorSpot(r3, d8, r3.bounds.minX + HERO_RADIUS + 10, 144);
+  assert.ok(spotReachesGoal(d8, 2, spot), 'depth 8 room 3 landing reaches the east door');
+  assert.ok(spot.y >= 390, `depth 8 room 3 landing y ${spot.y} is outside the pocket`);
 });

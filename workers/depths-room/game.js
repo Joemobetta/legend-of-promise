@@ -1295,6 +1295,98 @@ export function doorSpot(room, floor, x, yPref) {
   return { x: room.entry.x, y: room.entry.y };
 }
 
+// DRAFT pass 17 (Hour 9, F66): door landing safety. Navi layouts can leave a sealed pocket just
+// inside a door (depth 8 room 2 top-left, depth 12 room 3). doorSpot() only checked that the landing
+// cell itself was free, so crossing at that height dropped the hero into the pocket with no way
+// east, and the hero could only walk back. These helpers label the room's real-radius walkable
+// cells into connected components, mark the components that reach the room goal (the east exit, or
+// the chest / ladder in a room with no east door), and return a landing spot in a good component.
+export function roomGoalInfo(floor, roomIndex) {
+  const room = floor.rooms[roomIndex];
+  const b = room.bounds;
+  const R = HERO_RADIUS;
+  const STEP = 4;
+  const minX = b.minX + R, maxX = b.maxX - R, minY = b.minY + R, maxY = b.maxY - R;
+  if (maxX < minX || maxY < minY) return null;
+  const cols = Math.floor((maxX - minX) / STEP) + 1;
+  const rows = Math.floor((maxY - minY) / STEP) + 1;
+  const comp = new Int32Array(cols * rows).fill(-1); // -1 unknown, -2 blocked, >= 0 component id
+  const good = [];
+  const goals = [];
+  for (const key of ['chest', 'ladder']) {
+    const o = floor[key];
+    if (o && o.roomIndex === roomIndex) goals.push({ x: o.x, y: o.y });
+  }
+  for (let r0 = 0; r0 < rows; r0 += 1) {
+    for (let c0 = 0; c0 < cols; c0 += 1) {
+      if (comp[r0 * cols + c0] !== -1) continue;
+      const sx = minX + c0 * STEP, sy = minY + r0 * STEP;
+      if (blockedAt(room, sx, sy, R, floor)) { comp[r0 * cols + c0] = -2; continue; }
+      const id = good.length;
+      let ok = false;
+      comp[r0 * cols + c0] = id;
+      const q = [r0 * cols + c0];
+      for (let h = 0; h < q.length; h += 1) {
+        const k = q[h];
+        const c = k % cols, r = (k - c) / cols;
+        const x = minX + c * STEP, y = minY + r * STEP;
+        if (room.doorEast && x >= maxX - STEP && !blockedAt(room, maxX, y, R, floor)) ok = true;
+        for (const g of goals) if (Math.hypot(x - g.x, y - g.y) <= INTERACT_RANGE) ok = true;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nc = c + di, nr = r + dj;
+          if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+          const nk = nr * cols + nc;
+          if (comp[nk] !== -1) continue;
+          const nx = minX + nc * STEP, ny = minY + nr * STEP;
+          if (blockedAt(room, nx, ny, R, floor)) { comp[nk] = -2; continue; }
+          comp[nk] = id;
+          q.push(nk);
+        }
+      }
+      good.push(ok);
+    }
+  }
+  return { cols, rows, minX, minY, step: STEP, comp, good, hasEast: !!room.doorEast, hasGoal: goals.length > 0 };
+}
+
+function spotGoodWith(info, spot) {
+  if (!info || (!info.hasEast && !info.hasGoal)) return true;
+  const { cols, rows, minX, minY, step, comp, good } = info;
+  const ci = Math.round((spot.x - minX) / step), ri = Math.round((spot.y - minY) / step);
+  for (let dj = -2; dj <= 2; dj += 1) for (let di = -2; di <= 2; di += 1) {
+    const c = ci + di, r = ri + dj;
+    if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+    const id = comp[r * cols + c];
+    if (id >= 0 && good[id]) return true;
+  }
+  return false;
+}
+
+export function spotReachesGoal(floor, roomIndex, spot) {
+  const room = floor.rooms[roomIndex];
+  const index = Number.isFinite(room && room.index) ? room.index : roomIndex;
+  return spotGoodWith(roomGoalInfo(floor, index), spot);
+}
+
+export function goodDoorSpot(room, floor, x, yPref) {
+  const roomIndex = Number.isFinite(room.index) ? room.index : 0;
+  const info = roomGoalInfo(floor, roomIndex);
+  const first = doorSpot(room, floor, x, yPref);
+  if (spotGoodWith(info, first)) return first;
+  const b = room.bounds;
+  const minY = Math.ceil(b.minY + HERO_RADIUS), maxY = Math.floor(b.maxY - HERO_RADIUS);
+  const prefer = Math.round(clampNum(yPref, minY, maxY, ENTRY_Y));
+  const maxD = Math.max(prefer - minY, maxY - prefer);
+  for (let d = 2; d <= maxD; d += 2) {
+    for (const y of [prefer + d, prefer - d]) {
+      if (y < minY || y > maxY) continue;
+      const spot = doorSpot(room, floor, x, y);
+      if (spotGoodWith(info, spot)) return spot;
+    }
+  }
+  return first;
+}
+
 // DRAFT pass 11: one tick moves 13px, but layout props leave 10px slots (for example the slot left of the
 // top-left pillar in depth 6 room 1). If the full step is blocked, try smaller steps so the hero can
 // slide up to the edge of a prop instead of stopping 1-4px short and wedging against it.

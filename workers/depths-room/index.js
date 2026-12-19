@@ -38,6 +38,7 @@ import {
   tryMove,
   blockedAt,
   doorSpot,
+  goodDoorSpot,
   solidRectsForRoom,
   randomWanderTarget,
   dist2D,
@@ -1690,7 +1691,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         if (room.doorEast && char.x >= room.bounds.maxX - HERO_RADIUS - 0.6 && inp.dir === 'right') {
           const next = prevRoom + 1;
           const nroom = floor.rooms[next];
-          const spot = doorSpot(nroom, floor, nroom.bounds.minX + HERO_RADIUS + 10, char.y);
+          const spot = goodDoorSpot(nroom, floor, nroom.bounds.minX + HERO_RADIUS + 10, char.y);
           char.roomIndex = next;
           char.x = spot.x;
           char.y = spot.y;
@@ -1704,7 +1705,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         } else if (room.doorWest && char.x <= room.bounds.minX + HERO_RADIUS + 0.6 && inp.dir === 'left') {
           const next = prevRoom - 1;
           const nroom = floor.rooms[next];
-          const spot = doorSpot(nroom, floor, nroom.bounds.maxX - HERO_RADIUS - 10, char.y);
+          const spot = goodDoorSpot(nroom, floor, nroom.bounds.maxX - HERO_RADIUS - 10, char.y);
           char.roomIndex = next;
           char.x = spot.x;
           char.y = spot.y;

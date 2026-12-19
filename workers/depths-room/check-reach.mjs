@@ -4,7 +4,7 @@
 // Live:  node workers/depths-room/check-reach.mjs https://legend-of-promise.pages.dev
 //        checks stored floors 1..20 through /api/lop/depths/floor?depth=N.
 import { pathToFileURL } from 'node:url';
-import { generateFloor, layoutForDepth, repairFloorReachability, reachableCellsForRoom, INTERACT_RANGE } from './game.js';
+import { generateFloor, layoutForDepth, repairFloorReachability, reachableCellsForRoom, INTERACT_RANGE, goodDoorSpot, spotReachesGoal, HERO_RADIUS, ENTRY_Y } from './game.js';
 
 export function auditFloor(floor) {
   const issues = [];
@@ -21,6 +21,13 @@ export function auditFloor(floor) {
     for (const key of ['chest', 'ladder']) {
       const o = floor[key];
       if (o && o.roomIndex === i && !near(o.x, o.y)) issues.push(`room ${i + 1}: ${key} unreachable`);
+    }
+    if (i > 0) {
+      // DRAFT pass 17 (F66): a room needs at least one door landing that reaches its east exit (or the
+      // chest / ladder in the last room), or the hero can be dropped into a sealed pocket forever.
+      const room = floor.rooms[i];
+      const spot = goodDoorSpot(room, floor, room.bounds.minX + HERO_RADIUS + 10, ENTRY_Y);
+      if (!spotReachesGoal(floor, i, spot)) issues.push(`room ${i + 1}: no safe west landing`);
     }
   }
   return issues;

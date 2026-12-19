@@ -129,10 +129,15 @@ export class Bot {
     }
     return null;
   }
-  buildField(point, arrive) {
+  buildField(point, arrive, tight = false) {
     const G = 6; const b = this.roomBounds();
     const rdef = (this.floor && this.floor.rooms && this.floor.rooms[this.state?.roomIndex]) || {};
-    const minX = b.minX + (rdef.doorWest ? 26 : 13), maxX = b.maxX - (rdef.doorEast ? 26 : 13);
+    // DRAFT pass 17 (Hour 9, F30): the normal grid keeps a 26px margin from doors so a path never
+    // steps through one by accident, but that margin can miss a narrow wall slot next to a prop
+    // (depth 9 room 2 left side, hero landed at x=140). The tight grid (13px margin) is used only
+    // when the hero is off the normal grid, to walk out of the slot.
+    const minX = tight ? b.minX + 13 : b.minX + (rdef.doorWest ? 26 : 13);
+    const maxX = tight ? b.maxX - 13 : b.maxX - (rdef.doorEast ? 26 : 13);
     const minY = b.minY + 13, maxY = b.maxY - 13;
     const cols = Math.floor((maxX - minX) / G) + 1; const rows = Math.floor((maxY - minY) / G) + 1;
     const cx = (i) => minX + i * G; const cy = (j) => minY + j * G;
@@ -186,8 +191,12 @@ export class Bot {
   }
   async navigate(point, arrive = 60, timeout = 30000) {
     const t0 = Date.now(); const roomAtStart = this.state.roomIndex; this._dir = null;
-    const field = this.buildField(point, arrive);
+    let field = this.buildField(point, arrive);
     if (!field) return false;
+    if (field.distAt(this.me().x, this.me().y) < 0) {
+      const tight = this.buildField(point, arrive, true);
+      if (tight && tight.distAt(this.me().x, this.me().y) >= 0) field = tight;
+    }
     if (process.env.ADV_DEBUG) console.log('DBG nav', Math.round(point.x), Math.round(point.y), 'arr', arrive, 'from', Math.round(this.me().x), Math.round(this.me().y));
     let badDir = null, badUntil = 0, sideMoves = 0, lastSide = null;
     while (Date.now() - t0 < timeout) {
