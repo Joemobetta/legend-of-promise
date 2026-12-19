@@ -2,6 +2,7 @@
 // quest helper reach, clean display names, and the Promise #001 objective/journal states.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createBattle, chooseCommand } from './combat-engine.js';
 import {
   MAPS,
   TEXT,
@@ -353,6 +354,29 @@ test('dark world has one encounter on each map D4-6..D4-12 with an existing-name
   assert.ok(breath && breath.power === 16 && breath.target === 'allEnemies');
   assert.equal(MAPS['D4-6'].encounter.enemy, 'corpse-husk');
   assert.equal(s.flags.dark_boss_defeated, false);
+});
+
+// DRAFT pass 19: the dark fights and the Rift Chimera boss are winnable with basic attacks at the
+// level a hero reaches on the way (6 dark fights give 272 EXP -> Lv 10 at the boss).
+test('dark fights are winnable at arrival level and a Lv 10 hero beats the Rift Chimera without items', () => {
+  const stats = (lv) => ({
+    hero: { id: 'hero', name: 'Hero', hp: 58 + 12 * (lv - 1), maxHp: 58 + 12 * (lv - 1), pp: 12 + 4 * (lv - 1), maxPp: 12 + 4 * (lv - 1), atk: 9 + 2 * (lv - 1), def: 3 + (lv - 1), agi: 6 + (lv - 1), level: lv },
+    miri: { id: 'miri', name: 'Miri', hp: 42 + 8 * (lv - 1), maxHp: 42 + 8 * (lv - 1), atk: 7 + 2 * (lv - 1), def: 2 + (lv - 1), agi: 8 + (lv - 1), mult: 0.65, auto: true, level: lv },
+  });
+  const runs = [['corpse-husk', 1], ['cave-bat', 2], ['gloom-slime', 4], ['bone-sentry', 5], ['ember-wisp', 6], ['depth-golem', 8], ['rift-chimera', 10]];
+  for (const [id, lv] of runs) {
+    const e = STORY_ENEMIES[id];
+    const st = stats(lv);
+    let wins = 0;
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const s = createBattle({ mode: 'story', seed, runChance: 1, shieldChance: 0, heroes: [{ ...st.hero }, { ...st.miri }], items: [],
+        enemies: [{ id: e.id, name: e.name, hp: e.hp, maxHp: e.maxHp, atk: e.atk, def: e.def, agi: e.spd, level: e.level, exp: e.exp, mult: e.mult, skills: e.skills, pp: 20 }] });
+      let guard = 0;
+      while (s.phase === 'choosing' && guard < 60) { guard += 1; chooseCommand(s, { command: 'ATTACK', targetId: e.id }); }
+      if (s.phase === 'victory') wins += 1;
+    }
+    assert.ok(wins >= 18, `${id} at Lv ${lv}: ${wins}/20 wins with basic attacks`);
+  }
 });
 
 // DRAFT Hour 10 (F67): title Continue summary.

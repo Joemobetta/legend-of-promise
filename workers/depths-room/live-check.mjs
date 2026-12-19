@@ -2,6 +2,7 @@
 // paid forge, paid herb purchase, quest hand-in, gear equip and one battle with the new weapon skill.
 // Usage: node workers/depths-room/live-check.mjs [baseUrl]
 const BASE = (process.argv[2] || 'https://legend-of-promise.pages.dev').replace(/\/$/, '');
+import { Bot as NavBot } from './advance.mjs';
 const API = `${BASE}/api/lop/depths`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function http(path, { method = 'GET', body } = {}) {
@@ -11,108 +12,25 @@ async function http(path, { method = 'GET', body } = {}) {
   return { status: res.status, data };
 }
 
-class Bot {
-  constructor(name, token) {
-    this.name = name; this.token = token; this.ws = null;
-    this.character = null; this.state = null; this.battles = new Map(); this.lastEnd = null; this.errors = [];
-  }
-  async connect() {
-    const proto = BASE.startsWith('https') ? 'wss' : 'ws';
-    this.ws = new WebSocket(`${proto}://${new URL(BASE).host}/api/lop/depths/ws?token=${encodeURIComponent(this.token)}`);
-    this.ws.addEventListener('message', (ev) => this.onMessage(JSON.parse(ev.data)));
-    await this.waitFor(() => this.character && this.state, 8000, 'welcome');
-    return this;
-  }
-  onMessage(msg) {
-    if (msg.type === 'welcome') { this.character = msg.character; this.state = msg.room; }
-    else if (msg.type === 'room' || msg.type === 'descend') { if (msg.character) this.character = msg.character; if (msg.floor) this.floor = msg.floor; if (msg.room) this.state = msg.room; }
-    else if (msg.type === 'state') this.state = msg;
-    else if (msg.type === 'character') this.character = msg.character;
-    else if (msg.type === 'battle_start' || msg.type === 'battle_update') this.battles.set(msg.battle.id, msg.battle);
-    else if (msg.type === 'battle_end') { this.battles.delete(msg.battleId); this.lastEnd = msg; if (msg.character) this.character = msg.character; }
-    else if (msg.type === 'error') this.errors.push(msg);
-  }
-  send(obj) { this.ws.send(JSON.stringify(obj)); }
-  async waitFor(fn, timeoutMs = 8000, label = 'condition') {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) { const v = fn(); if (v) return v; await sleep(30); }
-    throw new Error(`TIMEOUT ${label} errors=${JSON.stringify(this.errors.slice(-3))}`);
-  }
-  me() { return (this.state?.players?.find((p) => p.id === this.character.id)) || this.character; }
-  async move(dir, moving) { this.send({ type: 'input', dir: moving ? dir : null, moving: !!moving }); }
-  async stop() { this._dir = null; await this.move(null, false); await sleep(140); }
-  async push(dir, ms) { this._dir = dir; await this.move(dir, true); await sleep(ms); await this.stop(); }
-  async walkAxis(point, range, timeoutMs = 3500) {
-    const t0 = Date.now();
-    while (Date.now() - t0 < timeoutMs) {
-      const me = this.me();
-      if (Math.hypot(me.x - point.x, me.y - point.y) <= range) break;
-      const dx = point.x - me.x; const dy = point.y - me.y;
-      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      const before = { x: me.x, y: me.y };
-      if (this._dir !== dir) { this._dir = dir; await this.move(dir, true); }
-      await sleep(110);
-      const now = this.me();
-      if (Math.hypot(now.x - before.x, now.y - before.y) < 0.5) { await sleep(110); const again = this.me(); if (Math.hypot(again.x - before.x, again.y - before.y) < 0.5) break; }
-    }
-    await this.stop();
-  }
-  async walkH(x, tol = 24, timeoutMs = 12000) {
-    const t0 = Date.now(); let stuck = 0; let lastX = this.me().x;
-    while (Date.now() - t0 < timeoutMs) {
-      const me = this.me(); const diff = x - me.x;
-      if (Math.abs(diff) <= tol) break;
-      const dir = diff > 0 ? 'right' : 'left';
-      if (this._dir !== dir) { this._dir = dir; await this.move(dir, true); }
-      await sleep(90);
-      const nowX = this.me().x;
-      if (Math.abs(nowX - lastX) < 0.5) stuck += 1; else stuck = 0;
-      lastX = nowX;
-      if (stuck > 40) break;
-    }
-    await this.stop();
-  }
-  async walkV(y, tol = 14, timeoutMs = 8000) {
-    const t0 = Date.now();
-    while (Date.now() - t0 < timeoutMs) {
-      const me = this.me(); const diff = y - me.y;
-      if (Math.abs(diff) <= tol) break;
-      const dir = diff > 0 ? 'down' : 'up';
-      if (this._dir !== dir) { this._dir = dir; await this.move(dir, true); }
-      await sleep(90);
-    }
-    await this.stop();
-  }
-  async goToRoom(target) {
-    if (this.state.roomIndex === target) return;
-    if (Math.abs(this.me().y - 256) > 28) await this.walkV(256, 20);
-    const t0 = Date.now();
-    while (Date.now() - t0 < 25000) {
-      this._dir = null;
-      const cur = this.state.roomIndex;
-      if (cur === target) return;
-      const dir = target > cur ? 'right' : 'left';
-      await this.move(dir, true);
-      const t1 = Date.now();
-      let changed = false;
-      while (Date.now() - t1 < 7000) { if (this.state.roomIndex !== cur) { changed = true; break; } await sleep(50); }
-      await this.stop();
-      if (!changed) throw new Error(`door move failed ${cur} -> ${target}`);
-    }
-  }
+// DRAFT pass 19: use the advance.mjs Bot for room navigation (field pathfinding around props).
+// The old single-lane walk stopped short in room 1 and hit a prop. fight() here can use one
+// weapon skill once (the forge check), then basic attacks.
+class Bot extends NavBot {
+  constructor(name, token) { super(token); this.name = name; }
   async walkNear(point, range = 85) {
-    const me = this.me();
-    const tolX = Math.max(24, range * 0.4);
-    const vault = this.state.roomIndex === 2;
-    const crosses = vault && ((me.x < 415 && point.x > 425) || (me.x > 415 && point.x < 343));
-    if (crosses) {
-      if (Math.abs(me.y - 204) > 12) await this.walkV(204, 12);
-      await this.walkH(point.x, tolX);
-      await sleep(100);
-    }
-    await this.walkAxis(point, range, 3500);
+    await super.walkNear(point, range);
     const end = this.me();
     return Math.hypot(end.x - point.x, end.y - point.y);
+  }
+  // Walk to an enemy in a room. The nav field can slip back through the west door right after
+  // entering a room; if the hero leaves the room, re-enter and walk again (DRAFT pass 19).
+  async approach(room, e) {
+    for (let i = 0; i < 3; i += 1) {
+      if (this.state.roomIndex !== room) await this.goToRoom(room);
+      await this.walkNear(e, 80);
+      if (this.state.roomIndex === room && (this.state.enemies || []).some((x) => x.id === e.id && x.alive !== false)) return true;
+    }
+    return false;
   }
   async fight(enemyId, skillId) {
     this.lastEnd = null;
@@ -172,13 +90,13 @@ async function main() {
   const harvest = async (maxKills) => {
     let kills = 0;
     for (let attempt = 0; attempt < 4 && kills < maxKills; attempt += 1) {
-      for (let room = 0; room <= 2 && kills < maxKills; room += 1) {
+      for (let room = 0; room <= 3 && kills < maxKills; room += 1) {
         if (bot.state.roomIndex !== room) await bot.goToRoom(room);
         for (let guard = 0; guard < 6 && kills < maxKills; guard += 1) {
           const enemies = bot.state.enemies || [];
           if (!enemies.length) break;
           const e = enemies[0];
-          await bot.walkNear(e, 80);
+          if (!(await bot.approach(room, e))) break;
           const res = await bot.fight(e.id, this && this.skillId);
           kills += 1;
           if (res.end.result !== 'victory') { await bot.waitFor(() => bot.state.roomIndex === 0 && bot.character.hp > 0 && bot.state.enemies && bot.state.enemies.length, 8000, 'respawn'); room = -1; break; }
@@ -210,11 +128,11 @@ async function main() {
   let skillRemaining = 1;
   out.killsAfter = 0;
   for (let attempt = 0; attempt < 6 && !out.skillBattle; attempt += 1) {
-    for (let room = 0; room <= 2 && !out.skillBattle; room += 1) {
+    for (let room = 0; room <= 4 && !out.skillBattle; room += 1) {
       if (bot.state.roomIndex !== room) await bot.goToRoom(room);
       const enemies = bot.state.enemies || [];
       if (!enemies.length) continue;
-      await bot.walkNear(enemies[0], 80);
+      if (!(await bot.approach(room, enemies[0]))) continue;
       const res = await bot.fight(enemies[0].id, skillRemaining ? 'weapon-cleave' : null);
       if (skillRemaining) skillRemaining = res.usedSkill ? 0 : 1;
       const log = (res.end.events || []).map((e) => e.text || '').join(' | ');
@@ -225,11 +143,11 @@ async function main() {
     if (!out.skillBattle && bot.state.roomIndex === 2 && bot.state.cleared) { try { await descend(); } catch { break; } }
   }
   out.skillBattle = null;
-  for (let room = 0; room <= 2 && !out.skillBattle; room += 1) {
+  for (let room = 0; room <= 4 && !out.skillBattle; room += 1) {
     if (bot.state.roomIndex !== room) await bot.goToRoom(room);
     const enemies = bot.state.enemies || [];
     if (!enemies.length) continue;
-    await bot.walkNear(enemies[0], 80);
+    if (!(await bot.approach(room, enemies[0]))) continue;
     const res = await bot.fight(enemies[0].id, 'weapon-cleave');
     const log = (res.end.events || []).map((e) => e.text || '').join(' | ');
     out.skillBattle = { usedSkill: res.usedSkill, cleaveSeen: /Cleave/i.test(log), result: res.end.result, log: log.slice(0, 300) };
