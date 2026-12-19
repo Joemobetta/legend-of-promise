@@ -550,8 +550,8 @@ export function journalFor(state) {
     });
   }
   if (f.dark_chest_claimed) {
-    // DRAFT pass 19: the meadery step closes when the hero is back in the light or the boss is down.
-    const claimedDone = questDone || f.dark_boss_defeated || !inDark;
+    // DRAFT pass 19: the meadery step closes when the hero is back in the light (or the quest is done).
+    const claimedDone = questDone || !inDark;
     list.push({
       id: 'p3',
       title: 'The Ruined Meadery',
@@ -562,7 +562,8 @@ export function journalFor(state) {
     });
   }
   // DRAFT pass 19: step 2 of the dark quest — the Rift Chimera boss at Shadow Gravewool Commons.
-  if (f.portal_open && (f.dark_chest_claimed || f.dark_boss_defeated || questDone)) {
+  // Old finished saves (dark_quest_done without the boss flag) do not show a phantom active step.
+  if (f.portal_open && (f.dark_boss_defeated || (f.dark_chest_claimed && !questDone))) {
     list.push({
       id: 'p4',
       title: 'The Rift Chimera',

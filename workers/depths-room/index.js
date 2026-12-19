@@ -172,6 +172,7 @@ export class DepthsRoom {
     this.agents = new Map();
     this.floors = new Map();
     this.heroFloors = new Map(); // `${charId}:${depth}` -> floor copy for heroes after pass 19
+    this.heroFloorLoads = new Map(); // in-flight first loads, one per `${charId}:${depth}`
     this.program = { agents: [] };
     this.online = new Map(); // charId -> { ws, input, moving, ... }
     this.battles = new Map();
@@ -318,11 +319,22 @@ export class DepthsRoom {
     const cacheKey = `${char.id}:${d}`;
     let floor = this.heroFloors.get(cacheKey);
     if (floor) return floor;
-    const raw = await this.storage.get(KEY.heroFloor(char.id, d));
-    const res = await this.resolveFloorRecord(d, raw);
-    if (res.changed) await this.storage.put(KEY.heroFloor(char.id, d), res.floor);
-    this.heroFloors.set(cacheKey, res.floor);
-    return res.floor;
+    // One in-flight load per hero floor, so two concurrent first calls share one floor object.
+    const inflight = this.heroFloorLoads.get(cacheKey);
+    if (inflight) return inflight;
+    const load = (async () => {
+      const raw = await this.storage.get(KEY.heroFloor(char.id, d));
+      const res = await this.resolveFloorRecord(d, raw);
+      if (res.changed) await this.storage.put(KEY.heroFloor(char.id, d), res.floor);
+      this.heroFloors.set(cacheKey, res.floor);
+      return res.floor;
+    })();
+    this.heroFloorLoads.set(cacheKey, load);
+    try {
+      return await load;
+    } finally {
+      this.heroFloorLoads.delete(cacheKey);
+    }
   }
 
   // Save a mutated floor to the right owner: the hero's copy, or the shared live floor for legacy heroes.
@@ -1647,7 +1659,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       for (const side of ['A', 'B']) {
         for (const c of liveBattle.sides[side] || []) {
           if (c.ownerId) {
-            this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: liveBattle.id, expiresAt: liveBattle.expiresAt, paused: false });
+            this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: liveBattle.id, expiresAt: liveBattle.expiresAt, paused: false, pauseLeft: pauseLeftFor(liveBattle, c.ownerId) });
           }
         }
       }
@@ -1881,7 +1893,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
           for (const side of ['A', 'B']) {
             for (const c of battle.sides[side] || []) {
               if (c.ownerId) {
-                this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: false });
+                this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: false, pauseLeft: pauseLeftFor(battle, c.ownerId) });
               }
             }
           }
@@ -1891,7 +1903,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
           for (const side of ['A', 'B']) {
             for (const c of battle.sides[side] || []) {
               if (c.ownerId) {
-                this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: false });
+                this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: false, pauseLeft: pauseLeftFor(battle, c.ownerId) });
               }
             }
           }

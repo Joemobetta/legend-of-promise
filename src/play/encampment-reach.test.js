@@ -194,7 +194,9 @@ test('dark-world quest step and meadery chest claim move objective and journal',
   assert.equal(obj.title, TEXT.darkReturnObjective);
   assert.equal(obj.sub, TEXT.darkReturnHint);
   j = journalFor(s);
-  assert.equal(j.find((e) => e.id === 'p3').status, 'Done');
+  // Still in the dark, so the meadery step waits for the return to the light.
+  assert.equal(j.find((e) => e.id === 'p3').status, 'Active');
+  assert.match(j.find((e) => e.id === 'p3').text, /Return through the portal/);
   assert.equal(j.find((e) => e.id === 'p4').status, 'Done');
   assert.equal(j.find((e) => e.id === 'p4').text, 'You defeated the Rift Chimera at Shadow Gravewool Commons.');
 
@@ -262,10 +264,17 @@ test('meadery chest reward and flag survive save normalization; old saves get th
   // Old saves that already finished the one-step quest keep dark_quest_done.
   const oldDone = createState();
   oldDone.map = 'L4-5';
+  oldDone.flags.opening_done = true;
+  oldDone.flags.portal_open = true;
   oldDone.flags.dark_chest_claimed = true;
   oldDone.flags.dark_quest_done = true;
   delete oldDone.flags.dark_boss_defeated;
-  assert.equal(normalizeState(JSON.parse(JSON.stringify(oldDone))).flags.dark_quest_done, true);
+  const oldNorm = normalizeState(JSON.parse(JSON.stringify(oldDone)));
+  assert.equal(oldNorm.flags.dark_quest_done, true);
+  // An old finished save has no phantom active Rift Chimera step in the journal.
+  const oldJ = journalFor(oldNorm);
+  assert.equal(oldJ.some((e) => e.id === 'p4'), false);
+  assert.equal(oldJ.find((e) => e.id === 'p3').status, 'Done');
 });
 
 // DRAFT pass 19: the other 8 story chests (L4-9..12, D4-9..12) open once for existing items and gold.

@@ -1228,7 +1228,7 @@ export class DepthsClient {
       // DRAFT pass 19: formation switch is a real battle action on your turn and costs that action.
       const row = me.row === 'front' ? 'front' : 'back';
       const other = row === 'front' ? 'back' : 'front';
-      this.battleMsgEl.textContent = `Formation: party is in the ${row} row. Switching rows costs this turn's action.`;
+      this.battleMsgEl.textContent = `Formation: ${row} row. Front row: +20% attack, monsters aim there first. Switching costs this turn's action.`;
       this.battleCmdsEl.innerHTML =
         `<button type="button" class="dp-cmd dp-cmd--primary" data-bform-row="${other}">Move to ${other} row <small>costs this turn</small></button>` +
         '<button type="button" class="dp-cmd dp-cmd--cancel" data-bform="toggle">Back to battle</button>' +
@@ -1614,7 +1614,7 @@ export class DepthsClient {
     ctx.fillText('FORMATION (side by side)', W * 0.5, 86);
     ctx.fillStyle = '#d9c9a6';
     ctx.font = '11px sans-serif';
-    ctx.fillText(`Party: ${partyRow.toUpperCase()} row · Tames: ${partyRow === 'front' ? 'back' : 'front'} row · switching costs this turn's action`, W * 0.5, 106);
+    ctx.fillText(`Party: ${partyRow.toUpperCase()} row · Tames: ${partyRow === 'front' ? 'back' : 'front'} row · Front row: +20% attack`, W * 0.5, 106);
     const boxW = Math.max(58, Math.min(96, Math.floor((W - 52 - 18) / 4)));
     const boxH = 86;
     const gap = 6;

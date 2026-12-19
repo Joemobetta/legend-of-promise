@@ -239,6 +239,30 @@ test('formation switch is a turn action and costs the round',()=>{
   assert.ok(b.log.includes('H switches formation: front row.'));
   assert.equal(b.round,2);assert.equal(b.sides.B[0].hp,40);
 });
+test('formation row matters: front row adds +20% basic attack and draws monster attacks',()=>{
+  const back=sideBattle();
+  back.sides.A[0].row='back';
+  submitBattleAction(back,'h1',{type:'attack',targetId:'m:bat'});
+  submitBattleAction(back,'m:bat',{type:'end_turn'});
+  resolveBattleRound(back,()=>0.5,1000);
+  const backDmg=40-back.sides.B[0].hp;
+  const front=sideBattle();
+  front.sides.A[0].row='front';
+  submitBattleAction(front,'h1',{type:'attack',targetId:'m:bat'});
+  submitBattleAction(front,'m:bat',{type:'end_turn'});
+  resolveBattleRound(front,()=>0.5,1000);
+  const frontDmg=40-front.sides.B[0].hp;
+  assert.ok(frontDmg>backDmg,'front row basic attack must deal more damage than back row');
+  // A monster picks the front-row hero even when another hero is in the back row.
+  const c=sideBattle();
+  c.sides.A[0].row='front';
+  c.sides.A.push({...c.sides.A[0],id:'h2',name:'H2',row:'back'});
+  const foe={...c.sides.B[0],isMonster:true,atk:20,pp:0};
+  c.sides.B[0]=foe;
+  const act=chooseAutoAction(c,foe,()=>0.9);
+  assert.equal(act.type,'attack');
+  assert.equal(act.targetId,'h1');
+});
 test('monsters cast every usable skill (incl. AoE) with skill.power (35%)',()=>{
   const b=sideBattle();
   b.sides.A.push({...b.sides.A[0],id:'h2',name:'H2'});

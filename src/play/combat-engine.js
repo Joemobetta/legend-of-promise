@@ -111,7 +111,9 @@ export function elementMult(element, target) {
 }
 
 export function physDamage(attacker, target, rand = Math.random) {
-  return rollDamage({ atk: attacker.atk, mult: 1.1, def: target.def, variance: 0.9 + rand() * 0.2 });
+  // DRAFT (battle formation): front row adds +20% to basic attack damage; back row is the default.
+  const rowMult = attacker.row === 'front' ? 1.2 : 1;
+  return rollDamage({ atk: attacker.atk, mult: 1.1 * rowMult, def: target.def, variance: 0.9 + rand() * 0.2 });
 }
 
 export function skillDamage(attacker, target, skill, rand = Math.random) {
@@ -360,16 +362,21 @@ export function chooseAutoAction(battle, actor, rand = Math.random) {
   if (!actor || !actor.alive) return null;
   const foes = aliveOnSide(battle, OTHER_SIDE[actor.side]);
   if (!foes.length) return null;
-  const randomFoe = () => foes[Math.floor(rand() * foes.length)] || foes[0];
+  // DRAFT (battle formation): monsters aim single-target attacks at a front-row foe first.
+  const randomFoe = (preferFront = false) => {
+    const front = preferFront ? foes.filter((c) => c.row === 'front') : [];
+    const pool = front.length ? front : foes;
+    return pool[Math.floor(rand() * pool.length)] || pool[0];
+  };
   if (actor.isMonster) {
     // DRAFT (F10 follow-up): monster casts use every skill with its real skill.power and AoE target.
     const usable = (actor.skills || []).filter((s) => actor.pp >= (s.pp || 0));
     if (usable.length && rand() < 0.35) {
       const skill = usable[Math.floor(rand() * usable.length)];
       if (skill.target === 'allEnemies') return { type: 'skill', skillId: skill.id };
-      return { type: 'skill', skillId: skill.id, targetId: randomFoe().id };
+      return { type: 'skill', skillId: skill.id, targetId: randomFoe(true).id };
     }
-    return { type: 'attack', targetId: randomFoe().id };
+    return { type: 'attack', targetId: randomFoe(true).id };
   }
   const allies = aliveOnSide(battle, actor.side);
   const hurt = allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
@@ -501,7 +508,9 @@ function applyBattleAction(battle, actor, action, events, rand) {
       pushLog(battle, events, `${actor.name} uses ${label}. ${target.name} recovers ${gained} HP.`, { actorId: actor.id, targetId: target.id });
     }
   } else if (action.type === 'formation') {
-    // DRAFT (battle formation): front or back row; costs the turn's action.
+    // DRAFT (battle formation): switching the row costs the turn's action.
+    // Front row: +20% basic attack damage, and monsters aim single-target attacks there first.
+    // Back row (default): no bonus and no draw.
     actor.row = action.row === 'front' ? 'front' : 'back';
     pushLog(battle, events, `${actor.name} switches formation: ${actor.row} row.`, { actorId: actor.id });
   } else if (action.type === 'defend') {

@@ -7,6 +7,7 @@ import {
   WORLD_H,
   MAPS,
   TEXT,
+  ITEMS,
   createState,
   normalizeState,
   saveSummary,
@@ -443,7 +444,7 @@ export class LegendOfPromiseGame {
     await this.ui.fade(true, 180);
     const enemyName = battle.enemy ? battle.enemy.name : 'Enemy';
     const drop = battle.enemy && battle.enemy.drop ? battle.enemy.drop : 'dry-husk';
-    const dropName = drop === 'dry-husk' ? 'Dry Husk' : drop === 'healing-herb' ? 'Healing Herb' : drop;
+    const dropName = (ITEMS[drop] && ITEMS[drop].name) || drop;
     const stay = !!battle.stay;
 
     if (outcome === 'win') {
@@ -483,6 +484,14 @@ export class LegendOfPromiseGame {
       this.ui.toast('You wake at the Forest Encampment with half HP. Gear, gold and items are kept (no item loss).', 4200);
     } else {
       if (stay) {
+        // DRAFT pass 19: running from a dark-world encounter returns the hero to the map entry,
+        // so the encounter spot does not fire again at once while the hero stands still.
+        const sp = this.world.map && this.world.map.spawn;
+        if (sp) {
+          this.state.x = sp.x;
+          this.state.y = sp.y;
+          this.state.facing = sp.facing || this.state.facing;
+        }
         this.world.enter();
         this.world.guard = 1.2;
         this.ui.toast('You slip away.');

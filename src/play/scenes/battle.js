@@ -16,7 +16,6 @@ import { createBattle, chooseCommand, openSubmenu, closeSubmenu, tick, timerHud,
 const SHEET_SEQ = [0, 1, 2, 3, 2, 1];
 const HERO_ID = 'hero';
 const MIRI_ID = 'miri';
-const HUSK_ID = 'hollow-husk';
 const BATTLE_TEXT = {
   encounter: 'A Hollow Husk rattles out of the dry grass!',
   listen: 'It sounds like a promise nobody came back for.',
