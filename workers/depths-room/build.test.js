@@ -13,9 +13,11 @@ import {
   publicCharacter,
   normalizeCharacter,
   applyPveVictory,
+  applyPveDefeat,
   respawnAtEntry,
   retuneFloorBoss,
   BOSS_REV,
+  PVP_LEVEL_GAP,
   reachableCellsForRoom,
   goodDoorSpot,
   spotReachesGoal,
@@ -97,6 +99,31 @@ test('boss tuning: Depth 10 and Depth 20 bosses are beatable at arrival level (F
   assert.ok(d10.atk <= 48, `D10 boss ATK ${d10.atk}`);
   assert.ok(d20.atk <= 55, `D20 boss ATK ${d20.atk}`);
   assert.ok(d20.maxHp >= 500, `D20 boss HP ${d20.maxHp}`);
+});
+
+test('Depth 20 Cinder Tyrant is tuned for a Lv 10 hero: ATK about 52, bossRev 4 (F15 follow-up)', () => {
+  const d20 = generateFloor(20, 12345, { level: 10 }).enemies.find((e) => e.isBoss);
+  assert.ok(d20 && d20.isBoss);
+  assert.ok(Math.abs(d20.atk - 52) <= 2, `D20 boss ATK ${d20.atk} (expected about 52)`);
+  assert.equal(BOSS_REV, 4);
+});
+
+test('defeat rule (F35): half HP at the floor entrance, gear/gold/items kept, rule in the message', () => {
+  const c = hero({ hp: 0, pp: 2, gold: 250, loot: [{ id: 'herb', qty: 3 }], roomIndex: 3, x: 900, y: 900 });
+  c.weaponTier = 3;
+  const res = applyPveDefeat(c);
+  assert.equal(c.hp, Math.ceil(effectiveMaxHp(c) / 2));
+  assert.equal(c.pp, effectiveMaxPp(c));
+  assert.equal(c.roomIndex, 0, 'wakes at the floor entrance (camp room)');
+  assert.equal(c.gold, 250, 'gold is kept');
+  assert.equal(c.weaponTier, 3, 'gear is kept');
+  assert.equal(c.loot.length, 1, 'items are kept');
+  const text = res.events[0].text;
+  assert.match(text, /half HP/);
+  assert.match(text, /no item loss/i);
+  // PvP level bracket constant and default battle row.
+  assert.equal(PVP_LEVEL_GAP, 3);
+  assert.equal(makeHeroCombatant(hero(), 'A').row, 'back');
 });
 
 test('forge cap constant is 5 (F32)', () => {

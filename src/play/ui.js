@@ -276,7 +276,7 @@ export class GameUI {
       <div class="hud-member">
         <span class="portrait portrait--hero" style="background-image:url('${heroPortrait}')" aria-hidden="true"></span>
         <div class="hud-member__main">
-          <div class="hud-member__line"><strong>${esc(state.level >= 1 ? 'Hero' : 'Hero')}</strong><span>Lv ${state.level}</span></div>
+          <div class="hud-member__line"><strong>${esc(state.level >= 1 ? 'Hero' : 'Hero')}</strong><span>Lv ${state.level} · ${state.gold || 0} gold</span></div>
           <div class="hud-member__bars">
             <span class="hud-tag">HP</span>${bar(state.hp / state.maxHp, 'bar--hp')}<span class="hud-num">${Math.max(0, Math.ceil(state.hp))}/${state.maxHp}</span>
           </div>

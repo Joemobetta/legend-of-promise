@@ -7,8 +7,8 @@ import {createBattle,formationPositions,anchorSprite,tick,openSubmenu,closeSubme
   chooseCommand,endTurn,timerHud,COMMANDS} from './combat-engine.js';
 import {physDamage,skillDamage,djinnDamage,summonDamage,elementMult,battleItemKind,battleItemPower,
   validateBattleAction,submitBattleAction,allActionsSubmitted,chooseAutoAction,resolveBattleRound,
-  pauseBattleTimer,resumeBattleTimer,standbyCount,consumeStandby,dispatch,serialize,
-  BATTLE_TIMEOUT_MS,SUMMONS} from './combat-engine.js';
+  pauseBattleTimer,resumeBattleTimer,pauseLeftFor,standbyCount,consumeStandby,dispatch,serialize,
+  BATTLE_TIMEOUT_MS,PAUSE_CAP_MS,SUMMONS} from './combat-engine.js';
 
 const demo=(over={})=>createBattle({mode:'depths',seed:7,
   heroes:[{id:'pi',name:'Pi',hp:145,maxHp:145,pp:60,maxPp:60,atk:34,def:8,agi:12,
@@ -34,8 +34,9 @@ test('anchor baseline 62 shadow at feet anti-hover',()=>{
   const a=anchorSprite({x:200,y:500},{scale:2});
   assert.equal(a.y+62*2,500);
   assert.equal(a.shadow.y,500);assert.equal(a.shadow.x,200);});
-test('timer 45 depths pauses in submenu',()=>{
-  const s=demo();tick(s,1000);assert.ok(s.timer.remaining<45);
+test('timer 30 depths pauses in submenu',()=>{
+  const s=demo();assert.equal(BATTLE_TIMEOUT_MS,30000);assert.equal(s.timer.seconds,30);
+  tick(s,1000);assert.ok(s.timer.remaining<30);
   openSubmenu(s,'SKILL');const r=s.timer.remaining;tick(s,10000);
   assert.equal(s.timer.remaining,r);assert.match(timerHud(s).label,/PAUSED/);
   closeSubmenu(s);tick(s,1000);assert.ok(s.timer.remaining<r);});
@@ -44,9 +45,9 @@ test('END TURN is pass not guard',()=>{
   const s=demo();endTurn(s);
   assert.ok(s.log.some(l=>/ends the turn and waits/.test(l)));
   assert.ok(!s.log.some(l=>/Pi guards/.test(l)));assert.equal(s.round,2);});
-test('timeout pass not auto-guard',()=>{
-  const s=demo();tick(s,46000);
-  assert.ok(s.log.some(l=>/Time up/.test(l)));assert.ok(!s.log.some(l=>/Pi guards/.test(l)));});
+test('timeout auto-guard at 30 s',()=>{
+  const s=demo();tick(s,31000);
+  assert.ok(s.log.some(l=>/Time up/.test(l)));assert.ok(s.log.some(l=>/Pi guards/.test(l)));});
 test('DEFEND guards',()=>{const s=demo();chooseCommand(s,{command:'DEFEND'});
   assert.ok(s.log.some(l=>/Pi guards/.test(l)));});
 test('SKILL deducts PP and damages, events timeline',()=>{
@@ -202,6 +203,60 @@ test('Depths side battle: ally heal skill and allEnemies skill',()=>{
   assert.equal(b2.sides.B[0].hp,40-Math.round(18+12*0.4-2*0.3));
 });
 
+test('pvp pause is capped at 60 s per player per duel (F43)',()=>{
+  assert.equal(PAUSE_CAP_MS,60000);
+  const p=sideBattle({kind:'pvp',expiresAt:40000});
+  p.sides.B[0].ownerId='bob';
+  assert.equal(pauseLeftFor(p,'h1'),60000);assert.equal(pauseLeftFor(p,'bob'),60000);
+  assert.deepEqual(pauseBattleTimer(p,1000,'h1'),{ok:true});
+  resumeBattleTimer(p,21000); // held 20 s
+  assert.equal(p.expiresAt,60000);assert.equal(p.pauseUsed.A,20000);assert.equal(pauseLeftFor(p,'h1'),40000);
+  // Second pause: only the remaining 40 s count toward the timer.
+  pauseBattleTimer(p,22000,'h1');resumeBattleTimer(p,90000); // held 68 s
+  assert.equal(p.pauseUsed.A,60000);assert.equal(pauseLeftFor(p,'h1'),0);assert.equal(p.expiresAt,100000);
+  assert.deepEqual(pauseBattleTimer(p,101000,'h1'),{ok:false,reason:'pause_limit'});
+  // The other player still has a full 60 s.
+  assert.equal(pauseLeftFor(p,'bob'),60000);
+  assert.deepEqual(pauseBattleTimer(p,101000,'bob'),{ok:true});
+  resumeBattleTimer(p,102000);
+  assert.equal(p.pauseUsed.B,1000);assert.equal(p.pauseUsed.A,60000);
+  // After the cap the battle timer keeps running.
+  assert.equal(p.timerPausedAt,null);
+  // PvE keeps the old pause rule (no cap).
+  const pve=sideBattle({expiresAt:30000});
+  pauseBattleTimer(pve,1000,'h1');resumeBattleTimer(pve,61000);
+  assert.equal(pve.expiresAt,90000);
+});
+test('formation switch is a turn action and costs the round',()=>{
+  const b=sideBattle();
+  b.sides.A[0].row='back';
+  assert.deepEqual(validateBattleAction(b,b.sides.A[0],{type:'formation',row:'front'}),{type:'formation',row:'front'});
+  assert.equal(validateBattleAction(b,b.sides.A[0],{type:'formation'}).row,'front');
+  submitBattleAction(b,'h1',{type:'formation',row:'front'});
+  submitBattleAction(b,'m:bat',{type:'end_turn'});
+  resolveBattleRound(b,()=>0.5,1000);
+  assert.equal(b.sides.A[0].row,'front');
+  assert.ok(b.log.includes('H switches formation: front row.'));
+  assert.equal(b.round,2);assert.equal(b.sides.B[0].hp,40);
+});
+test('monsters cast every usable skill (incl. AoE) with skill.power (35%)',()=>{
+  const b=sideBattle();
+  b.sides.A.push({...b.sides.A[0],id:'h2',name:'H2'});
+  const foe={...b.sides.B[0],isMonster:true,atk:20,pp:10,
+    skills:[{id:'breath',name:'Ash Breath',power:16,target:'allEnemies',pp:2},{id:'rend',name:'Rift Rend',power:30,target:'enemy',pp:2}]};
+  b.sides.B[0]=foe;
+  const aoe=chooseAutoAction(b,foe,()=>0.1);
+  assert.equal(aoe.type,'skill');assert.equal(aoe.skillId,'breath');assert.equal(aoe.targetId,undefined);
+  assert.equal(chooseAutoAction(b,foe,()=>0.9).type,'attack');
+  const before=b.sides.A.map(c=>c.hp);
+  submitBattleAction(b,'h1',{type:'defend'});submitBattleAction(b,'h2',{type:'defend'});
+  submitBattleAction(b,'m:bat',aoe);
+  resolveBattleRound(b,()=>0.5,1000);
+  assert.equal(foe.pp,8);
+  assert.ok(b.sides.A[0].hp<before[0]&&b.sides.A[1].hp<before[1],'AoE must hit both heroes');
+  assert.ok(b.log.some(l=>/Ash Breath/.test(l)));
+});
+
 // ---------- story extensions (auto companion, info skill, run chance, defend order) ----------
 
 test('story: auto-pilot companion attacks in the same round with its own mult',()=>{
@@ -249,6 +304,31 @@ test('story: item heal 20, dispatch/serialize roundtrip',()=>{
   assert.equal(s.items[0].count,1);
   const copy=serialize(s);
   assert.equal(copy.round,s.round);assert.equal(copy.rng,undefined);assert.equal(copy.items[0].count,1);
+});
+
+test('story: enemy casts use skill.power and Ash Breath hits every hero (F10)',()=>{
+  let sawAoe=false, sawRend=false;
+  for(let seed=1;seed<=80&&!(sawAoe&&sawRend);seed++){
+    const s=createBattle({mode:'story',seed,runChance:1,shieldChance:0,
+      heroes:[{id:'hero',name:'Hero',hp:400,maxHp:400,pp:12,maxPp:12,atk:9,def:12,agi:6,
+        skills:[{id:'listen',name:'LISTEN',pp:0,info:'...'}]},
+        {id:'miri',name:'Miri',hp:400,maxHp:400,atk:7,def:12,agi:8,mult:0.65,auto:true}],
+      enemies:[{id:'chimera',name:'Rift Chimera',hp:999,maxHp:999,atk:24,def:10,agi:12,exp:120,skills:[
+        {id:'rift-rend',name:'Rift Rend',power:30,target:'enemy',pp:0},
+        {id:'ash-breath',name:'Ash Breath',power:16,target:'allEnemies',pp:0}]}]});
+    chooseCommand(s,{command:'SKILL',skillId:'listen',targetId:'chimera'});
+    const aoe=s.events.filter(e=>e.skillId==='ash-breath'&&e.damage>0);
+    if(aoe.length>=2){
+      sawAoe=true;
+      for(const e of aoe) assert.ok(e.damage>=18&&e.damage<=38,'Ash Breath damage '+e.damage+' (base 22)');
+    }
+    const rend=s.events.filter(e=>e.skillId==='rift-rend'&&e.damage>0);
+    if(rend.length===1){
+      sawRend=true;
+      assert.ok(rend[0].damage>=31&&rend[0].damage<=60,'Rift Rend damage '+rend[0].damage+' (base 36)');
+    }
+  }
+  assert.ok(sawAoe,'enemy never cast the AoE skill');assert.ok(sawRend,'enemy never cast the single-target skill');
 });
 
 test('story: victory is emitted once when the first actor kills the last enemy',()=>{

@@ -406,8 +406,11 @@ export class LegendOfPromiseGame {
     this.state.x = x;
     this.state.y = y;
     this.state.facing = facing;
-    // DRAFT pass 15 follow-up (Hour 7 review): coming back to the light world finishes the dark-world quest.
-    if (this.state.flags.dark_chest_claimed && !String(toId).startsWith('D')) this.state.flags.dark_quest_done = true;
+    // DRAFT pass 15 follow-up (Hour 7 review) + pass 19 (F37): coming back to the light world finishes
+    // the dark-world quest when the meadery claim AND the Rift Chimera boss are done.
+    if (this.state.flags.dark_chest_claimed && this.state.flags.dark_boss_defeated && !String(toId).startsWith('D')) {
+      this.state.flags.dark_quest_done = true;
+    }
     this.camReady = false;
     this.world.enter();
     this.ui.updateHud(this.state);
@@ -421,13 +424,15 @@ export class LegendOfPromiseGame {
     this.saveNow();
   }
 
-  startBattle() {
+  // DRAFT pass 19: startBattle takes the encounter ({ enemyId, flag, winFlag, stay }); no option
+  // keeps the old first Hollow Husk battle.
+  startBattle(opts = {}) {
     if (this.mode !== 'field' || this.battle) return;
     this.mode = 'battle';
     this.world.moveTarget = null;
     this.world.pendingInteract = null;
     this.world.setPromptCached('');
-    this.battle = new BattleScene(this);
+    this.battle = new BattleScene(this, opts);
     this.battle.start();
   }
 
@@ -436,21 +441,37 @@ export class LegendOfPromiseGame {
     if (!battle || this.transitioning) return;
     this.transitioning = true;
     await this.ui.fade(true, 180);
+    const enemyName = battle.enemy ? battle.enemy.name : 'Enemy';
+    const drop = battle.enemy && battle.enemy.drop ? battle.enemy.drop : 'dry-husk';
+    const dropName = drop === 'dry-husk' ? 'Dry Husk' : drop === 'healing-herb' ? 'Healing Herb' : drop;
+    const stay = !!battle.stay;
 
     if (outcome === 'win') {
       if (this.state.companion.hp <= 0) {
         this.state.companion.hp = Math.max(1, Math.floor(this.state.companion.maxHp * 0.25));
       }
-      this.state.flags.husk_first_battle_done = true;
-      this.state.map = 'encampment';
-      this.state.x = 950;
-      this.state.y = 1120;
-      this.state.facing = 'up';
-      this.world.enter();
-      sfx('confirm');
-      this.ui.toast('Husk defeated. Dry Husk added.');
+      if (battle.encounterFlag) this.state.flags[battle.encounterFlag] = true;
+      if (battle.winFlag) this.state.flags[battle.winFlag] = true;
+      if (stay) {
+        // Dark-world encounters (D4-6..D4-12) keep the hero on the map after a win.
+        this.world.enter();
+        this.world.guard = 0.6;
+        sfx('confirm');
+        this.ui.toast(`${enemyName} defeated. ${dropName} added.`);
+      } else {
+        this.state.flags.husk_first_battle_done = true;
+        this.state.map = 'encampment';
+        this.state.x = 950;
+        this.state.y = 1120;
+        this.state.facing = 'up';
+        this.world.enter();
+        sfx('confirm');
+        this.ui.toast('Husk defeated. Dry Husk added.');
+      }
     } else if (outcome === 'lose') {
-      this.state.hp = this.state.maxHp;
+      // DRAFT pass 19 (F35, Smokey rule): defeat wakes the hero at the Forest Encampment with half HP.
+      // Gear, gold and items are kept (no item loss). The message states the rule.
+      this.state.hp = Math.max(1, Math.ceil(this.state.maxHp / 2));
       this.state.pp = this.state.maxPp;
       this.state.companion.hp = this.state.companion.maxHp;
       this.state.map = 'encampment';
@@ -459,15 +480,21 @@ export class LegendOfPromiseGame {
       this.state.facing = 'up';
       this.world.enter();
       this.world.guard = 1.2;
-      this.ui.toast('You wake at the forest camp.');
+      this.ui.toast('You wake at the Forest Encampment with half HP. Gear, gold and items are kept (no item loss).', 4200);
     } else {
-      this.state.map = 'encampment';
-      this.state.x = 950;
-      this.state.y = 1120;
-      this.state.facing = 'up';
-      this.world.enter();
-      this.world.guard = 1.1;
-      this.ui.toast('You slip back to the camp.');
+      if (stay) {
+        this.world.enter();
+        this.world.guard = 1.2;
+        this.ui.toast('You slip away.');
+      } else {
+        this.state.map = 'encampment';
+        this.state.x = 950;
+        this.state.y = 1120;
+        this.state.facing = 'up';
+        this.world.enter();
+        this.world.guard = 1.1;
+        this.ui.toast('You slip back to the camp.');
+      }
     }
     this.battle = null;
     this.ui.hideBattle();

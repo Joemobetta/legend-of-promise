@@ -65,6 +65,9 @@ import {
   effectiveMaxHp,
   effectiveMaxPp,
   MAX_WEAPON_TIER,
+  PAUSE_CAP_MS,
+  pauseLeftFor,
+  PVP_LEVEL_GAP,
 } from './game.js';
 
 const ROOM_ID = 'depths';
@@ -75,6 +78,8 @@ const KEY = {
   agent: (id) => `depths:agent:${id}`,
   token: (hash) => `depths:token:${hash}`,
   floor: (depth) => `depths:floor:${depth}`,
+  // DRAFT pass 19 (F31): each new hero gets their own copy of every floor they visit.
+  heroFloor: (charId, depth) => `depths:hfloor:${charId}:${depth}`,
   program: 'depths:program',
 };
 
@@ -166,6 +171,7 @@ export class DepthsRoom {
     this.characters = new Map();
     this.agents = new Map();
     this.floors = new Map();
+    this.heroFloors = new Map(); // `${charId}:${depth}` -> floor copy for heroes after pass 19
     this.program = { agents: [] };
     this.online = new Map(); // charId -> { ws, input, moving, ... }
     this.battles = new Map();
@@ -214,6 +220,18 @@ export class DepthsRoom {
     const program = await this.storage.get(KEY.program);
     this.program = program && typeof program === 'object' ? program : { agents: [] };
     if (!Array.isArray(this.program.agents)) this.program.agents = [];
+    // DRAFT pass 19 (F31, Smokey rule): per-hero floors. Heroes that exist before this revision keep
+    // their progress on the live stored shared floors; heroes created after get their own fresh copy.
+    if (!this.meta.perHeroFloors) {
+      for (const c of this.allCharacters()) {
+        if (typeof c.legacyFloors !== 'boolean') {
+          c.legacyFloors = true;
+          await this.saveCharacterLike(c);
+        }
+      }
+      this.meta.perHeroFloors = true;
+      await this.saveMeta();
+    }
     this._loaded = true;
   }
 
@@ -245,50 +263,77 @@ export class DepthsRoom {
     await this.storage.put(KEY.floor(floor.depth), floor);
   }
 
-  async getFloor(depth) {
-    const d = Math.max(1, Math.floor(Number(depth) || 1));
-    let floor = this.floors.get(d);
-    if (floor) return floor;
-    floor = await this.storage.get(KEY.floor(d));
+  // Bring a stored floor (shared or per-hero) up to the current layout/boss/pack rules without
+  // wiping progress. Returns { floor, changed }.
+  async resolveFloorRecord(d, raw) {
+    const seed = this.meta.worldSeed || DEPTHS_WORLD_SEED;
+    let floor = raw || null;
+    let changed = false;
+    const layout = layoutForDepth(d);
     if (!floor) {
-      floor = generateFloor(d, this.meta.worldSeed || DEPTHS_WORLD_SEED);
+      floor = generateFloor(d, seed);
       floor.createdAt = Date.now();
-      await this.storage.put(KEY.floor(d), floor);
-    } else if (layoutForDepth(d) && (!floor.rooms || floor.rooms.length !== layoutForDepth(d).rooms.length || (floor.layoutRev || 1) !== LAYOUT_REV)) {
+      changed = true;
+    } else if (layout && (!floor.rooms || floor.rooms.length !== layout.rooms.length || (floor.layoutRev || 1) !== LAYOUT_REV)) {
       // DRAFT: floor data upgraded to Navi's 5-room JSON layout (or a newer revision); rebuild this floor once.
-      floor = generateFloor(d, this.meta.worldSeed || DEPTHS_WORLD_SEED);
+      floor = generateFloor(d, seed);
       floor.createdAt = Date.now();
-      this.floors.set(d, floor);
-      await this.storage.put(KEY.floor(d), floor);
-    } else if (upgradeFloorWithPack(floor, this.meta.worldSeed || DEPTHS_WORLD_SEED)) {
+      changed = true;
+    } else if (upgradeFloorWithPack(floor, seed)) {
       // DRAFT PASS 5: add the live pack room to an existing depth 2 floor without wiping its progress.
-      this.floors.set(d, floor);
-      await this.storage.put(KEY.floor(d), floor);
+      changed = true;
     }
     // DRAFT HOUR-1 FIX: repair stored floors in place (sealed doors, out-of-reach spawns, chest, ladder)
     // without wiping progress, so floors created before the repair pass unstick on the next load.
-    if (floor && repairFloorReachability(floor)) {
-      this.floors.set(d, floor);
-      await this.storage.put(KEY.floor(d), floor);
-    }
+    if (repairFloorReachability(floor)) changed = true;
     // DRAFT pass 16 (Hour 8, F15): retune stored boss floors (Depth 10, 20, ...) in place, keeping progress.
-    if (floor && retuneFloorBoss(floor, this.meta.worldSeed || DEPTHS_WORLD_SEED)) {
-      this.floors.set(d, floor);
-      await this.storage.put(KEY.floor(d), floor);
-    }
+    if (retuneFloorBoss(floor, seed)) changed = true;
     // DRAFT: if every monster is dead but the clear flag was lost, repair it on load (Navi report #6).
-    if (floor && floor.chest && !floor.chest.unlocked && Array.isArray(floor.enemies) && floor.enemies.length && floor.enemies.every((e) => !e.alive)) {
+    if (floor.chest && !floor.chest.unlocked && Array.isArray(floor.enemies) && floor.enemies.length && floor.enemies.every((e) => !e.alive)) {
       floor.cleared = true;
       floor.chest.unlocked = true;
-      this.floors.set(d, floor);
-      await this.storage.put(KEY.floor(d), floor);
+      changed = true;
     }
-    if (!this.meta.floors.includes(d)) {
-      this.meta.floors.push(d);
-      await this.saveMeta();
+    return { floor, changed };
+  }
+
+  // DRAFT pass 19 (F31): getFloor(depth) is the shared live floor (audits and pre-revision heroes).
+  // getFloor(depth, char) is the hero's own copy when the hero was created after the per-hero rule.
+  async getFloor(depth, char = null) {
+    const d = Math.max(1, Math.floor(Number(depth) || 1));
+    const shared = !char || char.legacyFloors;
+    if (shared) {
+      let floor = this.floors.get(d);
+      if (floor) return floor;
+      const raw = await this.storage.get(KEY.floor(d));
+      const res = await this.resolveFloorRecord(d, raw);
+      if (res.changed) await this.saveFloor(res.floor);
+      if (!this.meta.floors.includes(d)) {
+        this.meta.floors.push(d);
+        await this.saveMeta();
+      }
+      this.floors.set(d, res.floor);
+      return res.floor;
     }
-    this.floors.set(d, floor);
-    return floor;
+    const cacheKey = `${char.id}:${d}`;
+    let floor = this.heroFloors.get(cacheKey);
+    if (floor) return floor;
+    const raw = await this.storage.get(KEY.heroFloor(char.id, d));
+    const res = await this.resolveFloorRecord(d, raw);
+    if (res.changed) await this.storage.put(KEY.heroFloor(char.id, d), res.floor);
+    this.heroFloors.set(cacheKey, res.floor);
+    return res.floor;
+  }
+
+  // Save a mutated floor to the right owner: the hero's copy, or the shared live floor for legacy heroes.
+  async saveFloorFor(floor, char) {
+    if (char && !char.legacyFloors) {
+      this.heroFloors.set(`${char.id}:${floor.depth}`, floor);
+      await this.storage.put(KEY.heroFloor(char.id, floor.depth), floor);
+      return;
+    }
+    this.floors.set(floor.depth, floor);
+    await this.saveFloor(floor);
   }
 
   getCharacter(id) {
@@ -1397,7 +1442,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       }
     }
     if (char.hp <= 0) respawnAtEntry(char, true);
-    const floor = await this.getFloor(char.depth);
+    const floor = await this.getFloor(char.depth, char);
     char.roomIndex = clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
     const room = floor.rooms[char.roomIndex];
     if (blockedAt(room, char.x, char.y, HERO_RADIUS, floor)) {
@@ -1538,13 +1583,17 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       if (type === 'battle_timer') {
         const battle = this.battleForCharacter(char.id);
         if (battle) {
-          if (msg.paused) pauseBattleTimer(battle, now);
-          else resumeBattleTimer(battle, now);
+          if (msg.paused) {
+            const res = pauseBattleTimer(battle, now, char.id);
+            if (!res.ok && res.reason === 'pause_limit') this.sendError(char.id, 'pause_limit');
+          } else {
+            resumeBattleTimer(battle, now);
+          }
           const seen = new Set();
           for (const c of [...(battle.sides.A || []), ...(battle.sides.B || [])]) {
             if (!c.ownerId || seen.has(c.ownerId)) continue;
             seen.add(c.ownerId);
-            this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: !!battle.timerPausedAt });
+            this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: !!battle.timerPausedAt, pauseLeft: pauseLeftFor(battle, c.ownerId) });
           }
         }
         return;
@@ -1605,7 +1654,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     }
     char.moving = false;
     await this.saveCharacterLike(char).catch(() => {});
-    const floor = await this.getFloor(char.depth).catch(() => null);
+    const floor = await this.getFloor(char.depth, char).catch(() => null);
     if (floor) this.broadcastEvent(char.depth, char.roomIndex, { kind: 'leave', text: `${char.name} leaves the depths.`, charId }, charId);
     await this.broadcastState(true).catch(() => {});
   }
@@ -1657,11 +1706,8 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     const dt = clampNum((now - this.lastTickAt) / 1000, 0, 0.5, 0.1);
     this.lastTickAt = now;
     const dirty = new Set();
-    const floorCache = new Map();
-    const getF = async (d) => {
-      if (!floorCache.has(d)) floorCache.set(d, await this.getFloor(d));
-      return floorCache.get(d);
-    };
+    // DRAFT pass 19 (F31): each hero reads their own floor copy (or the shared live floor for legacy heroes).
+    const getF = async (d, c) => this.getFloor(d, c);
 
     // Move connected players and online agent accounts from their input intent only (server-authoritative).
     for (const [charId, rt] of this.online) {
@@ -1672,12 +1718,15 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         continue;
       }
       if (char.hp <= 0) {
-        respawnAtEntry(char, true);
+        // DRAFT pass 19 (F35): a downed hero wakes at the camp with half HP, keeps gear, gold and items.
+        respawnAtEntry(char, false);
+        char.hp = Math.max(1, Math.ceil(effectiveMaxHp(char) / 2));
+        char.pp = effectiveMaxPp(char);
         dirty.add(charId);
         continue;
       }
       const inp = rt.input || {};
-      const fl0 = await getF(char.depth);
+      const fl0 = await getF(char.depth, char);
       const prevRoom = clampNum(char.roomIndex, 0, Math.max(0, fl0.rooms.length - 1), 0);
       if (char.roomIndex !== prevRoom) char.roomIndex = prevRoom;
       if (inp.moving && inp.dir && DIR_VEC[inp.dir]) {
@@ -1756,7 +1805,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         await this.saveAgent(agent);
         continue;
       }
-      const floor = await getF(agent.depth);
+      const floor = await getF(agent.depth, agent);
       const roomIdx = clampNum(agent.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
       agent.roomIndex = roomIdx;
       const room = floor.rooms[roomIdx];
@@ -1772,7 +1821,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       const autonomy = agent.autonomy || 'dwell';
       if (autonomy !== 'observe') {
         const targetEnemy = floor.enemies.find(
-          (e) => e.alive && e.roomIndex === roomIdx && !this.lockedEnemies.has(`${floor.depth}:${e.id}`) && dist2D(agent, e) <= 420
+          (e) => e.alive && e.roomIndex === roomIdx && !this.lockedEnemies.has(`${agent.id}:${floor.depth}:${e.id}`) && dist2D(agent, e) <= 420
         );
         if (targetEnemy && !this.battleForCharacter(agent.id)) {
           await this.startPveBattle(agent, floor, targetEnemy);
@@ -1822,8 +1871,22 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         continue;
       }
       if (battle.timerPausedAt) {
-        // DRAFT PASS 3: stuck-PAUSED recovery. A submenu pause can never freeze a battle forever.
-        if (now - battle.timerPausedAt > 45000) {
+        const held = now - battle.timerPausedAt;
+        if (battle.kind === 'pvp') {
+          // DRAFT pass 19 (F43, Smokey rule): pause is capped at 60 s total per player per duel.
+          // When the pausing player's allowance runs out, the pause ends and the turn timer keeps running.
+          const left = pauseLeftFor(battle, battle.pausedBy);
+          if (held < left) continue;
+          resumeBattleTimer(battle, now);
+          for (const side of ['A', 'B']) {
+            for (const c of battle.sides[side] || []) {
+              if (c.ownerId) {
+                this.sendToChar(c.ownerId, { type: 'battle_timer', battleId: battle.id, expiresAt: battle.expiresAt, paused: false });
+              }
+            }
+          }
+        } else if (held > 45000) {
+          // DRAFT PASS 3: stuck-PAUSED recovery. A submenu pause can never freeze a battle forever.
           resumeBattleTimer(battle, now);
           for (const side of ['A', 'B']) {
             for (const c of battle.sides[side] || []) {
@@ -1840,12 +1903,12 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         for (const side of ['A', 'B']) {
           for (const c of battle.sides[side] || []) {
             if (!c.alive || battle.pending[c.id]) continue;
-            // DRAFT LOP Standard: timeout is an explicit pass, like END TURN.
-            // No hidden auto-guard: only DEFEND guards. Monsters/AI still act.
+            // DRAFT pass 19 (Smokey rule): when the 30 s turn timer runs out, the hero auto-guards.
+            // Monsters/AI still act as usual.
             const isAi = c.isMonster || (c.isAgent && (!c.agentAccount || !this.isOnline(c.ownerId))) || (c.ownerId && !this.isOnline(c.ownerId));
-            const action = isAi ? chooseAutoAction(battle, c, Math.random) || { type: 'end_turn' } : { type: 'end_turn' };
+            const action = isAi ? chooseAutoAction(battle, c, Math.random) || { type: 'defend' } : { type: 'defend' };
             const res = submitBattleAction(battle, c.id, action);
-            if (res.error) submitBattleAction(battle, c.id, { type: 'end_turn' });
+            if (res.error) submitBattleAction(battle, c.id, { type: 'defend' });
           }
         }
         await this.advanceBattle(battle, { timeoutNotice: true });
@@ -1884,9 +1947,12 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       groups.get(key).sockets.push({ rt, ws: rt.ws });
     }
     for (const group of groups.values()) {
-      const floor = await this.getFloor(group.depth);
-      const payload = JSON.stringify({ type: 'state', ...this.roomStateFor(floor, group.roomIndex) });
+      // DRAFT pass 19 (F31): room state carries the player's own floor copy (their enemies, chest, ladder).
       for (const { rt, ws } of group.sockets) {
+        const char = this.getCharacter(rt.charId);
+        if (!char) continue;
+        const floor = await this.getFloor(group.depth, char);
+        const payload = JSON.stringify({ type: 'state', ...this.roomStateFor(floor, group.roomIndex) });
         if (!force && rt.lastSentState === payload) continue;
         rt.lastSentState = payload;
         try {
@@ -1908,7 +1974,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     const action = clean(msg.action, 30).toLowerCase();
     if (action === 'teleport') {
       const depth = Math.floor(clampNum(msg.depth, 1, 999, char.depth || 1));
-      const floor = await this.getFloor(depth);
+      const floor = await this.getFloor(depth, char);
       const roomIndex = Math.floor(clampNum(msg.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0));
       char.depth = floor.depth;
       char.roomIndex = roomIndex;
@@ -2019,7 +2085,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       this.sendError(char.id, 'in_battle');
       return;
     }
-    const floor = await this.getFloor(char.depth);
+    const floor = await this.getFloor(char.depth, char);
     const roomIdx = clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
     const room = floor.rooms[roomIdx];
     const target = clean(msg.target, 20).toLowerCase();
@@ -2037,7 +2103,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         this.sendError(char.id, res.error);
         return;
       }
-      await this.saveFloor(floor);
+      await this.saveFloorFor(floor, char);
       await this.saveCharacterLike(char);
       this.sendToChar(char.id, { type: 'character', character: publicCharacter(char) });
       this.sendToChar(char.id, { type: 'event', at: Date.now(), ...res.events[0] });
@@ -2065,7 +2131,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       // DRAFT pass 16 (Hour 8, F36): descending restores 10% of max PP.
       const ppGain = restorePp(char);
       await this.saveCharacterLike(char);
-      const nextFloor = await this.getFloor(char.depth);
+      const nextFloor = await this.getFloor(char.depth, char);
       rt.input = { dir: null, moving: false };
       rt.lastSentState = '';
       this.sendToChar(char.id, {
@@ -2096,7 +2162,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         this.sendError(char.id, 'too_far');
         return;
       }
-      if (this.lockedEnemies.has(`${floor.depth}:${enemy.id}`)) {
+      if (this.lockedEnemies.has(`${char.id}:${floor.depth}:${enemy.id}`)) {
         this.sendError(char.id, 'enemy_in_battle');
         return;
       }
@@ -2130,6 +2196,11 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       this.sendError(char.id, 'target_in_battle');
       return;
     }
+    if (Math.abs((char.level || 1) - (target.level || 1)) > PVP_LEVEL_GAP) {
+      // DRAFT pass 19 (F42, Smokey rule): duel levels must be within 3 of each other.
+      this.sendError(char.id, 'level_gap');
+      return;
+    }
     if (char.depth !== target.depth || char.roomIndex !== target.roomIndex) {
       this.sendError(char.id, 'target_not_in_room');
       return;
@@ -2149,7 +2220,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       this.sendError(char.id, 'cooldown');
       return;
     }
-    const floor = await this.getFloor(char.depth);
+    const floor = await this.getFloor(char.depth, char);
     const roomIdx = clampNum(char.roomIndex, 0, Math.max(0, floor.rooms.length - 1), 0);
     const battle = createPvpBattle({
       id: newId('b'),
@@ -2234,7 +2305,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     const battle = createPveBattle({ id: newId('b'), character: char, enemy, enemies: list, now: Date.now() });
     battle.depth = floor.depth;
     battle.roomIndex = enemy.roomIndex;
-    for (const e of list) this.lockedEnemies.add(`${floor.depth}:${e.id}`);
+    for (const e of list) this.lockedEnemies.add(`${char.id}:${floor.depth}:${e.id}`);
     this.battles.set(battle.id, battle);
     const rt = this.online.get(char.id);
     if (rt) rt.input = { dir: null, moving: false };
@@ -2273,7 +2344,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       const result = resolveBattleRound(battle, Math.random, Date.now());
       if (opts.timeoutNotice) {
         opts.timeoutNotice = false;
-        const notice = 'Time up — unanswered units wait.';
+        const notice = 'Time up — unanswered heroes auto-guard.';
         battle.log.push(notice);
         if (battle.log.length > 80) battle.log = battle.log.slice(-80);
         result.events.unshift({ kind: 'log', text: notice, timedOut: true });
@@ -2310,9 +2381,9 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
     if (battle.kind === 'pve') {
       const char = this.getCharacter(battle.ownerId);
       const enemyIds = battleEnemyIds(battle);
-      for (const id of enemyIds) this.lockedEnemies.delete(`${battle.depth}:${id}`);
+      for (const id of enemyIds) this.lockedEnemies.delete(`${battle.ownerId}:${battle.depth}:${id}`);
       if (!char) return;
-      const floor = await this.getFloor(battle.depth);
+      const floor = await this.getFloor(battle.depth, char);
       const packEnemies = enemyIds.map((id) => floor.enemies.find((e) => e.id === id)).filter(Boolean);
       const enemy = packEnemies[0] || null;
       const enemyLabel = packEnemies.length > 1 ? `${packEnemies.length} monsters` : enemy ? enemy.name : 'a monster';
@@ -2357,7 +2428,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
             if (ppGain > 0) events.push({ kind: 'pp_restore', text: `${char.name} catches a breath: +${ppGain} PP.` });
           }
         }
-        await this.saveFloor(floor);
+        await this.saveFloorFor(floor, char);
         await this.saveCharacterLike(char);
         this.sendToChar(char.id, {
           type: 'battle_end',
@@ -2376,7 +2447,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       } else {
         for (const e of packEnemies) e.hp = e.maxHp;
         const outcome = applyPveDefeat(char);
-        await this.saveFloor(floor);
+        await this.saveFloorFor(floor, char);
         await this.saveCharacterLike(char);
         this.sendToChar(char.id, {
           type: 'battle_end',
@@ -2389,7 +2460,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
         });
         this.broadcastEvent(floor.depth, roomIdx, {
           kind: 'battle_end',
-          text: `${char.name} fell to ${enemyLabel} and returns to the entrance.`,
+          text: `${char.name} fell to ${enemyLabel} and wakes at the camp with half HP, keeping gear, gold and items.`,
           battleId: battle.id,
         }, char.id);
       }
@@ -2442,7 +2513,7 @@ if (token) { $('token').placeholder = 'Saved token in this browser (hidden)'; $(
       character: publicCharacter(loser),
       opponent: publicCharacter(winner),
     });
-    const floor = await this.getFloor(battle.depth);
+    const floor = await this.getFloor(battle.depth, winner);
     const roomIdx = battle.roomIndex != null ? battle.roomIndex : this.roomIndexFromId(floor, battle.roomId);
     this.broadcastEvent(battle.depth, roomIdx, {
       kind: 'battle_end',

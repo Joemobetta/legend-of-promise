@@ -6,7 +6,7 @@
 // DRAFT PASS 9: all battle rules (turn order, damage, crits, PP, items, defend,
 // run, timer, win/lose, event timeline) come from the ONE combat engine
 // (../combat-engine.js). This scene only renders the engine events and feeds clicks.
-import { ENEMY, EXP_BASE, addItem, itemQty, removeItem } from '../data.js';
+import { ENEMY, EXP_BASE, ITEMS, STORY_ENEMIES, addItem, itemQty, removeItem } from '../data.js';
 import { images, drawCell } from '../art.js';
 import { sfx } from '../audio.js';
 import { clamp } from '../engine/gfx.js';
@@ -38,7 +38,7 @@ function wait(ms) {
 }
 
 export class BattleScene {
-  constructor(game) {
+  constructor(game, opts = {}) {
     this.game = game;
     this.ui = game.ui;
     this.input = game.input;
@@ -46,7 +46,14 @@ export class BattleScene {
     this.busy = true;
     this.ending = false;
     this.phase = 'intro'; // intro | command | seed | item | continue | anim
-    this.enemy = { ...ENEMY };
+    // DRAFT pass 19 (F4/F14/F37): any story enemy from STORY_ENEMIES (default: the first Hollow Husk).
+    this.battleOpts = opts || {};
+    this.enemyDef = STORY_ENEMIES[this.battleOpts.enemyId] || STORY_ENEMIES['hollow-husk'];
+    this.enemyId = this.enemyDef.id || 'hollow-husk';
+    this.encounterFlag = this.battleOpts.flag || (this.enemyId === 'hollow-husk' ? 'husk_first_battle_done' : '');
+    this.winFlag = this.battleOpts.winFlag || null;
+    this.stay = !!this.battleOpts.stay;
+    this.enemy = { ...this.enemyDef };
     this.sel = 0;
     this.subSel = 0;
     this.enemyDead = false;
@@ -94,7 +101,7 @@ export class BattleScene {
       seed,
       runChance: 1, // story RUN always escapes
       shieldChance: 0, // no Tame row in story battles
-      intro: BATTLE_TEXT.encounter,
+      intro: this.introText,
       items: [{ id: 'healing-herb', name: 'Healing Herb', heal: 40, count: itemQty(this.state, 'healing-herb') }],
       heroes: [
         {
@@ -131,7 +138,7 @@ export class BattleScene {
       ],
       enemies: [
         {
-          id: HUSK_ID,
+          id: this.enemyId,
           name: this.enemy.name,
           hp: this.enemy.hp,
           maxHp: this.enemy.maxHp || ENEMY.hp,
@@ -140,7 +147,8 @@ export class BattleScene {
           agi: this.enemy.spd,
           level: this.enemy.level,
           exp: this.enemy.exp || ENEMY.exp,
-          mult: 1.15,
+          mult: this.enemy.mult ?? 1.15,
+          skills: (this.enemy.skills || []).map((s) => ({ ...s, pp: s.pp || 0 })),
         },
       ],
     });
@@ -153,7 +161,8 @@ export class BattleScene {
     this.busy = true;
     this.enemyDead = false;
     this.timerLast = '';
-    this.enemy = { ...ENEMY };
+    this.enemy = { ...this.enemyDef };
+    this.introText = this.enemyId === 'hollow-husk' ? BATTLE_TEXT.encounter : `${this.enemy.name} appears!`;
     this.levelMessages = [];
     this.popups = [];
     this.effects = [];
@@ -169,7 +178,7 @@ export class BattleScene {
     this.ui.battle.result.hidden = true;
     this.ui.battle.bottom.hidden = false;
     this.syncHud();
-    this.setMsg(BATTLE_TEXT.encounter);
+    this.setMsg(this.introText);
     sfx('hit');
     window.setTimeout(async () => {
       if (!this.active) return;
@@ -392,9 +401,9 @@ export class BattleScene {
 
     const actions = {
       endturn: { command: 'END_TURN' },
-      attack: { command: 'ATTACK', targetId: HUSK_ID },
-      spark: { command: 'SKILL', skillId: 'seed-spark', targetId: HUSK_ID },
-      listen: { command: 'SKILL', skillId: 'listen', targetId: HUSK_ID },
+      attack: { command: 'ATTACK', targetId: this.enemyId },
+      spark: { command: 'SKILL', skillId: 'seed-spark', targetId: this.enemyId },
+      listen: { command: 'SKILL', skillId: 'listen', targetId: this.enemyId },
       defend: { command: 'DEFEND' },
       herb: { command: 'ITEM', itemId: 'healing-herb', targetId: HERO_ID },
     };
@@ -445,7 +454,7 @@ export class BattleScene {
     if (!id) return null;
     if (id === HERO_ID) return { kind: 'hero', unit: this.heroUnit };
     if (id === MIRI_ID) return { kind: 'comp', unit: this.miriUnit };
-    if (id === HUSK_ID) return { kind: 'enemy', unit: this.engine ? this.engine.enemies[0] : null };
+    if (id === this.enemyId) return { kind: 'enemy', unit: this.engine ? this.engine.enemies[0] : null };
     return null;
   }
 
@@ -696,10 +705,10 @@ export class BattleScene {
     this.compAnim = { mode: 'victory', t0: performance.now(), duration: 0 };
     this.heroAnim = { mode: 'victory', t0: performance.now(), duration: 0 };
     sfx('confirm');
-    this.setMsg(BATTLE_TEXT.victory);
     this.levelMessages = [];
     const rewardExp = this.engine && this.engine.rewards ? this.engine.rewards.exp : 0;
     const exp = Number.isFinite(rewardExp) ? rewardExp : this.enemy.exp || ENEMY.exp;
+    this.setMsg(`Victory! +${exp} EXP`);
     this.levelMessages.push(...this.grantExp(this.hero, exp, true, 'Hero'));
     this.levelMessages.push(...this.grantExp(this.companion, exp, false, this.companion.name));
     this.syncHud();
@@ -712,10 +721,12 @@ export class BattleScene {
       await wait(1250);
       if (!this.active) return;
     }
-    addItem(this.state, this.enemy.drop || 'dry-husk', 1);
-    this.state.flags.husk_first_battle_done = true;
+    const drop = this.enemy.drop || 'dry-husk';
+    addItem(this.state, drop, this.enemy.dropQty || 1);
+    if (this.encounterFlag) this.state.flags[this.encounterFlag] = true;
+    if (this.winFlag) this.state.flags[this.winFlag] = true;
     sfx('item');
-    this.setMsg('Dry Husk was added to Items.');
+    this.setMsg(`${ITEMS[drop]?.name || drop} added to Items.`);
     await wait(1000);
     if (!this.active) return;
     this.continueOutcome = 'win';
@@ -729,7 +740,8 @@ export class BattleScene {
     await wait(900);
     if (!this.active) return;
     this.continueOutcome = 'lose';
-    this.goContinue('The Hollow Husk drifts back into the grass.');
+    // DRAFT pass 19 (F35, Smokey rule): the defeat message states the wake-up rule.
+    this.goContinue('You wake at the Forest Encampment with half HP. Gear, gold and items are kept (no item loss).');
   }
 
   goContinue(message) {
@@ -856,8 +868,19 @@ export class BattleScene {
     if (this.hero.hp > 0) shadow(L.hero.x, L.hero.y + L.hero.size * 0.05, L.hero.size * 0.28);
   }
 
+  // DRAFT pass 19: existing enemy art only, picked by the story enemy's sprite key.
+  enemySheet() {
+    const s = this.enemy.sprite || 'husk';
+    if (s === 'slime') return images.gloomSlimeAnim || images.gloomSlime || images.dryHusk || images.huskBattle;
+    if (s === 'bat') return images.caveBat || images.dryHusk || images.huskBattle;
+    if (s === 'skeleton') return images.boneSentry || images.dryHusk || images.huskBattle;
+    if (s === 'wisp') return images.emberWisp || images.dryHusk || images.huskBattle;
+    if (s === 'golem') return images.depthGolem || images.dryHusk || images.huskBattle;
+    return images.dryHusk || images.huskBattle;
+  }
+
   drawHusk(ctx, L, now) {
-    const img = images.dryHusk || images.huskBattle;
+    const img = this.enemySheet();
     if (!img) return;
     const { x, y, size } = L.enemy;
     let row = 0;

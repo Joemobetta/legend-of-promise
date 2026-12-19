@@ -17,6 +17,7 @@ export { layoutForDepth };
 import { BATTLE_TIMEOUT_MS, cleanBattleId, findCombatant } from '../../src/play/combat-engine.js';
 export {
   BATTLE_TIMEOUT_MS,
+  PAUSE_CAP_MS,
   SUMMONS,
   cleanBattleId,
   findCombatant,
@@ -26,6 +27,7 @@ export {
   validateBattleAction,
   pauseBattleTimer,
   resumeBattleTimer,
+  pauseLeftFor,
   allActionsSubmitted,
   submitBattleAction,
   chooseAutoAction,
@@ -42,8 +44,11 @@ export const MAX_ROOM_COUNT = 5;
 // DRAFT pass 16 (Hour 8, F32): the forge stops at tier 5 (tiers 1-3 unlock skills, 4-5 add stats).
 export const MAX_WEAPON_TIER = 5;
 // DRAFT pass 16 (Hour 8, F15): stored boss floors are retuned in place when this revision changes.
-export const BOSS_REV = 3;
+// DRAFT pass 19: rev 4 lowers the Depth 20 Cinder Tyrant ATK to 52 (F15 + new cast rules).
+export const BOSS_REV = 4;
 export const LAYOUT_REV = 14;
+// DRAFT pass 19 (F42, Smokey rule): duels need hero levels within 3 of each other.
+export const PVP_LEVEL_GAP = 3;
 // DRAFT FIX GATE: spawn on the open seal floor (was 96,256 = against the west wall/banner).
 export const ENTRY_X = 384;
 export const ENTRY_Y = 340;
@@ -1105,9 +1110,9 @@ export function generateFloor(depth, worldSeed = DEPTHS_WORLD_SEED) {
     const bossT = pool[pool.length - 1];
     const bossName = `${BOSS_TITLES[(Math.floor(d / 10) - 1) % BOSS_TITLES.length]} of Depth ${d}`;
     // DRAFT pass 16 (Hour 8, F15): tune bosses for the arrival level. Depth 10: HP x1.7 and ATK x0.98
-    // (about 343 HP / 46 ATK, was 383 / 52). Depth 20+: ATK x0.74 (about 53 ATK, was 78), HP stays x1.9.
+    // (about 343 HP / 46 ATK, was 383 / 52). Depth 20+: ATK x0.73 (about 52 ATK, was 78), HP stays x1.9.
     const bossHpMul = d <= 10 ? 1.7 : 1.9;
-    const bossAtkMul = d <= 10 ? 0.98 : 0.74;
+    const bossAtkMul = d <= 10 ? 0.98 : 0.73;
     const bossHp = Math.round(bossT.hp * hpScale * bossHpMul);
     bossId = `d${d}-boss`;
     enemies.push({
@@ -1535,6 +1540,8 @@ export function makeHeroCombatant(c, side) {
     }),
     defending: false,
     alive: c.hp > 0,
+    // DRAFT pass 19: formation row for the party (back behind the Tames by default).
+    row: 'back',
   };
 }
 
@@ -1597,6 +1604,8 @@ export function createPveBattle({ id, character, enemy, enemies, now = Date.now(
     createdAt: now,
     expiresAt: now + BATTLE_TIMEOUT_MS,
     timerPausedAt: null,
+    pausedBy: null,
+    pauseUsed: { A: 0, B: 0 },
     sides: { A: [hero], B: monsters },
     pending: {},
     log: [],
@@ -1620,6 +1629,8 @@ export function createPvpBattle({ id, a, b, depth, roomId, now = Date.now() }) {
     createdAt: now,
     expiresAt: now + BATTLE_TIMEOUT_MS,
     timerPausedAt: null,
+    pausedBy: null,
+    pauseUsed: { A: 0, B: 0 },
     sides: { A: [makeHeroCombatant(a, 'A')], B: [makeHeroCombatant(b, 'B')] },
     pending: {},
     log: [],
@@ -1645,6 +1656,7 @@ export function publicBattle(battle) {
     turnOrder: (battle.turnOrder || []).map((t) => ({ ...t })),
     expiresAt: battle.expiresAt,
     timerPaused: !!battle.timerPausedAt,
+    pauseUsed: { ...(battle.pauseUsed || { A: 0, B: 0 }) },
     sides: {
       A: battle.sides.A.map((c) => ({ ...c, skills: c.skills.map((s) => ({ ...s })), djinn: c.djinn.map((d) => ({ ...d })) })),
       B: battle.sides.B.map((c) => ({ ...c, skills: c.skills.map((s) => ({ ...s })), djinn: c.djinn.map((d) => ({ ...d })) })),
@@ -1732,13 +1744,18 @@ export function applyPveVictory(character, battle) {
   return { rewards: { exp: reward.exp || 0, gold: reward.gold || 0, loot: reward.drops || [] }, events };
 }
 
+// DRAFT pass 19 (F35, Smokey rule): on defeat the hero wakes at the camp with half HP, keeps
+// gear, gold, loot and XP (no item loss). PP is restored. The defeat message states the rule.
 export function applyPveDefeat(character) {
-  respawnAtEntry(character, true);
+  respawnAtEntry(character, false);
+  character.hp = Math.max(1, Math.ceil(effectiveMaxHp(character) / 2));
+  character.pp = effectiveMaxPp(character);
+  character.updatedAt = Date.now();
   return {
     events: [
       {
         kind: 'defeat',
-        text: `${character.name} falls, keeps all loot and XP, and wakes at the floor entrance.`,
+        text: `${character.name} falls and wakes at the camp with half HP. Gear, gold and items are kept (no item loss).`,
       },
     ],
   };

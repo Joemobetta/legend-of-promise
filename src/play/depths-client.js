@@ -49,6 +49,8 @@ const ERRORS = {
   target_down: 'That hero is down.',
   item_not_owned: 'You do not carry that item.',
   cannot_flee_pvp: 'You cannot flee a duel.',
+  level_gap: 'Duel levels must be within 3 of each other.',
+  pause_limit: 'Pause time is used up (60 s per duel). The turn timer keeps running.',
   network: 'Cannot reach the depths server. Check your connection and try again.',
 };
 
@@ -212,7 +214,7 @@ export class DepthsClient {
             <header class="dp-battle__head">
               <strong id="dp-battle-title">BATTLE</strong>
               <span id="dp-battle-round"></span>
-              <span id="dp-battle-timer" class="dp-battle__timer" aria-live="off">0:45</span>
+              <span id="dp-battle-timer" class="dp-battle__timer" aria-live="off">0:30</span>
               <button type="button" class="dp-btn dp-btn--ghost dp-battle__leave" data-dp="leave">Leave</button>
             </header>
             <div class="dp-battle__order" id="dp-battle-order" hidden></div>
@@ -675,7 +677,10 @@ export class DepthsClient {
       if (this.battle) {
         if (typeof msg.expiresAt === 'number') this.battle.expiresAt = msg.expiresAt;
         this.battle.timerPaused = !!msg.paused;
+        if (typeof msg.pauseLeft === 'number') this.battle.pauseLeft = msg.pauseLeft;
+        else if (!msg.paused) delete this.battle.pauseLeft;
         this.timerPausedSent = !!msg.paused;
+        this.updateBattleTimer();
       }
       return;
     }
@@ -715,6 +720,11 @@ export class DepthsClient {
       }
       this.addLog(text);
       if (this.battle && !this.battleEndInfo) {
+        // DRAFT pass 19 (F43): a refused pause re-syncs the local timer state; the server broadcast follows.
+        if (msg.error === 'pause_limit') {
+          this.battle.timerPaused = false;
+          this.timerPausedSent = false;
+        }
         this.battleWaiting = false;
         this.battleWaitReason = '';
         this.battlePending = null;
@@ -1207,16 +1217,22 @@ export class DepthsClient {
       this.battleCmdsEl.innerHTML = '';
       return;
     }
-    // DRAFT pass 16 (Hour 8, F19): when the timer runs out the turn passes; lock the action buttons.
+    // DRAFT pass 19 (Smokey rule): when the 30 s timer runs out the hero auto-guards; lock the buttons.
     const timeUp = !b.timerPaused && b.expiresAt && b.expiresAt <= Date.now();
     if (timeUp) {
-      this.battleMsgEl.textContent = 'Time up — turn passed.';
+      this.battleMsgEl.textContent = 'Time up — auto-guard.';
       this.battleCmdsEl.innerHTML = '';
       return;
     }
     if (this.battleFormation) {
-      this.battleMsgEl.textContent = 'Formation (side by side). Front row: Tames. Back row: party side by side. Slot ids stay the same in battle.';
-      this.battleCmdsEl.innerHTML = '<button type="button" class="dp-cmd dp-cmd--cancel" data-bform="toggle">Back to battle</button><button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>';
+      // DRAFT pass 19: formation switch is a real battle action on your turn and costs that action.
+      const row = me.row === 'front' ? 'front' : 'back';
+      const other = row === 'front' ? 'back' : 'front';
+      this.battleMsgEl.textContent = `Formation: party is in the ${row} row. Switching rows costs this turn's action.`;
+      this.battleCmdsEl.innerHTML =
+        `<button type="button" class="dp-cmd dp-cmd--primary" data-bform-row="${other}">Move to ${other} row <small>costs this turn</small></button>` +
+        '<button type="button" class="dp-cmd dp-cmd--cancel" data-bform="toggle">Back to battle</button>' +
+        '<button type="button" class="dp-cmd dp-cmd--end" data-bact="end_turn">END TURN</button>';
       this.drawHudFaces();
       return;
     }
@@ -1349,7 +1365,7 @@ export class DepthsClient {
       return;
     }
     if (b.timerPaused) {
-      el.textContent = 'PAUSED';
+      el.textContent = typeof b.pauseLeft === 'number' && b.kind === 'pvp' ? `PAUSED ${Math.ceil(b.pauseLeft / 1000)}s` : 'PAUSED';
       el.classList.remove('is-low');
       return;
     }
@@ -1584,9 +1600,12 @@ export class DepthsClient {
     }
   }
 
-  // DRAFT: side-by-side formation diagram (read-only; server has no formation-swap action yet).
+  // DRAFT pass 19: side-by-side formation diagram. Switching the party row is a real battle action
+  // (data-bform-row buttons below the stage) and costs that turn's action.
   drawFormationDiagram(ctx, W, viewH, mySide) {
     const { tameRow, party } = this.formationSlots(mySide);
+    const me = this.myCombatant();
+    const partyRow = me && me.row === 'front' ? 'front' : 'back';
     ctx.fillStyle = 'rgba(10,8,14,0.72)';
     ctx.fillRect(0, 0, W, viewH + 10);
     ctx.textAlign = 'center';
@@ -1595,7 +1614,7 @@ export class DepthsClient {
     ctx.fillText('FORMATION (side by side)', W * 0.5, 86);
     ctx.fillStyle = '#d9c9a6';
     ctx.font = '11px sans-serif';
-    ctx.fillText('Tames front row (max 4) · party back row · slot ids stay the same in battle', W * 0.5, 106);
+    ctx.fillText(`Party: ${partyRow.toUpperCase()} row · Tames: ${partyRow === 'front' ? 'back' : 'front'} row · switching costs this turn's action`, W * 0.5, 106);
     const boxW = Math.max(58, Math.min(96, Math.floor((W - 52 - 18) / 4)));
     const boxH = 86;
     const gap = 6;
@@ -1638,15 +1657,16 @@ export class DepthsClient {
         }
       }
     };
-    drawRow('FRONT ROW — TAMES (backs to camera, shielding)', tameRow, 150, 'tame');
-    drawRow('BACK ROW — PARTY (side by side, never behind each other)', party, 290, 'party');
+    const topIsParty = partyRow === 'front';
+    drawRow(topIsParty ? 'FRONT ROW — PARTY (side by side)' : 'FRONT ROW — TAMES (backs to camera)', topIsParty ? party : tameRow, 150, topIsParty ? 'party' : 'tame');
+    drawRow(topIsParty ? 'BACK ROW — TAMES (backs to camera)' : 'BACK ROW — PARTY (side by side)', topIsParty ? tameRow : party, 290, topIsParty ? 'tame' : 'party');
     ctx.textAlign = 'center';
     ctx.fillStyle = '#bfb39c';
     ctx.font = '10px sans-serif';
-    ctx.fillText('Read-only diagram tonight: switching slots needs a server rule from Smokey.', W * 0.5, 420);
+    ctx.fillText(`Party row: ${partyRow.toUpperCase()}. Pick a row below to switch (costs this turn's action).`, W * 0.5, 420);
     ctx.fillStyle = '#d9c9a6';
     ctx.font = '11px sans-serif';
-    ctx.fillText('Tap "Back to battle" to return to the diagonal battle view.', W * 0.5, 440);
+    ctx.fillText('Tap "Back to battle" to return without spending the turn.', W * 0.5, 440);
   }
 
   sendBattleAction(action) {
@@ -1681,6 +1701,11 @@ export class DepthsClient {
       this.battleSub = subBtn.getAttribute('data-bsub') === 'main' ? null : subBtn.getAttribute('data-bsub');
       this.battlePending = null;
       this.renderBattle();
+      return;
+    }
+    const formRowBtn = target.closest('[data-bform-row]');
+    if (formRowBtn) {
+      this.sendBattleAction({ type: 'formation', row: formRowBtn.getAttribute('data-bform-row') });
       return;
     }
     const formBtn = target.closest('[data-bform]');

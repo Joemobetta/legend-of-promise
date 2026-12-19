@@ -841,7 +841,10 @@ export class WorldScene {
       sfx('item');
       await this.say('', claim.lines);
       f[claim.flag] = true;
-      addItem(this.state, claim.item, claim.qty || 1);
+      // DRAFT pass 19: a claim can give one item (old shape), loot stacks and gold.
+      if (claim.item) addItem(this.state, claim.item, claim.qty || 1);
+      for (const l of claim.loot || []) addItem(this.state, l.id, l.qty || 1);
+      if (claim.gold) this.state.gold = (this.state.gold || 0) + claim.gold;
       sfx('item');
       this.ui.updateHud(this.state);
       this.ui.toast(claim.toast);
@@ -1430,15 +1433,22 @@ export class WorldScene {
       }
     }
 
-    // First Hollow Husk encounter on the outskirts forest path.
+    // Map encounter trigger: the first Hollow Husk on the light world path, and the dark-world
+    // encounters on D4-6..D4-12 (DRAFT pass 19, F4/F14/F37). Each spot has its own one-time flag.
     const enc = this.map.encounter;
-    if (enc && !this.state.flags.husk_first_battle_done && !this.busy && this.guard <= 0) {
+    const encFlag = enc ? enc.flag || 'husk_first_battle_done' : null;
+    if (enc && !this.state.flags[encFlag] && !this.busy && this.guard <= 0) {
       if (Math.hypot(this.state.x - enc.x, this.state.y - enc.y) <= enc.radius) {
         this.moveTarget = null;
         this.pendingInteract = null;
         this.setPromptCached('');
         sfx('hit');
-        this.game.startBattle();
+        this.game.startBattle({
+          enemyId: enc.enemy || 'hollow-husk',
+          flag: encFlag,
+          winFlag: enc.winFlag || null,
+          stay: !!enc.stay,
+        });
         return;
       }
     }

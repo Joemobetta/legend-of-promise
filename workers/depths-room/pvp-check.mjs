@@ -480,7 +480,9 @@ async function main() {
     accepted: true, levelA: pre1.A.level, levelB: pre1.B.level, gap: Math.abs(pre1.A.level - pre1.B.level),
     duel1: { winnerLevel: preW1.level, loserLevel: preL1.level, rounds: out.duel1.rounds, winnerHpAfter: postW1.hp, winnerMaxHp: postW1.maxHp, stats: out.duel1Start, roundLog: out.duel1.roundLog },
   };
-  if (out.bracket.gap > 0) check(true, `challenge allowed across a ${out.bracket.gap}-level gap (no level bracket, F20)`, { a: pre1.A.level, b: pre1.B.level, rounds: out.duel1.rounds, winner: out.duel1.winner });
+  // DRAFT pass 19 (F42, Smokey rule): duel levels must be within 3 of each other.
+  check(out.bracket.gap <= 3, `duel started inside the 3-level bracket (gap ${out.bracket.gap}, F42)`, { a: pre1.A.level, b: pre1.B.level });
+  if (out.bracket.gap > 0) check(out.bracketResult.accepted, `challenge allowed across a ${out.bracket.gap}-level gap within the bracket (F42)`, { a: pre1.A.level, b: pre1.B.level, rounds: out.duel1.rounds, winner: out.duel1.winner });
 
   // final snapshot + API cross-check
   const apiA = (await http('/character?token=' + encodeURIComponent(tokenA))).data;

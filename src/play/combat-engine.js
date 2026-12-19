@@ -14,9 +14,12 @@
 
 export const COMMANDS = ['ATTACK','SKILL','TAME','ITEM','DEFEND','RUN'];
 export const PHASES = ['choosing','submenu','paused','resolving','victory','defeat','fled'];
-export const TIMER_SECONDS = { depths: 45, story: 30 };
+// DRAFT (Smokey rule): 30 seconds per player turn in every battle (Depths and story).
+export const TIMER_SECONDS = { depths: 30, story: 30 };
 export const ANIMATIONS = ['idle','sway','run','lunge','cast','hurt','defend','death','victory','shield','capture'];
-export const BATTLE_TIMEOUT_MS = 45000;
+export const BATTLE_TIMEOUT_MS = 30000;
+// DRAFT (F43, Smokey rule): total shared pause time allowed per player per duel.
+export const PAUSE_CAP_MS = 60000;
 
 // Tame Burst tiers per element (cost = standby Tames of that element).
 export const SUMMONS = {
@@ -209,8 +212,14 @@ export function validateBattleAction(battle, actor, raw) {
   }
   if (type === 'defend') return { type: 'defend' };
   // DRAFT LOP Standard: END TURN passes without acting. No hidden auto-guard;
-  // only an explicit DEFEND guards.
+  // only an explicit DEFEND (or the 30 s timeout) guards.
   if (type === 'end_turn') return { type: 'end_turn' };
+  // DRAFT (battle formation): switching the hero's row costs this turn's action.
+  // No row given -> toggle the current row.
+  if (type === 'formation') {
+    const row = action.row === 'front' ? 'front' : action.row === 'back' ? 'back' : actor.row === 'front' ? 'back' : 'front';
+    return { type: 'formation', row };
+  }
   if (type === 'skill') {
     const skill = (actor.skills || []).find((s) => s.id === action.skillId);
     if (!skill) return { error: 'unknown_skill' };
@@ -272,16 +281,56 @@ export function validateBattleAction(battle, actor, raw) {
 
 // DRAFT: visible turn timer pause for menus. The timer stops while a hero reads
 // a submenu, and resumes where it left off when the menu closes.
-export function pauseBattleTimer(battle, now = Date.now()) {
-  if (!battle || battle.phase !== 'collect' || battle.timerPausedAt) return;
+// DRAFT (F43, Smokey rule): in a duel the shared pause is capped at 60 s total per player per duel.
+// Once a player's pause time is used up, their pause request is refused and the timer keeps running.
+function sideForOwner(battle, ownerId) {
+  if (!battle || !ownerId) return null;
+  for (const side of ['A', 'B']) {
+    if ((battle.sides[side] || []).some((c) => c.ownerId === ownerId || c.id === ownerId)) return side;
+  }
+  return null;
+}
+
+export function pauseBattleTimer(battle, now = Date.now(), ownerId = null) {
+  if (!battle || battle.phase !== 'collect') return { ok: false, reason: 'not_collecting' };
+  if (battle.timerPausedAt) return { ok: false, reason: 'already_paused' };
+  if (battle.kind === 'pvp') {
+    const side = sideForOwner(battle, ownerId);
+    if (!side) return { ok: false, reason: 'not_in_battle' };
+    if (!battle.pauseUsed) battle.pauseUsed = { A: 0, B: 0 };
+    if (PAUSE_CAP_MS - (battle.pauseUsed[side] || 0) <= 0) return { ok: false, reason: 'pause_limit' };
+    battle.pausedBy = ownerId;
+  } else {
+    battle.pausedBy = ownerId || null;
+  }
   battle.timerPausedAt = now;
+  return { ok: true };
 }
 
 export function resumeBattleTimer(battle, now = Date.now()) {
-  if (!battle || !battle.timerPausedAt) return;
+  if (!battle || !battle.timerPausedAt) return false;
   const held = Math.max(0, now - battle.timerPausedAt);
-  battle.expiresAt = (battle.expiresAt || now) + held;
+  let add = held;
+  if (battle.kind === 'pvp') {
+    const side = sideForOwner(battle, battle.pausedBy);
+    if (side) {
+      if (!battle.pauseUsed) battle.pauseUsed = { A: 0, B: 0 };
+      add = Math.min(held, Math.max(0, PAUSE_CAP_MS - (battle.pauseUsed[side] || 0)));
+      battle.pauseUsed[side] = (battle.pauseUsed[side] || 0) + add;
+    }
+  }
+  battle.expiresAt = (battle.expiresAt || now) + add;
   battle.timerPausedAt = null;
+  battle.pausedBy = null;
+  return true;
+}
+
+// Pause time left for a player in a duel (ms); null outside duels.
+export function pauseLeftFor(battle, ownerId) {
+  if (!battle || battle.kind !== 'pvp') return null;
+  const side = sideForOwner(battle, ownerId);
+  if (!side) return 0;
+  return Math.max(0, PAUSE_CAP_MS - ((battle.pauseUsed && battle.pauseUsed[side]) || 0));
 }
 
 export function allActionsSubmitted(battle) {
@@ -313,9 +362,11 @@ export function chooseAutoAction(battle, actor, rand = Math.random) {
   if (!foes.length) return null;
   const randomFoe = () => foes[Math.floor(rand() * foes.length)] || foes[0];
   if (actor.isMonster) {
-    const useSkill = actor.skills && actor.skills[0] && actor.pp >= actor.skills[0].pp && rand() < 0.3;
-    if (useSkill) {
-      const skill = actor.skills[0];
+    // DRAFT (F10 follow-up): monster casts use every skill with its real skill.power and AoE target.
+    const usable = (actor.skills || []).filter((s) => actor.pp >= (s.pp || 0));
+    if (usable.length && rand() < 0.35) {
+      const skill = usable[Math.floor(rand() * usable.length)];
+      if (skill.target === 'allEnemies') return { type: 'skill', skillId: skill.id };
       return { type: 'skill', skillId: skill.id, targetId: randomFoe().id };
     }
     return { type: 'attack', targetId: randomFoe().id };
@@ -449,6 +500,10 @@ function applyBattleAction(battle, actor, action, events, rand) {
       events.push({ kind: 'heal', targetId: target.id, targetName: target.name, amount: gained, hp: target.hp, maxHp: target.maxHp });
       pushLog(battle, events, `${actor.name} uses ${label}. ${target.name} recovers ${gained} HP.`, { actorId: actor.id, targetId: target.id });
     }
+  } else if (action.type === 'formation') {
+    // DRAFT (battle formation): front or back row; costs the turn's action.
+    actor.row = action.row === 'front' ? 'front' : 'back';
+    pushLog(battle, events, `${actor.name} switches formation: ${actor.row} row.`, { actorId: actor.id });
   } else if (action.type === 'defend') {
     actor.defending = true;
     pushLog(battle, events, `${actor.name} guards.`, { actorId: actor.id });
@@ -515,6 +570,7 @@ export function resolveBattleRound(battle, rand = Math.random, now = Date.now())
   battle.round = (battle.round || 1) + 1;
   battle.expiresAt = now + BATTLE_TIMEOUT_MS;
   battle.timerPausedAt = null;
+  battle.pausedBy = null;
   return { events, ended: false, winnerSide: null };
 }
 
@@ -566,9 +622,10 @@ export function timerHud(s){return{seconds:Math.max(0,Math.ceil(s.timer.remainin
   label:s.timer.paused||s.phase==='submenu'?`PAUSED ${Math.max(0,Math.ceil(s.timer.remaining))}`:`0:${String(Math.max(0,Math.ceil(s.timer.remaining))).padStart(2,'0')}`,
   paused:s.timer.paused||s.phase==='submenu'};}
 
-function damageCalc(s,actor,target,mult=1){
+function damageCalc(s,actor,target,mult=1,power=0){
   const variance=0.9+s.rng()*0.2,crit=s.rng()<0.1;
-  let dmg=rollDamage({atk:actor.atk,mult,def:target.def,defScale:0.5,variance,crit:crit?1.5:1});
+  // DRAFT (F10 follow-up): enemy casts use the skill's real power (atk*0.4 + power - def*0.3).
+  let dmg=rollDamage({atk:actor.atk,mult,power,def:target.def,defScale:power?0.3:0.5,variance,crit:crit?1.5:1});
   if(target.defending)dmg=Math.max(1,Math.round(dmg*0.5));
   return{dmg,crit};
 }
@@ -581,7 +638,7 @@ function hurt(s,actor,target,mult,anim,label,meta){
       ev(s,{type:'anim',anim:'shield',actorId:tame.id,targetId:target.id,text:`${tame.name} shields ${target.name}!`});
       s.log.push(`${tame.name} shields ${target.name}!`);}
   }
-  const{dmg,crit}=damageCalc(s,actor,actual,mult);
+  const{dmg,crit}=damageCalc(s,actor,actual,mult,meta&&Number.isFinite(meta.power)?meta.power:0);
   actual.hp=Math.max(0,actual.hp-dmg);
   const text=`${label} ${actual.name} takes ${dmg} damage${crit?'! Critical!':'.'}`;
   ev(s,{type:'anim',anim,actorId:actor.id,targetId:actual.id,damage:dmg,crit,intercepted,label,text,...(meta||{})});
@@ -596,11 +653,28 @@ function hurt(s,actor,target,mult,anim,label,meta){
 }
 function enemyAction(s,enemy){
   const targets=[...s.heroes,...s.tames].filter(u=>u.alive);if(!targets.length)return;
+  // Pick the target first (same RNG order as the Navi acceptance tests).
   const target=targets[Math.floor(s.rng()*targets.length)];
-  const skill=enemy.skills.length&&s.rng()<0.4?enemy.skills[Math.floor(s.rng()*enemy.skills.length)]:null;
-  if(skill&&(enemy.pp>= (skill.pp||0))){enemy.pp-=skill.pp||0;
-    hurt(s,enemy,target,skill.mult||1.3,'cast',`${enemy.name} uses ${skill.name}!`);}
-  else hurt(s,enemy,target,enemy.mult??1,'lunge',`${enemy.name} attacks!`);
+  // DRAFT (F10 follow-up): enemy casts use skill.power and real AoE (allEnemies hits every living hero/tame).
+  const usable=(enemy.skills||[]).filter(sk=>enemy.pp>=(sk.pp||0));
+  const skill=usable.length&&s.rng()<0.4?usable[Math.floor(s.rng()*usable.length)]:null;
+  if(skill){
+    enemy.pp-=skill.pp||0;
+    if(skill.heal){
+      const before=enemy.hp;enemy.hp=Math.min(enemy.maxHp,enemy.hp+skill.heal);
+      ev(s,{type:'anim',anim:'cast',actorId:enemy.id,targetId:enemy.id,heal:enemy.hp-before,text:`${enemy.name} uses ${skill.name}.`});
+      s.log.push(`${enemy.name} uses ${skill.name}, +${enemy.hp-before} HP.`);
+      return;
+    }
+    const list=skill.target==='allEnemies'?targets:[target];
+    for(const hit of list){
+      if(!hit.alive)continue;
+      if(Number.isFinite(skill.power)) hurt(s,enemy,hit,0.4,'cast',`${enemy.name} uses ${skill.name}!`,{power:skill.power,skillId:skill.id});
+      else hurt(s,enemy,hit,skill.mult||1.3,'cast',`${enemy.name} uses ${skill.name}!`,{skillId:skill.id});
+    }
+    return;
+  }
+  hurt(s,enemy,target,enemy.mult??1,'lunge',`${enemy.name} attacks!`);
 }
 function checkEnd(s){
   if(s.phase==='victory'||s.phase==='defeat')return true; // already ended: never emit twice
@@ -703,8 +777,9 @@ export function endTurn(s){return chooseCommand(s,{command:'END_TURN'});}
 export function timeoutTurn(s){
   if(s.phase!=='choosing')return s;
   const hero=currentHero(s);
-  s.log.push(`Time up — ${hero?hero.name:'party'} leaves the turn unanswered and waits.`);
-  if(hero)s.pending[hero.id]={command:'END_TURN'}; // pass, never auto-guard
+  // DRAFT (Smokey rule): when the 30 s timer runs out the hero auto-guards.
+  s.log.push(`Time up — ${hero?hero.name:'party'} guards.`);
+  if(hero)s.pending[hero.id]={command:'DEFEND'};
   advance(s);return s;
 }
 export function dispatch(s,action){

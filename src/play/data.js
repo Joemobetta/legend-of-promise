@@ -139,8 +139,14 @@ export const TEXT = {
   // DRAFT pass 15 (Hour 7): dark-world quest step and the meadery chest claim.
   darkChestObjective: 'The ruined meadery chest is open.',
   darkChestHint: 'Return through the portal to the light world.',
+  // DRAFT pass 19 (F4/F14/F37): short system objectives for the dark-world boss step.
+  darkBossObjective: 'Defeat the Rift Chimera.',
+  darkBossHint: 'Follow the dark road south to Shadow Gravewool Commons.',
+  darkReturnObjective: 'The Rift Chimera is defeated.',
+  darkReturnHint: 'Return through the portal to the light world.',
   darkDoneTitle: 'You brought the meadery find back to the light.',
   darkDoneHint: 'The dark portal is still open in the mage clearing.',
+  chestFound: 'You open the chest.',
   chestLocked: 'The old chest is bound with iron rings. Its lid will not move yet.',
   chestOpen: ['The iron rings give way. Inside lies a Hollow Husk Egg, still warm.', 'You take the Hollow Husk Egg.'],
   chestEmpty: 'The chest is empty now.',
@@ -160,6 +166,17 @@ export const ITEMS = {
 
 // DRAFT pass 15 follow-up (Hour 7 review): one table owns each claimable story chest.
 // Adding a chest is a data edit: map id -> flag, reward, lines, toast and empty-chest line.
+// DRAFT pass 19 (Smokey approval): the other 8 story chests (L4-9..12, D4-9..12) open once for
+// existing items and gold only (no new art, no new prose).
+const herbChest = (flag, gold, herbs) => ({
+  flag,
+  gold,
+  loot: [{ id: 'healing-herb', qty: herbs }],
+  lines: [TEXT.chestFound, `You find Healing Herb x${herbs} and ${gold} gold.`],
+  toast: `Healing Herb x${herbs} and ${gold} gold added.`,
+  empty: TEXT.chestEmpty,
+});
+
 export const CHEST_CLAIMS = {
   'D4-8': {
     flag: 'dark_chest_claimed',
@@ -169,6 +186,14 @@ export const CHEST_CLAIMS = {
     toast: 'Hollow Husk Egg added to Items.',
     empty: TEXT.chestEmpty,
   },
+  'L4-9': herbChest('chest_l4_9', 20, 2),
+  'L4-10': herbChest('chest_l4_10', 25, 2),
+  'L4-11': herbChest('chest_l4_11', 30, 3),
+  'L4-12': herbChest('chest_l4_12', 35, 3),
+  'D4-9': herbChest('chest_d4_9', 40, 3),
+  'D4-10': herbChest('chest_d4_10', 45, 2),
+  'D4-11': herbChest('chest_d4_11', 50, 3),
+  'D4-12': herbChest('chest_d4_12', 60, 3),
 };
 
 export const HERO = {
@@ -208,6 +233,34 @@ export const ENEMY = {
   spd: 3,
   exp: 6,
   drop: 'dry-husk',
+};
+
+// DRAFT pass 19 (F4/F14/F37): story battle enemies for the dark world. Existing monster names,
+// drops and art only. The 6 regular dark fights give 272 EXP in all, so a hero who wins them
+// arrives at the Rift Chimera at Lv 10 (the level the boss is tuned for).
+export const STORY_ENEMIES = {
+  'hollow-husk': { ...ENEMY, sprite: 'husk', mult: 1.15 },
+  'corpse-husk': { id: 'corpse-husk', name: 'Corpse Husk', level: 3, hp: 38, maxHp: 38, atk: 8, def: 2, spd: 4, exp: 36, drop: 'dry-husk', sprite: 'husk', mult: 1 },
+  'cave-bat': { id: 'cave-bat', name: 'Cave Bat', level: 4, hp: 36, maxHp: 36, atk: 9, def: 2, spd: 9, exp: 40, drop: 'dry-husk', sprite: 'bat', mult: 1 },
+  'gloom-slime': { id: 'gloom-slime', name: 'Gloom Slime', level: 4, hp: 48, maxHp: 48, atk: 9, def: 4, spd: 3, exp: 42, drop: 'healing-herb', sprite: 'slime', mult: 1 },
+  'bone-sentry': { id: 'bone-sentry', name: 'Bone Sentry', level: 5, hp: 54, maxHp: 54, atk: 10, def: 5, spd: 5, exp: 44, drop: 'healing-herb', sprite: 'skeleton', mult: 1 },
+  'ember-wisp': { id: 'ember-wisp', name: 'Ember Wisp', level: 5, hp: 46, maxHp: 46, atk: 11, def: 3, spd: 7, exp: 50, drop: 'healing-herb', sprite: 'wisp', mult: 1,
+    skills: [{ id: 'cinder', name: 'Cinder', power: 14, target: 'enemy' }] },
+  'depth-golem': { id: 'depth-golem', name: 'Depth Golem', level: 6, hp: 72, maxHp: 72, atk: 12, def: 6, spd: 2, exp: 60, drop: 'healing-herb', sprite: 'golem', mult: 1 },
+  // Dark-world boss (F37): tuned so a Lv 10 story hero wins (about 166 HP / 27 ATK with Miri).
+  'rift-chimera': { id: 'rift-chimera', name: 'Rift Chimera', level: 10, isBoss: true, hp: 132, maxHp: 132, atk: 24, def: 10, spd: 12, exp: 120, drop: 'healing-herb', dropQty: 2, sprite: 'husk', mult: 1,
+    skills: [{ id: 'rift-rend', name: 'Rift Rend', power: 30, target: 'enemy' }, { id: 'ash-breath', name: 'Ash Breath', power: 16, target: 'allEnemies' }] },
+};
+
+// DRAFT pass 19: one dark-world encounter on each map D4-6..D4-12. Flags keep each fight one-time.
+export const DARK_ENCOUNTERS = {
+  'D4-6': { enemy: 'corpse-husk', flag: 'dark_enc_d4_6' },
+  'D4-7': { enemy: 'cave-bat', flag: 'dark_enc_d4_7' },
+  'D4-8': { enemy: 'gloom-slime', flag: 'dark_enc_d4_8' },
+  'D4-9': { enemy: 'bone-sentry', flag: 'dark_enc_d4_9' },
+  'D4-10': { enemy: 'ember-wisp', flag: 'dark_enc_d4_10' },
+  'D4-11': { enemy: 'depth-golem', flag: 'dark_enc_d4_11' },
+  'D4-12': { enemy: 'rift-chimera', flag: 'dark_enc_d4_12', winFlag: 'dark_boss_defeated', boss: true },
 };
 
 export const EXP_BASE = 6;
@@ -263,6 +316,7 @@ export function createState() {
     spd: HERO.spd,
     companion: { ...COMPANION },
     items: [{ id: 'healing-herb', qty: 2 }],
+    gold: 0,
     flags: {
       opening_done: false,
       promise_001_started: false,
@@ -275,6 +329,23 @@ export function createState() {
       portal_open: false,
       dark_chest_claimed: false,
       dark_quest_done: false,
+      // DRAFT pass 19: dark-world encounters (D4-6..D4-12), boss, and the 8 new chest claims.
+      dark_enc_d4_6: false,
+      dark_enc_d4_7: false,
+      dark_enc_d4_8: false,
+      dark_enc_d4_9: false,
+      dark_enc_d4_10: false,
+      dark_enc_d4_11: false,
+      dark_enc_d4_12: false,
+      dark_boss_defeated: false,
+      chest_l4_9: false,
+      chest_l4_10: false,
+      chest_l4_11: false,
+      chest_l4_12: false,
+      chest_d4_9: false,
+      chest_d4_10: false,
+      chest_d4_11: false,
+      chest_d4_12: false,
     },
   };
 }
@@ -288,14 +359,16 @@ export function normalizeState(raw) {
   s.discovered = { ...base.discovered, ...(raw.discovered || {}) };
   s.companion = { ...base.companion, ...(raw.companion || {}) };
   s.items = Array.isArray(raw.items) ? raw.items.filter((i) => i && ITEMS[i.id]) : base.items;
+  s.gold = Math.max(0, Math.floor(Number(s.gold) || 0));
   if (!MAPS[s.map]) {
     s.map = base.map;
     s.x = base.x;
     s.y = base.y;
     s.facing = base.facing;
   }
-  // DRAFT pass 15 follow-up (Hour 7 review): a save with the meadery claim already back in the light world is finished.
-  if (s.flags.dark_chest_claimed && !String(s.map).startsWith('D')) s.flags.dark_quest_done = true;
+  // DRAFT pass 19: the dark quest is finished when the meadery claim AND the Rift Chimera win are back
+  // in the light world. Saves that already finished the old one-step quest keep dark_quest_done.
+  if (s.flags.dark_chest_claimed && s.flags.dark_boss_defeated && !String(s.map).startsWith('D')) s.flags.dark_quest_done = true;
   s.hood = s.hood === 'up' ? 'up' : 'down';
   return s;
 }
@@ -349,7 +422,7 @@ export function objectiveFor(state) {
     };
   }
   const inDark = String(state.map || '').startsWith('D');
-  if (f.dark_chest_claimed && f.dark_quest_done) {
+  if (f.dark_quest_done) {
     return {
       eyebrow: 'DARK WORLD — DONE',
       title: TEXT.darkDoneTitle,
@@ -359,11 +432,21 @@ export function objectiveFor(state) {
     };
   }
   if (f.portal_open && inDark) {
-    if (f.dark_chest_claimed) {
+    if (f.dark_chest_claimed && f.dark_boss_defeated) {
       return {
         eyebrow: 'DARK WORLD',
-        title: TEXT.darkChestObjective,
-        sub: TEXT.darkChestHint,
+        title: TEXT.darkReturnObjective,
+        sub: TEXT.darkReturnHint,
+        done: false,
+        checklist: [],
+      };
+    }
+    if (f.dark_chest_claimed) {
+      // DRAFT pass 19: after the meadery chest the dark quest moves to the Rift Chimera boss.
+      return {
+        eyebrow: 'DARK WORLD',
+        title: TEXT.darkBossObjective,
+        sub: TEXT.darkBossHint,
         done: false,
         checklist: [],
       };
@@ -377,7 +460,7 @@ export function objectiveFor(state) {
     };
   }
   if (f.portal_open) {
-    if (f.dark_chest_claimed) {
+    if (f.dark_chest_claimed && f.dark_boss_defeated) {
       return {
         eyebrow: 'DARK WORLD — DONE',
         title: TEXT.darkDoneTitle,
@@ -467,7 +550,8 @@ export function journalFor(state) {
     });
   }
   if (f.dark_chest_claimed) {
-    const claimedDone = questDone || !inDark;
+    // DRAFT pass 19: the meadery step closes when the hero is back in the light or the boss is down.
+    const claimedDone = questDone || f.dark_boss_defeated || !inDark;
     list.push({
       id: 'p3',
       title: 'The Ruined Meadery',
@@ -475,6 +559,17 @@ export function journalFor(state) {
         ? 'You opened the old chest in the dark world and brought a Hollow Husk Egg back to the light.'
         : 'You opened the old chest. Return through the portal to the light world.',
       status: claimedDone ? 'Done' : 'Active',
+    });
+  }
+  // DRAFT pass 19: step 2 of the dark quest — the Rift Chimera boss at Shadow Gravewool Commons.
+  if (f.portal_open && (f.dark_chest_claimed || f.dark_boss_defeated || questDone)) {
+    list.push({
+      id: 'p4',
+      title: 'The Rift Chimera',
+      text: f.dark_boss_defeated
+        ? 'You defeated the Rift Chimera at Shadow Gravewool Commons.'
+        : 'Defeat the Rift Chimera at Shadow Gravewool Commons.',
+      status: f.dark_boss_defeated ? 'Done' : 'Active',
     });
   }
   return list;
@@ -993,7 +1088,29 @@ function makeTileMap(tile, region) {
   // trigger the existing Hollow Husk battle once (Navi report #7: zero battles in the forest).
   const encBiomes = new Set(['deep_forest', 'path', 'forest', 'plains', 'forest_clearing', 'snow', 'mountain']);
   if (!map.gridWalk && tile.id !== 'L4-7' && encBiomes.has(tile.biome) && !map.encounter) {
-    map.encounter = { x: 765, y: 470, radius: 46 };
+    map.encounter = { x: 765, y: 470, radius: 46, enemy: 'hollow-husk', flag: 'husk_first_battle_done' };
+  }
+  // DRAFT pass 19 (F4/F14/F37): one dark-world encounter per map D4-6..D4-12. D4-12 is the
+  // Rift Chimera boss. Grid maps trigger a few tiles south of the north entry so the spot sits
+  // on the walked path; hand-built dark tiles use the standard path spot.
+  const darkEnc = DARK_ENCOUNTERS[tile.id];
+  if (darkEnc) {
+    if (map.gridWalk) {
+      const g = map.gridWalk;
+      const ex = inst && inst.exits && inst.exits.north && Array.isArray(inst.exits.north.at) ? inst.exits.north.at : null;
+      const spot = ex
+        ? findPassableNear(g, ex[0] + g.padX, ex[1] + g.padY + 3, 10)
+        : findPassableNear(g, Math.floor(g.cols / 2), Math.floor(g.rows / 2), 24);
+      map.encounter = {
+        id: `${tile.id}-enc`, x: (spot.c + 0.5) * g.tile, y: (spot.r + 0.5) * g.tile, radius: 34,
+        enemy: darkEnc.enemy, flag: darkEnc.flag, winFlag: darkEnc.winFlag || null, stay: true,
+      };
+    } else {
+      map.encounter = {
+        id: `${tile.id}-enc`, x: 765, y: 470, radius: 46,
+        enemy: darkEnc.enemy, flag: darkEnc.flag, winFlag: darkEnc.winFlag || null, stay: true,
+      };
+    }
   }
   return map;
 }

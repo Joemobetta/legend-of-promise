@@ -451,8 +451,11 @@ async function main() {
 
   const A = await new Client('A', regA.data.token).connect();
   const B = await new Client('B', regB.data.token).connect();
-  check(A.state.players.length === 1 && A.state.agents.length === 0, 'A welcome has own player, 0 agents');
-  check(B.state.players.length === 2, 'B sees both players in shared room');
+  // A's first state (welcome) has only A and 0 agents; a later room broadcast may already include B.
+  const aWelcome = A.messages.find((m) => m.type === 'welcome');
+  check(aWelcome && aWelcome.room.players.length === 1 && aWelcome.room.agents.length === 0, 'A welcome has own player, 0 agents');
+  await B.waitFor(() => B.state.players.length === 2, 3000, 'B sees both players').catch(() => {});
+  check(B.state.players.length === 2 && A.state.players.length === 2, 'B sees both players in shared room');
   check(A.floor.rooms.length === 5 && A.state.enemies.length >= 1, `floor has 5 rooms, depth1 room0 has ${A.state.enemies.length} monster`);
 
   // Server refuses client stat/state writes.
@@ -547,9 +550,10 @@ async function main() {
   const transferredQty = (pvpEndA.transfers?.loot || []).reduce((n, i) => n + (i.qty || 1), 0);
   check(postL.loot.length === 0 && transferredQty === preL.loot, `transferred loot = loser loot before battle (${transferredQty})`);
 
-  // Winner finishes the 5-room floor: rooms 2 (store), 3 (chest dais) and 4 (ladder pit) still hold monsters.
-  const remainingRooms = [2, 3, 4];
-  const roomNames = { 2: 'store', 3: 'chest dais', 4: 'ladder pit' };
+  // Winner finishes their own 5-room floor copy (DRAFT pass 19, F31: per-hero floors). A still has the
+  // room-1 monster that B killed on B's copy; rooms 2 (store), 3 (chest dais) and 4 (ladder pit) remain for both.
+  const remainingRooms = W === A ? [1, 2, 3, 4] : [2, 3, 4];
+  const roomNames = { 1: 'hall', 2: 'store', 3: 'chest dais', 4: 'ladder pit' };
   let lockedLadderChecked = false;
   let chestSolidChecked = false;
   for (const room of remainingRooms) {
@@ -601,8 +605,13 @@ async function main() {
       endThis = await W.fight(alive.id, alive.name);
       if (endThis.result === 'defeat') {
         await W.waitFor(() => W.state.roomIndex === 0 && W.character.hp > 0, 4000, 'respawn state after monster defeat');
-        check(W.character.hp === W.character.maxHp, 'monster death keeps progress and respawns at entry');
+        // DRAFT pass 19 (F35, Smokey rule): defeat wakes at the floor entrance with half HP; gear, gold and items kept.
+        check(W.character.hp === Math.ceil(W.character.maxHp / 2), `monster defeat wakes at the floor entrance with half HP (${W.character.hp}/${W.character.maxHp})`);
         check(W.character.loot.length >= 0, 'monster death keeps loot');
+        check(
+          (endThis.events || []).some((e) => /half HP/.test(e.text || '') && /no item loss/i.test(e.text || '')),
+          'monster defeat message states the half-HP and no-item-loss rule'
+        );
       }
     }
     check(endThis && endThis.result === 'victory', `floor1 ${roomNames[room]} monster defeated`);
